@@ -3,7 +3,6 @@ import { OWNER_SHORT, type CatalogOwnerValue } from "@/lib/catalog-owner";
 import { safeFilename } from "@/lib/format";
 import {
   buildSummarySheets,
-  emptyCompanyAmounts,
   FIRM_COLUMN_ORDER,
   type SummaryEvent,
   type SummarySheetModel,
@@ -25,7 +24,19 @@ const BORDER: Partial<ExcelJS.Borders> = {
 };
 const MONEY_FMT = "#,##0";
 const DATE_FMT = "dd.mm.yyyy";
-const DATA_START = 5;
+
+/** A название, B дата, C менеджер, дальше сразу NE / ДК / ШМ. */
+const FIRM_COL: Record<CatalogOwnerValue, number> = {
+  NE_EVENT: 4,
+  DIAKOM: 5,
+  SHOW_MASTER: 6,
+};
+
+const AGENCY_HEADER: Record<CatalogOwnerValue, string> = {
+  NE_EVENT: "Агентские НЕЕ",
+  DIAKOM: "Агентские ДК",
+  SHOW_MASTER: "Агентские ШМ",
+};
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -34,17 +45,6 @@ function downloadBlob(blob: Blob, filename: string) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
-}
-
-function colLetter(n: number): string {
-  let s = "";
-  let x = n;
-  while (x > 0) {
-    const r = (x - 1) % 26;
-    s = String.fromCharCode(65 + r) + s;
-    x = Math.floor((x - 1) / 26);
-  }
-  return s;
 }
 
 function paint(
@@ -78,44 +78,32 @@ function moneyCell(
   paint(cell, { value, align: "right", numFmt: MONEY_FMT, bold });
 }
 
-type ColLayout = {
-  name: number;
-  date: number;
-  manager: number;
-  firms: Record<CatalogOwnerValue, number>;
-  people: Record<string, number>;
+type EventLayout = {
+  people: Array<{ key: string; name: string; col: number }>;
   expenses: number;
   agency: Record<CatalogOwnerValue, number>;
-  last: number;
 };
 
-/** A название, B дата, C менеджер, D–F служебные (период в шапке), G–I фирмы. */
-function layoutOf(model: SummarySheetModel): ColLayout {
-  const firms = {
-    NE_EVENT: 7,
-    DIAKOM: 8,
-    SHOW_MASTER: 9,
-  } as Record<CatalogOwnerValue, number>;
-  const people: Record<string, number> = {};
-  let col = 10;
-  for (const p of model.personColumns) {
-    people[p.key] = col++;
-  }
+/** Сотрудники только этого мероприятия, в том же порядке, что и в сводке. */
+function peopleOnEvent(
+  model: SummarySheetModel,
+  row: SummarySheetModel["rows"][number],
+) {
+  return model.personColumns.filter(
+    (person) => (row.personAmounts[person.key] ?? 0) !== 0,
+  );
+}
+
+function layoutForEvent(
+  people: Array<{ key: string; name: string }>,
+): EventLayout {
+  const placed: EventLayout["people"] = [];
+  let col = 7;
+  for (const person of people) placed.push({ ...person, col: col++ });
   const expenses = col++;
   const agency = {} as Record<CatalogOwnerValue, number>;
-  FIRM_COLUMN_ORDER.forEach((c) => {
-    agency[c] = col++;
-  });
-  return {
-    name: 1,
-    date: 2,
-    manager: 3,
-    firms,
-    people,
-    expenses,
-    agency,
-    last: col - 1,
-  };
+  for (const company of FIRM_COLUMN_ORDER) agency[company] = col++;
+  return { people: placed, expenses, agency };
 }
 
 function writeSheet(wb: ExcelJS.Workbook, model: SummarySheetModel) {
@@ -124,34 +112,21 @@ function writeSheet(wb: ExcelJS.Workbook, model: SummarySheetModel) {
       {
         state: "frozen",
         xSplit: 3,
-        ySplit: 3,
-        topLeftCell: "D4",
+        ySplit: 1,
+        topLeftCell: "D2",
         showGridLines: true,
         zoomScale: 85,
       },
     ],
   });
-  const L = layoutOf(model);
-  const lastData = DATA_START + Math.max(model.rows.length, 1) - 1;
-  const totalsRow = lastData + 1;
-
-  ws.getColumn(1).width = 44;
-  ws.getColumn(2).width = 12;
-  ws.getColumn(3).width = 22;
-  ws.getColumn(4).width = 8;
-  ws.getColumn(5).width = 12;
-  ws.getColumn(6).width = 8;
-  for (const c of FIRM_COLUMN_ORDER) {
-    ws.getColumn(L.firms[c]).width = 14;
-    ws.getColumn(L.agency[c]).width = 16;
-  }
-  for (const p of model.personColumns) {
-    ws.getColumn(L.people[p.key]).width = Math.min(
-      22,
-      Math.max(14, p.name.length + 2),
-    );
-  }
-  ws.getColumn(L.expenses).width = 16;
+  const widen = (col: number, width: number) => {
+    const current = Number(ws.getColumn(col).width ?? 0);
+    if (width > current) ws.getColumn(col).width = width;
+  };
+  widen(1, 44);
+  widen(2, 14);
+  widen(3, 24);
+  for (const company of FIRM_COLUMN_ORDER) widen(FIRM_COL[company], 14);
 
   paint(ws.getCell(1, 1), {
     value: `Сводная таблица доходность (${model.titleFirm})`,
@@ -169,124 +144,54 @@ function writeSheet(wb: ExcelJS.Workbook, model: SummarySheetModel) {
     numFmt: DATE_FMT,
     align: "center",
   });
-  paint(ws.getCell(1, 6));
 
-  for (const company of FIRM_COLUMN_ORDER) {
-    const col = L.firms[company];
-    ws.mergeCells(1, col, 3, col);
-    paint(ws.getCell(1, col), {
-      value: OWNER_SHORT[company],
-      bold: true,
-      align: "center",
-      valign: "middle",
-    });
-  }
-
-  ws.mergeCells(2, 4, 2, 6);
-  paint(ws.getCell(2, 4));
-  paint(ws.getCell(2, 5));
-  paint(ws.getCell(2, 6));
-
-  if (model.personColumns.length > 0) {
-    const first = L.people[model.personColumns[0].key];
-    const lastP = L.people[model.personColumns[model.personColumns.length - 1].key];
-    ws.mergeCells(2, first, 2, lastP);
-    paint(ws.getCell(2, first), {
-      value: `только сотрудники и фрилансеры, которым платил ${model.titleFirm}`,
-      align: "center",
-      wrap: true,
-      italic: true,
-    });
-    for (let c = first + 1; c <= lastP; c++) paint(ws.getCell(2, c));
-  }
-
-  paint(ws.getCell(2, 1));
-  paint(ws.getCell(2, 2));
-  paint(ws.getCell(2, 3));
-  paint(ws.getCell(2, L.expenses));
-  for (const company of FIRM_COLUMN_ORDER) {
-    paint(ws.getCell(2, L.agency[company]));
-  }
-
-  paint(ws.getCell(3, 1), {
-    value: "Название мероприятия (аренда)",
-    bold: true,
-  });
-  paint(ws.getCell(3, 2), { value: "дата", bold: true, align: "center" });
-  paint(ws.getCell(3, 3), { value: "Менеджер", bold: true });
-  paint(ws.getCell(3, 4));
-  paint(ws.getCell(3, 5));
-  paint(ws.getCell(3, 6));
-
-  for (const p of model.personColumns) {
-    paint(ws.getCell(3, L.people[p.key]), {
-      value: p.name,
+  const writeHeader = (excelRow: number, layout: EventLayout) => {
+    ws.getRow(excelRow).height = 32;
+    paint(ws.getCell(excelRow, 1), {
+      value: "Название мероприятия (аренда)",
       bold: true,
       wrap: true,
     });
-  }
-  paint(ws.getCell(3, L.expenses), { value: "Расходы", bold: true, wrap: true });
-  paint(ws.getCell(3, L.agency.NE_EVENT), {
-    value: "Агентские НЕЕ",
-    bold: true,
-    wrap: true,
-  });
-  paint(ws.getCell(3, L.agency.DIAKOM), {
-    value: "Агентские ДК",
-    bold: true,
-    wrap: true,
-  });
-  paint(ws.getCell(3, L.agency.SHOW_MASTER), {
-    value: "Агентские ШМ",
-    bold: true,
-    wrap: true,
-  });
-
-  const hintRow = ws.getRow(4);
-  hintRow.height = 48;
-  paint(ws.getCell(4, 1));
-  paint(ws.getCell(4, 2));
-  paint(ws.getCell(4, 3), {
-    value: "менеджер проекта",
-    italic: true,
-    wrap: true,
-  });
-  paint(ws.getCell(4, 4));
-  paint(ws.getCell(4, 5));
-  paint(ws.getCell(4, 6));
-  for (const company of FIRM_COLUMN_ORDER) {
-    paint(ws.getCell(4, L.firms[company]), {
-      value:
-        company === model.company
-          ? "выручка − агентские менеджера"
-          : "выручка",
-      italic: true,
-      wrap: true,
+    paint(ws.getCell(excelRow, 2), {
+      value: "дата",
+      bold: true,
       align: "center",
     });
-  }
-  if (model.personColumns.length > 0) {
-    const first = L.people[model.personColumns[0].key];
-    const lastP = L.people[model.personColumns[model.personColumns.length - 1].key];
-    if (lastP > first) ws.mergeCells(4, first, 4, lastP);
-    paint(ws.getCell(4, first), {
-      value: "смена + монтажные + премии за этот ивент",
-      italic: true,
+    paint(ws.getCell(excelRow, 3), { value: "Менеджер", bold: true });
+    for (const company of FIRM_COLUMN_ORDER) {
+      paint(ws.getCell(excelRow, FIRM_COL[company]), {
+        value: OWNER_SHORT[company],
+        bold: true,
+        align: "center",
+      });
+    }
+    for (const person of layout.people) {
+      widen(person.col, Math.min(22, Math.max(14, person.name.length + 2)));
+      paint(ws.getCell(excelRow, person.col), {
+        value: person.name,
+        bold: true,
+        wrap: true,
+      });
+    }
+    widen(layout.expenses, 14);
+    paint(ws.getCell(excelRow, layout.expenses), {
+      value: "Расходы",
+      bold: true,
       wrap: true,
     });
-    for (let c = first + 1; c <= lastP; c++) paint(ws.getCell(4, c));
-  }
-  paint(ws.getCell(4, L.expenses), {
-    value: "сумма доп. расходов + закупа на мероприятие",
-    italic: true,
-    wrap: true,
-  });
-  for (const company of FIRM_COLUMN_ORDER) {
-    paint(ws.getCell(4, L.agency[company]));
-  }
+    for (const company of FIRM_COLUMN_ORDER) {
+      widen(layout.agency[company], 16);
+      paint(ws.getCell(excelRow, layout.agency[company]), {
+        value: AGENCY_HEADER[company],
+        bold: true,
+        wrap: true,
+      });
+    }
+  };
 
-  const writeDataRow = (
+  const writeData = (
     excelRow: number,
+    layout: EventLayout,
     row: SummarySheetModel["rows"][number],
   ) => {
     paint(ws.getCell(excelRow, 1), { value: row.title, wrap: true });
@@ -296,72 +201,36 @@ function writeSheet(wb: ExcelJS.Workbook, model: SummarySheetModel) {
       align: "center",
     });
     paint(ws.getCell(excelRow, 3), { value: row.managerName, wrap: true });
-    paint(ws.getCell(excelRow, 4));
-    paint(ws.getCell(excelRow, 5));
-    paint(ws.getCell(excelRow, 6));
     for (const company of FIRM_COLUMN_ORDER) {
       moneyCell(
-        ws.getCell(excelRow, L.firms[company]),
+        ws.getCell(excelRow, FIRM_COL[company]),
         row.firmRevenue[company] || 0,
       );
     }
-    for (const p of model.personColumns) {
+    for (const person of layout.people) {
       moneyCell(
-        ws.getCell(excelRow, L.people[p.key]),
-        row.personAmounts[p.key] || 0,
+        ws.getCell(excelRow, person.col),
+        row.personAmounts[person.key] || 0,
       );
     }
-    moneyCell(ws.getCell(excelRow, L.expenses), row.expenses || 0);
+    moneyCell(ws.getCell(excelRow, layout.expenses), row.expenses || 0);
     for (const company of FIRM_COLUMN_ORDER) {
       moneyCell(
-        ws.getCell(excelRow, L.agency[company]),
+        ws.getCell(excelRow, layout.agency[company]),
         row.agency[company] || 0,
       );
     }
   };
 
-  if (model.rows.length === 0) {
-    writeDataRow(DATA_START, {
-      title: "",
-      date: null,
-      managerName: "",
-      firmRevenue: emptyCompanyAmounts(),
-      personAmounts: {},
-      expenses: 0,
-      agency: emptyCompanyAmounts(),
-    });
-  } else {
-    model.rows.forEach((row, i) => writeDataRow(DATA_START + i, row));
-  }
-
-  const sumRef = (col: number) =>
-    `SUM(${colLetter(col)}${DATA_START}:${colLetter(col)}${lastData})`;
-
-  paint(ws.getCell(totalsRow, 1), { value: "Итого", bold: true });
-  paint(ws.getCell(totalsRow, 2));
-  paint(ws.getCell(totalsRow, 3));
-  paint(ws.getCell(totalsRow, 4));
-  paint(ws.getCell(totalsRow, 5));
-  paint(ws.getCell(totalsRow, 6));
-  for (const company of FIRM_COLUMN_ORDER) {
-    moneyCell(ws.getCell(totalsRow, L.firms[company]), {
-      formula: sumRef(L.firms[company]),
-    }, true);
-  }
-  for (const p of model.personColumns) {
-    moneyCell(ws.getCell(totalsRow, L.people[p.key]), {
-      formula: sumRef(L.people[p.key]),
-    }, true);
-  }
-  moneyCell(ws.getCell(totalsRow, L.expenses), {
-    formula: sumRef(L.expenses),
-  }, true);
-  for (const company of FIRM_COLUMN_ORDER) {
-    moneyCell(ws.getCell(totalsRow, L.agency[company]), {
-      formula: sumRef(L.agency[company]),
-    }, true);
+  let excelRow = 2;
+  for (const row of model.rows) {
+    const layout = layoutForEvent(peopleOnEvent(model, row));
+    writeHeader(excelRow, layout);
+    writeData(excelRow + 1, layout, row);
+    excelRow += 3;
   }
 }
+
 
 export async function buildCalcSummaryWorkbook(events: SummaryEvent[]) {
   const wb = new ExcelJS.Workbook();

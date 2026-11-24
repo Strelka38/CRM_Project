@@ -151,7 +151,7 @@ export function LegalCardImport({ onConfirm, confirmLabel = "Подтверди�
               </div>
             </dl>
             {warnings.length > 0 && (
-              <ul className="mt-2 list-disc pl-5 text-xs text-amber-700">
+              <ul className="mt-2 list-disc pl-5 text-xs text-warning">
                 {warnings.map((w) => (
                   <li key={w}>{w}</li>
                 ))}

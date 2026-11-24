@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { RowCheckbox } from "./RowCheckbox";
 
 export type DataCardField = {
   label: string;
@@ -51,7 +52,8 @@ export function DataCards({
   emptyMessage?: ReactNode;
   /** Выбранные id. Передавайте вместе с onToggleSelect для массовых операций. */
   selectedIds?: Set<string>;
-  onToggleSelect?: (id: string) => void;
+  /** Второй аргумент — зажат ли Shift: выделить блок от предыдущей строки. */
+  onToggleSelect?: (id: string, shiftKey?: boolean) => void;
   className?: string;
 }) {
   if (items.length === 0) {
@@ -83,12 +85,10 @@ export function DataCards({
               <div className="flex items-start gap-1">
                 {onToggleSelect ? (
                   <label className="tap-target -my-1.5 -ml-1 flex cursor-pointer items-center justify-center px-1">
-                    <input
-                      type="checkbox"
-                      className="size-4"
+                    <RowCheckbox
                       checked={selected}
-                      onChange={() => onToggleSelect(item.id)}
-                      aria-label="Выбрать"
+                      label="Выбрать"
+                      onToggle={(shiftKey) => onToggleSelect(item.id, shiftKey)}
                     />
                   </label>
                 ) : null}

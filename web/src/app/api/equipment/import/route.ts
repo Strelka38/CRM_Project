@@ -94,6 +94,8 @@ async function importItems(text: string) {
         basePrice: r.basePrice,
         cashlessOverride: r.cashlessOverride,
         estimatedValue: r.estimatedValue,
+        montageCost: r.montageCost,
+        formsMontageTotal: r.formsMontageTotal,
         stockQty: r.stockQty,
         width: r.width,
         height: r.height,

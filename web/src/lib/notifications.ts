@@ -1,5 +1,11 @@
 import { prisma } from "./db";
 import { addDays, startOfDay } from "./dates";
+import { notifyTelegramEventAssigned } from "./telegram-notify";
+import { deliverWebPush, type WebPushNote } from "./web-push";
+
+function fanOutPush(userIds: string[], note: WebPushNote) {
+  return deliverWebPush(userIds, note);
+}
 
 function eventLabel(eventName: string | null | undefined, proposalNumber: string) {
   const name = eventName?.trim();
@@ -69,6 +75,12 @@ export async function syncInvoiceNotifications() {
         },
       });
       created += 1;
+      await fanOutPush([q.ownerId], {
+        type: "INVOICE_DUE",
+        title,
+        body,
+        quoteId: q.id,
+      });
     }
   }
   return { processed: candidates.length, created };
@@ -135,6 +147,12 @@ export async function syncOpenTaskNotifications() {
         },
       });
       created += 1;
+      await fanOutPush([u.id], {
+        type: "TASK_OPEN",
+        title: "Задача не закрыта",
+        body,
+        calendarEntryId: task.id,
+      });
     }
   }
   return { created };
@@ -186,6 +204,15 @@ export async function notifyManagersOfNewEvent(quote: {
       body: `Добавлено мероприятие ${label}${when}.${by}`,
     })),
   });
+  await fanOutPush(
+    recipients.map((m) => m.id),
+    {
+      type: "EVENT_CREATED",
+      title: "Новое мероприятие",
+      body: `Добавлено мероприятие ${label}${when}.${by}`,
+      quoteId: quote.id,
+    },
+  );
 }
 
 /** Employee gets notified when first assigned to an event. */
@@ -216,6 +243,18 @@ export async function notifyEmployeeOfAssignment(quote: {
       title: "Вас назначили на мероприятие",
       body: `Вы заняты на мероприятии ${label}${when}${role}.`,
     },
+  });
+  await fanOutPush([userId], {
+    type: "EVENT_ASSIGNED",
+    title: "Вас назначили на мероприятие",
+    body: `Вы заняты на мероприятии ${label}${when}${role}.`,
+    quoteId: quote.id,
+  });
+  await notifyTelegramEventAssigned(userId, {
+    eventName: quote.eventName,
+    proposalNumber: quote.proposalNumber,
+    date: quote.date,
+    specialtyName,
   });
 }
 
@@ -250,6 +289,15 @@ export async function notifyBrigadiersOfConfirmedMount(quote: {
       body: `Смета ${label} подтверждена${when}. Назначьте бригаду на вкладке «Монтажники».`,
     })),
   });
+  await fanOutPush(
+    brigadiers.map((u) => u.id),
+    {
+      type: "MOUNT_CONFIRMED",
+      title: "Нужны монтажники",
+      body: `Смета ${label} подтверждена${when}. Назначьте бригаду на вкладке «Монтажники».`,
+      quoteId: quote.id,
+    },
+  );
 }
 
 /** Assigned workers get notified about new chat messages (not the author). */
@@ -292,5 +340,11 @@ export async function notifyWorkersOfChatMessage(opts: {
       title: `Сообщение: ${label}`,
       body: `${opts.authorName}: ${preview}`,
     })),
+  });
+  await fanOutPush(workerIds, {
+    type: "CHAT_MESSAGE",
+    title: `Сообщение: ${label}`,
+    body: `${opts.authorName}: ${preview}`,
+    quoteId: quote.id,
   });
 }

@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import { formatMoney } from "@/lib/format";
 import { isStatsLifecycle } from "@/lib/lifecycle";
+import { OWNER_FILL } from "@/lib/event-color";
 import { useTheme } from "@/components/ThemeProvider";
 
 function readChartColors() {
@@ -23,15 +24,16 @@ function readChartColors() {
     return {
       revenue: "#009ee3",
       labor: "#4db8eb",
-      profit: "#7c9cff",
-      paid: "#22c55e",
-      unpaid: "#f59e0b",
-      pending: "#8a9abc",
+      profit: "#c4961a",
+      paid: "#4cb782",
+      unpaid: "#e2b203",
+      pending: "#8a8f98",
       confirmed: "#009ee3",
-      ink: "#e8eef8",
-      muted: "#8a9abc",
-      line: "rgba(255,255,255,0.12)",
-      panel: "#121826",
+      ink: "#f4f5f6",
+      muted: "#8a8f98",
+      line: "#26272b",
+      panel: "#161719",
+      danger: "#eb5757",
     };
   }
   const s = getComputedStyle(document.documentElement);
@@ -40,15 +42,16 @@ function readChartColors() {
   return {
     revenue: get("--accent", "#009ee3"),
     labor: get("--accent-deep", "#4db8eb"),
-    profit: get("--lifecycle-completed", "#7c9cff"),
-    paid: get("--success", "#22c55e"),
-    unpaid: get("--warning", "#f59e0b"),
-    pending: get("--muted", "#8a9abc"),
+    profit: get("--lifecycle-completed", "#c4961a"),
+    paid: get("--success", "#4cb782"),
+    unpaid: get("--warning", "#e2b203"),
+    pending: get("--muted", "#8a8f98"),
     confirmed: get("--accent", "#009ee3"),
-    ink: get("--ink", "#e8eef8"),
-    muted: get("--muted", "#8a9abc"),
-    line: get("--line", "rgba(255,255,255,0.12)"),
-    panel: get("--panel", "#121826"),
+    ink: get("--ink", "#f4f5f6"),
+    muted: get("--muted", "#8a8f98"),
+    line: get("--line", "#26272b"),
+    panel: get("--panel", "#161719"),
+    danger: get("--danger", "#eb5757"),
   };
 }
 
@@ -127,7 +130,7 @@ export function ProfitStructureChart({
   const summary = [
     { name: "Выручка", value: revenue, fill: COLORS.revenue },
     { name: "Затраты ЗП", value: laborCost, fill: COLORS.labor },
-    { name: "Прибыль", value: profit, fill: profit >= 0 ? COLORS.profit : "#dc2626" },
+    { name: "Прибыль", value: profit, fill: profit >= 0 ? COLORS.profit : COLORS.danger },
   ];
 
   const unpaid = Math.max(0, revenue - paidRevenue);
@@ -649,12 +652,6 @@ export function EmployeeShiftsDetailChart({
   );
 }
 
-const COMPANY_COLORS: Record<string, string> = {
-  SHOW_MASTER: "#0f69b1",
-  DIAKOM: "#009ee3",
-  NE_EVENT: "#4371ea",
-};
-
 export function CompaniesProfitChart({
   companies,
 }: {
@@ -695,7 +692,7 @@ export function CompaniesProfitChart({
     .map((c) => ({
       name: c.short,
       value: c.revenue,
-      fill: COMPANY_COLORS[c.company] ?? COLORS.revenue,
+      fill: OWNER_FILL[c.company as keyof typeof OWNER_FILL] ?? COLORS.revenue,
     }));
 
   return (

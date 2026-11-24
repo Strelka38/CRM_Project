@@ -329,7 +329,7 @@ export function CalendarDashToggle({
         <path d="M9 6l6 6-6 6" />
       </svg>
       {hasAlerts ? (
-        <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-red-600 ring-2 ring-[var(--panel)]" />
+        <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-danger ring-2 ring-[var(--panel)]" />
       ) : null}
     </button>
   );

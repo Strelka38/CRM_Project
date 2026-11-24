@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { Button, DataCards, SortableTh, useTableSort } from "@/components/ui";
+import {
+  Button,
+  DataCards,
+  RowCheckbox,
+  SortableTh,
+  TableColumns,
+  useShiftRange,
+  useTableSort,
+} from "@/components/ui";
 import {
   DirectoryAddButton,
   DirectoryCardLink,
@@ -73,6 +81,7 @@ export function UsersAdmin({ actorRole }: { actorRole: string }) {
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<AppRole>("EMPLOYEE");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -89,7 +98,8 @@ export function UsersAdmin({ actorRole }: { actorRole: string }) {
   const selectAllRef = useRef<HTMLInputElement>(null);
   const createRoles = assignableRoles(actorRole);
   const canReset = canResetUserPassword(actorRole);
-  const { sorted, sort, onSort } = useTableSort(users, userSortValue);
+  const { sorted, sort, onSort } = useTableSort(users, userSortValue, "users.sort");
+  const applyRange = useShiftRange();
 
   async function load() {
     const res = await fetch("/api/users");
@@ -118,6 +128,7 @@ export function UsersAdmin({ actorRole }: { actorRole: string }) {
 
   async function createUser() {
     setError("");
+    setNotice("");
     const res = await fetch("/api/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -126,6 +137,16 @@ export function UsersAdmin({ actorRole }: { actorRole: string }) {
     if (!res.ok) {
       setError("Не удалось создать (проверьте email и пароль ≥ 6 символов)");
       return;
+    }
+    const created = (await res.json().catch(() => null)) as {
+      emailConfirm?: { status?: string };
+    } | null;
+    if (created?.emailConfirm?.status === "sent") {
+      setNotice("Сотрудник создан, письмо с подтверждением почты отправлено");
+    } else if (created?.emailConfirm?.status === "unconfigured") {
+      setNotice("Сотрудник создан. Письмо не ушло: почта Google ещё не настроена");
+    } else if (created?.emailConfirm?.status === "failed") {
+      setNotice("Сотрудник создан, но письмо подтверждения не отправилось");
     }
     setEmail("");
     setName("");
@@ -158,13 +179,15 @@ export function UsersAdmin({ actorRole }: { actorRole: string }) {
     setSelected(all ? new Set() : new Set(ids));
   }
 
-  function toggleOne(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function toggleOne(id: string, shiftKey = false) {
+    setSelected((prev) =>
+      applyRange(
+        sorted.map((row) => row.id),
+        prev,
+        id,
+        shiftKey,
+      ),
+    );
   }
 
   async function bulk(
@@ -426,6 +449,11 @@ export function UsersAdmin({ actorRole }: { actorRole: string }) {
             {error}
           </p>
         ) : null}
+        {notice ? (
+          <p className="border-b border-[var(--line)] px-4 py-2 text-sm text-[var(--muted)]">
+            {notice}
+          </p>
+        ) : null}
 
         {showCreate ? (
           <div className="grid gap-3 border-b border-[var(--line)] p-4 md:grid-cols-2">
@@ -569,7 +597,10 @@ export function UsersAdmin({ actorRole }: { actorRole: string }) {
           />
         </div>
 
-        <div className="data-table-shell hidden overflow-x-auto md:block">
+        <TableColumns
+          tableId="users"
+          className="data-table-shell hidden overflow-x-auto md:block"
+        >
           <table className="data-table data-table--editable w-full text-left text-sm">
             <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
               <tr>
@@ -643,27 +674,26 @@ export function UsersAdmin({ actorRole }: { actorRole: string }) {
                   }`}
                 >
                   <td className="px-3 py-2 text-left">
-                    <input
-                      type="checkbox"
+                    <RowCheckbox
                       checked={selected.has(u.id)}
-                      onChange={() => toggleOne(u.id)}
-                      aria-label={`Выбрать ${u.name}`}
+                      label={`Выбрать ${u.name}`}
+                      onToggle={(shiftKey) => toggleOne(u.id, shiftKey)}
                     />
                   </td>
-                  <td className="px-3 py-2 text-left">{u.name}</td>
-                  <td className="px-3 py-2 text-left">{u.email}</td>
-                  <td className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wide">
+                  <td data-col="name" className="px-3 py-2 text-left">{u.name}</td>
+                  <td data-col="email" className="px-3 py-2 text-left">{u.email}</td>
+                  <td data-col="owners" className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wide">
                     {ownerShorts(u.owners)}
                   </td>
-                  <td className="px-3 py-2 text-left tabular-nums text-[var(--muted)]">
+                  <td data-col="salary" className="px-3 py-2 text-left tabular-nums text-[var(--muted)]">
                     {u.monthlySalary > 0 ? formatMoney(u.monthlySalary) : "—"}
                   </td>
-                  <td className="px-3 py-2 text-left text-xs text-[var(--muted)]">
+                  <td data-col="specialties" className="px-3 py-2 text-left text-xs text-[var(--muted)]">
                     {(u.specialties || [])
                       .map((s) => s.specialty.name)
                       .join(", ") || "—"}
                   </td>
-                  <td className="px-3 py-2 text-left">
+                  <td data-col="role" className="px-3 py-2 text-left">
                     {canEditUserRole(actorRole, u.role) ? (
                       <select
                         className="field"
@@ -682,7 +712,7 @@ export function UsersAdmin({ actorRole }: { actorRole: string }) {
                       <span>{roleLabelRuTitle(u.role)}</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-left">
+                  <td data-col="status" className="px-3 py-2 text-left">
                     <button
                       type="button"
                       onClick={() => void patchUser(u.id, { active: !u.active })}
@@ -712,7 +742,7 @@ export function UsersAdmin({ actorRole }: { actorRole: string }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableColumns>
       </section>
 
       <ConfirmDialog

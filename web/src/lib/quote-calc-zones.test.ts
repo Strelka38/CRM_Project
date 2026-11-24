@@ -66,7 +66,28 @@ const formulaCashless = calcBlock(
   1,
   10,
 );
-assert.equal(formulaCashless.displayUnitPrice, 4450);
+assert.ok(Math.abs(formulaCashless.displayUnitPrice - 4000 / 0.9) < 1e-6);
+
+const golova = calcByZones(
+  [{ id: "z", name: "Лист", sortOrder: 0, active: true }],
+  [
+    {
+      type: "ITEM" as const,
+      sortOrder: 0,
+      name: "Сумма",
+      qty: 1,
+      unitPrice: 900400,
+      dayMode: "FIXED1",
+      zoneId: "z",
+    },
+  ],
+  true,
+  1,
+  0,
+  10,
+);
+assert.equal(golova.payable, 1000444.45);
+assert.equal(golova.subtotal, 1000444.45);
 
 const splitZones = [
   { id: "za", name: "A", sortOrder: 0, active: true, workingDayIndexes: [1, 2] },

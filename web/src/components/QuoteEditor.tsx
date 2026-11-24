@@ -1,6 +1,14 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type PickedCatalogItem, type PickedKit } from "@/components/CatalogPicker";
@@ -19,7 +27,9 @@ import { VenueQuickSearch } from "@/components/VenueQuickSearch";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { QuoteFilesField } from "@/components/QuoteFilesField";
 import { SpecEditor } from "@/components/SpecEditor";
+import { SpecPdfPreview } from "@/components/SpecPdfPreview";
 import { createEditorUndo, isUndoHotkey } from "@/lib/editor-undo";
+import { readViewMemory, writeViewMemory } from "@/lib/view-memory";
 import { ExportQuoteModal } from "@/components/ExportQuoteModal";
 import { QuoteDocumentsPanel } from "@/components/QuoteDocumentsModal";
 import { QuoteAssignments } from "@/components/QuoteAssignments";
@@ -65,7 +75,9 @@ import {
   parseExportTemplates,
 } from "@/lib/export/export-templates";
 import {
+  blockItemKind,
   isPersonnelOrServiceKind,
+  parseItemKind,
   SERVICES_SECTION_TITLE,
 } from "@/lib/quote-defaults";
 import {
@@ -93,7 +105,10 @@ import {
   LIFECYCLE_STATUSES,
   AutoTextarea,
   PaymentFlags,
+  RowCheckbox,
   SideDrawer,
+  TableColumns,
+  useShiftRange,
   type LifecycleStatus,
 } from "@/components/ui";
 import { useIsMobile } from "@/components/LayoutDensityProvider";
@@ -220,15 +235,15 @@ function resizeItemNameField(element: HTMLTextAreaElement | null) {
     element.scrollHeight > maxHeight ? "auto" : "hidden";
 }
 
-const EDITOR_PANES = [
-  "main",
-  "quote",
-  "spec",
-  "history",
-  "team",
-  "docs",
+const EDITOR_PANE_TABS = [
+  ["main", "Основное"],
+  ["quote", "Смета"],
+  ["spec", "Спека"],
+  ["team", "Команда"],
+  ["docs", "Документы"],
+  ["history", "История"],
 ] as const;
-type EditorPane = (typeof EDITOR_PANES)[number];
+type EditorPane = (typeof EDITOR_PANE_TABS)[number][0];
 
 function parseEditorPane(
   value: string | null | undefined,
@@ -282,7 +297,13 @@ export function QuoteEditor({
   const [meta, setMeta] = useState<QuoteMeta | null>(null);
   const [zones, setZones] = useState<ZoneTab[]>([]);
   const [blocks, setBlocks] = useState<EditableBlock[]>([]);
-  const [activeTab, setActiveTab] = useState<string>("summary");
+  const zoneMemoryKey = `quote.zone.${quoteId}`;
+  const paneMemoryKey = `quote.pane.${quoteId}`;
+  const [activeTab, setActiveTabState] = useState<string>("summary");
+  function chooseTab(next: string) {
+    writeViewMemory(zoneMemoryKey, next);
+    setActiveTabState(next);
+  }
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -298,6 +319,35 @@ export function QuoteEditor({
   const [openedPanes, setOpenedPanes] = useState<Set<EditorPane>>(
     () => new Set([parseEditorPane(initialPane, isManager, viewQuote)]),
   );
+
+  useLayoutEffect(() => {
+    if (!initialZone) {
+      const storedZone = readViewMemory<string>(zoneMemoryKey);
+      if (storedZone) setActiveTabState(storedZone);
+    }
+    if (initialPane) {
+      const pane = parseEditorPane(initialPane, isManager, viewQuote);
+      writeViewMemory(paneMemoryKey, pane);
+      setEditorPane(pane);
+      setOpenedPanes((prev) => {
+        if (prev.has(pane)) return prev;
+        const next = new Set(prev);
+        next.add(pane);
+        return next;
+      });
+      return;
+    }
+    const stored = readViewMemory<EditorPane>(paneMemoryKey);
+    if (!stored) return;
+    const pane = parseEditorPane(stored, isManager, viewQuote);
+    setEditorPane(pane);
+    setOpenedPanes((prev) => {
+      if (prev.has(pane)) return prev;
+      const next = new Set(prev);
+      next.add(pane);
+      return next;
+    });
+  }, [initialPane, initialZone, isManager, viewQuote, paneMemoryKey, zoneMemoryKey]);
   const [reloadKey, setReloadKey] = useState(0);
   const [managers, setManagers] = useState<ManagerOption[]>([]);
   const [clientContacts, setClientContacts] = useState<
@@ -305,6 +355,9 @@ export function QuoteEditor({
   >([]);
   const [contactsClientId, setContactsClientId] = useState<string | null>(null);
   const [laborKey, setLaborKey] = useState(0);
+  const [customLineKind, setCustomLineKind] = useState<"rental" | "service">(
+    "rental",
+  );
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
   const [catalogOver, setCatalogOver] = useState(false);
@@ -365,6 +418,7 @@ export function QuoteEditor({
   const [paramsZoneId, setParamsZoneId] = useState<string | null>(null);
   const [copyZoneId, setCopyZoneId] = useState<string | null>(null);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const applyRange = useShiftRange();
   const [kitsOpen, setKitsOpen] = useState(false);
   const [kitParts, setKitParts] = useState<
     Record<string, { name: string; qty: number }[]>
@@ -450,22 +504,34 @@ export function QuoteEditor({
           catalogItemId: b.catalogItemId,
           kitId: b.kitId,
           zoneId: b.zoneId || fallbackZone,
-          itemKind: b.catalogItem?.itemKind ?? b.itemKind ?? null,
+          itemKind: blockItemKind(b),
         }),
       );
       setBlocks(collapseKitBlocks(mapped));
       if (reloadKey === 0) {
         const named = quoteSheetShowsIdentity(loadedZones.length);
         if (initialZone === "summary" && named) {
-          setActiveTab("summary");
+          chooseTab("summary");
         } else if (
           initialZone &&
           initialZone !== "summary" &&
           loadedZones.some((z) => z.id === initialZone)
         ) {
-          setActiveTab(initialZone);
+          chooseTab(initialZone);
         } else {
-          setActiveTab(loadedZones[0]?.id || "summary");
+          const remembered = !initialZone
+            ? readViewMemory<string>(zoneMemoryKey)
+            : undefined;
+          if (
+            remembered &&
+            (remembered === "summary"
+              ? named
+              : loadedZones.some((zone) => zone.id === remembered))
+          ) {
+            chooseTab(remembered);
+          } else {
+            chooseTab(loadedZones[0]?.id || "summary");
+          }
         }
       }
       setLoading(false);
@@ -476,7 +542,7 @@ export function QuoteEditor({
     if (quoteSheetShowsIdentity(zones.length)) return;
     if (activeTab !== "summary") return;
     const next = zones[0]?.id;
-    if (next) setActiveTab(next);
+    if (next) chooseTab(next);
   }, [zones, activeTab]);
 
   useEffect(() => {
@@ -515,7 +581,7 @@ export function QuoteEditor({
   }, [isManager]);
 
   useEffect(() => {
-    if (!isMobile || editorPane !== "team") return;
+    if (!isMobile || editorPane !== "history") return;
     goToPane(viewQuote ? "quote" : "spec");
   }, [isMobile, editorPane, viewQuote]);
 
@@ -783,6 +849,7 @@ export function QuoteEditor({
               catalogItemId: b.catalogItemId ?? null,
               kitId: b.kitId ?? null,
               zoneId: b.zoneId,
+              itemKind: parseItemKind(b.itemKind),
             })),
           }
         : Object.fromEntries(
@@ -870,7 +937,7 @@ export function QuoteEditor({
     setMeta(prev.meta);
     setZones(prev.zones);
     setBlocks(prev.blocks);
-    setActiveTab(prev.activeTab);
+    chooseTab(prev.activeTab);
     return true;
   }
   undoQuoteRef.current = undoQuote;
@@ -932,6 +999,7 @@ export function QuoteEditor({
   }
 
   function goToPane(next: EditorPane) {
+    writeViewMemory(paneMemoryKey, next);
     setEditorPane(next);
     setOpenedPanes((prev) => {
       if (prev.has(next)) return prev;
@@ -947,7 +1015,7 @@ export function QuoteEditor({
 
   useEffect(() => {
     if (!isMobile) return;
-    if (editorPane === "docs" || editorPane === "team") goToPane("spec");
+    if (editorPane === "docs") goToPane("spec");
   }, [editorPane, isMobile]);
 
   async function saveNow() {
@@ -994,6 +1062,7 @@ export function QuoteEditor({
         dayCoefOverride: b.dayCoefOverride ?? null,
         catalogItemId: b.catalogItemId ?? null,
         kitId: b.kitId ?? null,
+        itemKind: b.itemKind ?? null,
         zoneId: nextZones[zi].id,
       };
     });
@@ -1008,7 +1077,7 @@ export function QuoteEditor({
     setMeta(nextMeta);
     setZones(nextZones);
     setBlocks(collapsed);
-    setActiveTab(
+    chooseTab(
       quoteSheetShowsIdentity(nextZones.length) ? "summary" : nextZones[0].id,
     );
     goToPane("quote");
@@ -1082,7 +1151,7 @@ export function QuoteEditor({
   function requireZone(): string | null {
     if (activeZoneId) return activeZoneId;
     if (zones[0]) {
-      setActiveTab(zones[0].id);
+      chooseTab(zones[0].id);
       return zones[0].id;
     }
     return null;
@@ -1108,20 +1177,23 @@ export function QuoteEditor({
     const zoneId = requireZone();
     if (!zoneId) return;
     rememberQuote();
-    setBlocks((prev) => [
-      ...prev,
-      {
-        key: uid(),
-        type: "ITEM",
-        sortOrder: prev.length,
-        name: "Новая позиция",
-        qty: 0,
-        unitPrice: 0,
-        dayMode: "HALF_EXTRA",
-        zoneId,
-        itemKind: "EQUIPMENT",
-      },
-    ]);
+    const service = customLineKind === "service";
+    const item: EditableBlock = {
+      key: uid(),
+      type: "ITEM",
+      sortOrder: 0,
+      name: service ? "Новая услуга" : "Новая позиция",
+      qty: 0,
+      unitPrice: 0,
+      dayMode: service ? "FULL_DAYS" : "HALF_EXTRA",
+      zoneId,
+      itemKind: service ? "SERVICE" : "EQUIPMENT",
+    };
+    setBlocks((prev) =>
+      service
+        ? insertAfterSection(prev, zoneId, SERVICES_SECTION_TITLE, item)
+        : [...prev, { ...item, sortOrder: prev.length }],
+    );
   }
 
   function insertAfterSection(
@@ -1385,7 +1457,7 @@ export function QuoteEditor({
         pricing: defaultZonePricing(),
       },
     ]);
-    setActiveTab(id);
+    chooseTab(id);
   }
 
   function renameZone(id: string, name: string) {
@@ -1435,7 +1507,7 @@ export function QuoteEditor({
     setZones((prev) => prev.filter((z) => z.id !== id));
     setSelectedKeys(new Set());
     if (activeTab === id) {
-      setActiveTab(zones.find((z) => z.id !== id)?.id || "summary");
+      chooseTab(zones.find((z) => z.id !== id)?.id || "summary");
     }
   }
 
@@ -1465,7 +1537,7 @@ export function QuoteEditor({
         });
       return [...prev, ...clones].map((b, i) => ({ ...b, sortOrder: i }));
     });
-    setActiveTab(nextId);
+    chooseTab(nextId);
   }
 
   function reorderZone(id: string, dir: -1 | 1) {
@@ -1487,13 +1559,15 @@ export function QuoteEditor({
     setParamsZoneId(null);
   }
 
-  function toggleSelected(key: string) {
-    setSelectedKeys((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  function toggleSelected(key: string, shiftKey = false) {
+    setSelectedKeys((prev) =>
+      applyRange(
+        zoneBlocks.map((block) => block.key),
+        prev,
+        key,
+        shiftKey,
+      ),
+    );
   }
 
   function copySelected(zoneId: string, targetZoneId: string) {
@@ -1708,6 +1782,15 @@ export function QuoteEditor({
         activeZone?.workingDayIndexes ?? [],
       )
     : null;
+  const calculationHref =
+    meta.lifecycle === "CONFIRMED" && quoteId
+      ? `/calculations/${quoteId}`
+      : null;
+  const calculationTitle = calculationHref
+    ? "Открыть калькуляцию"
+    : meta.lifecycle === "CONFIRMED"
+      ? "Калькуляция ещё не создана"
+      : "Доступно после подтверждения сметы";
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-2 px-2 py-2 md:min-h-[calc(100dvh-var(--app-topbar-height))] md:gap-3 md:px-3 md:py-3">
@@ -1759,25 +1842,16 @@ export function QuoteEditor({
         </div>
         <div className="flex items-end gap-1 border-b border-[var(--line)] md:gap-x-3">
           <div
-            className="flex min-w-0 flex-1 flex-nowrap items-end gap-0.5 overflow-x-hidden md:gap-1 md:overflow-visible"
+            className="flex min-w-0 flex-1 flex-nowrap items-end gap-0.5 overflow-x-auto md:gap-1 md:overflow-visible"
             role="tablist"
             aria-label="Разделы карточки сметы"
           >
-            {(
-              [
-                ["main", "Основное"],
-                ["quote", "Смета"],
-                ["spec", "Спека"],
-                ["history", "История"],
-                ["team", "Команда"],
-                ["docs", "Документы"],
-              ] as const
-            )
+            {EDITOR_PANE_TABS
               .filter(([id]) => {
                 if (id === "quote") return viewQuote;
                 if (id === "docs") return isManager && !isMobile;
-                if (id === "history") return showHistory;
-                if (id === "team") return !isMobile;
+                if (id === "history") return showHistory && !isMobile;
+                if (id === "team") return true;
                 return true;
               })
               .map(([id, label]) => (
@@ -1847,6 +1921,21 @@ export function QuoteEditor({
                   blocks={blocks}
                 />
                 </div>
+                <span title={calculationTitle} className="inline-flex">
+                  <button
+                    type="button"
+                    disabled={!calculationHref}
+                    title={calculationTitle}
+                    aria-disabled={!calculationHref}
+                    onClick={() => {
+                      if (!calculationHref) return;
+                      router.push(calculationHref);
+                    }}
+                    className="h-8 shrink-0 rounded-md bg-[var(--solid)] px-2.5 text-xs whitespace-nowrap text-[var(--on-solid)] disabled:opacity-40 sm:text-sm"
+                  >
+                    Калькуляция
+                  </button>
+                </span>
                 {/* На мобильном шесть иконок без подписей нечитаемы — прячем
                     их в шит, где у каждого действия есть название. */}
                 <Button
@@ -1956,7 +2045,7 @@ export function QuoteEditor({
                   onClick={() => setDeleteOpen(true)}
                   title="Удалить смету"
                   aria-label="Удалить смету"
-                  className="text-[var(--danger)] hover:bg-red-500/15"
+                  className="text-danger hover:bg-danger/15"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -1992,7 +2081,7 @@ export function QuoteEditor({
                 ? "позиции"
                 : "позиций"
           } · можно субаренда`}
-          className="rounded-xl border border-amber-500/40 bg-amber-500/15 text-sm"
+          className="rounded-[var(--radius-lg)] border border-warning/40 bg-warning/15 text-sm"
         >
           <ul className="list-disc px-4 pb-3 pl-8 md:px-5 md:pl-9">
             {stockIssues.map((s) => (
@@ -2350,9 +2439,9 @@ export function QuoteEditor({
         </section>
       ) : null}
 
-      {editorPane === "team" && !isMobile ? (
-        <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-3">
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+      {editorPane === "team" ? (
+        <section className="team-pane rounded-xl border border-[var(--line)] bg-[var(--panel)] p-3">
+          <div className="team-pane-grid grid items-start gap-4 lg:grid-cols-2">
             <QuoteAssignments
               quoteId={quoteId}
               canEdit={showHistory}
@@ -2445,7 +2534,7 @@ export function QuoteEditor({
       <QuoteZoneTabs
         zones={zones}
         activeId={activeTab}
-        onSelect={setActiveTab}
+        onSelect={chooseTab}
         onAdd={addZone}
         onRename={renameZone}
         onDelete={deleteZone}
@@ -2571,6 +2660,7 @@ export function QuoteEditor({
             onDragLeave={canEditQuote ? onCatalogTableDragLeave : undefined}
             onDrop={canEditQuote ? onCatalogTableDrop : undefined}
           >
+            <TableColumns tableId="quote.estimate">
             <table className={cn(
               "data-table quote-estimate-table w-full min-w-[880px] table-fixed text-xs",
               canEditQuote && "data-table--editable",
@@ -2590,21 +2680,23 @@ export function QuoteEditor({
               </colgroup>
               <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wide text-[var(--muted)]">
                 <tr>
-                  <th className="px-1.5 py-1.5 text-left">Тип / название</th>
-                  <th className="px-1.5 py-1.5">Кол-во</th>
+                  <th data-col="name" data-label="Тип / название" className="px-1.5 py-1.5 text-left">Тип / название</th>
+                  <th data-col="qty" data-label="Кол-во" className="px-1.5 py-1.5">Кол-во</th>
                   {canEditQuote ? (
                     <th
+                      data-col="swap"
+                      data-label="Замена"
                       className="px-1 py-1.5 text-center"
                       title="Замена из каталога"
                     >
                       ⇄
                     </th>
                   ) : null}
-                  <th className="px-1.5 py-1.5">Цена</th>
-                  <th className="px-1.5 py-1.5">Режим дня</th>
-                  <th className="px-1.5 py-1.5">Коэф</th>
+                  <th data-col="price" data-label="Цена" className="px-1.5 py-1.5">Цена</th>
+                  <th data-col="day" data-label="Режим дня" className="px-1.5 py-1.5">Режим дня</th>
+                  <th data-col="coef" data-label="Коэф" className="px-1.5 py-1.5">Коэф</th>
                   <StockHeaderCells />
-                  <th className="px-1.5 py-1.5 text-right">Сумма</th>
+                  <th data-col="sum" data-label="Сумма" className="px-1.5 py-1.5 text-right">Сумма</th>
                   {canEditQuote ? <th className="px-1 py-1.5" /> : null}
                 </tr>
               </thead>
@@ -2670,12 +2762,11 @@ export function QuoteEditor({
                             )}
                           >
                             {canEditQuote ? (
-                            <input
-                              type="checkbox"
-                              className="shrink-0"
+                            <RowCheckbox
                               checked={selectedKeys.has(block.key)}
-                              aria-label="Выделить строку"
-                              onChange={() => toggleSelected(block.key)}
+                              label="Выделить строку"
+                              className="shrink-0"
+                              onToggle={(shiftKey) => toggleSelected(block.key, shiftKey)}
                             />
                             ) : null}
                             {canEditQuote ? (
@@ -2712,7 +2803,7 @@ export function QuoteEditor({
                             />
                           </div>
                         </td>
-                        <td className="px-1.5 py-1 text-right font-semibold tabular-nums">
+                        <td data-col="sum" className="px-1.5 py-1 text-right font-semibold tabular-nums">
                           {block.type === "SECTION"
                             ? formatMoney(
                                 zoneCalc.sections.find(
@@ -2750,20 +2841,19 @@ export function QuoteEditor({
                         isKit
                           ? "border-t border-[var(--line)] bg-[var(--selected)]/40"
                           : "border-t border-[var(--line)]",
-                        shortfall > 0 && "bg-amber-500/10",
+                        shortfall > 0 && "bg-warning/10",
                         isDragging && "opacity-50",
                         isDropTarget && "ring-2 ring-inset ring-[var(--accent)]",
                       )}
                     >
-                      <td className="py-1 pl-3 pr-1.5">
+                      <td data-col="name" className="py-1 pl-3 pr-1.5">
                         <div className="flex items-start gap-2">
                           {canEditQuote ? (
-                          <input
-                            type="checkbox"
-                            className="mt-1 shrink-0"
+                          <RowCheckbox
                             checked={selectedKeys.has(block.key)}
-                            aria-label="Выделить строку"
-                            onChange={() => toggleSelected(block.key)}
+                            label="Выделить строку"
+                            className="mt-1 shrink-0"
+                            onToggle={(shiftKey) => toggleSelected(block.key, shiftKey)}
                           />
                           ) : null}
                           {canEditQuote ? (
@@ -2814,7 +2904,7 @@ export function QuoteEditor({
                           </div>
                         </div>
                       </td>
-                      <td className="px-1.5 py-1">
+                      <td data-col="qty" className="px-1.5 py-1">
                         <input
                           type="number"
                           min={0}
@@ -2833,7 +2923,7 @@ export function QuoteEditor({
                         />
                       </td>
                       {canEditQuote ? (
-                        <td className="px-1 py-1">
+                        <td data-col="swap" className="px-1 py-1">
                           <CatalogReplaceDropTarget
                             disabled={block.type !== "ITEM"}
                             onDragActiveChange={(active) => {
@@ -2847,7 +2937,7 @@ export function QuoteEditor({
                           />
                         </td>
                       ) : null}
-                      <td className="px-1.5 py-1">
+                      <td data-col="price" className="px-1.5 py-1">
                         <PriceInput
                           className="w-full min-w-0"
                           value={Number(block.unitPrice) || 0}
@@ -2858,7 +2948,7 @@ export function QuoteEditor({
                           }
                         />
                       </td>
-                      <td className="px-1.5 py-1">
+                      <td data-col="day" className="px-1.5 py-1">
                         <select
                           className="field"
                           value={String(block.dayMode || "HALF_EXTRA")}
@@ -2876,7 +2966,7 @@ export function QuoteEditor({
                           ))}
                         </select>
                       </td>
-                      <td className="px-1.5 py-1">
+                      <td data-col="coef" className="px-1.5 py-1">
                         <input
                           type="number"
                           step={0.1}
@@ -2898,8 +2988,8 @@ export function QuoteEditor({
                         />
                       </td>
                       <StockMarks needed={needed} info={isKit ? null : stock} />
-                      <td className="px-1.5 py-1 text-right align-middle font-semibold tabular-nums">
-                        {formatMoney(line?.lineTotal ?? 0)}
+                      <td data-col="sum" className="px-1.5 py-1 text-right align-middle font-semibold tabular-nums">
+                        {formatMoney(line?.lineTotal ?? 0, meta.cashless ? 2 : 0)}
                         <p className="text-caption font-normal text-[var(--muted)]">
                           коэф {formatNumber(line?.dayCoef ?? 0)}
                         </p>
@@ -2928,6 +3018,7 @@ export function QuoteEditor({
                 )}
               </tbody>
             </table>
+            </TableColumns>
           </div>
           {/* Подсказка про drag и расшифровка складских колонок — только там,
               где есть и drag, и эти колонки. */}
@@ -2956,13 +3047,47 @@ export function QuoteEditor({
               >
                 + Раздел
               </button>
-              <button
-                type="button"
-                onClick={addCustomItem}
-                className="min-h-11 flex-1 rounded-sm border border-[var(--line)] px-2 py-2 text-[11px] md:min-h-0 md:flex-none md:rounded-md md:px-2.5 md:py-1.5 md:text-xs"
-              >
-                + Позиция
-              </button>
+              <div className="flex min-h-11 flex-1 items-stretch gap-1 md:min-h-0 md:flex-none">
+                <button
+                  type="button"
+                  onClick={addCustomItem}
+                  title={
+                    customLineKind === "service"
+                      ? "Добавить услугу"
+                      : "Добавить арендную позицию"
+                  }
+                  className="min-h-11 flex-1 rounded-sm border border-[var(--line)] px-2 py-2 text-[11px] md:min-h-0 md:flex-none md:rounded-md md:px-2.5 md:py-1.5 md:text-xs"
+                >
+                  + Позиция
+                </button>
+                <div
+                  role="group"
+                  aria-label="Тип новой позиции"
+                  className="flex shrink-0 items-center rounded-md border border-[var(--line)] p-0.5"
+                >
+                  {(
+                    [
+                      ["rental", "Аренда"],
+                      ["service", "Услуга"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={customLineKind === value}
+                      onClick={() => setCustomLineKind(value)}
+                      className={cn(
+                        "rounded-[5px] px-2 py-1 text-[11px] md:text-xs",
+                        customLineKind === value
+                          ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                          : "text-[var(--muted)] hover:text-[var(--ink)]",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
           </div>
           ) : null}
           </fieldset>
@@ -2975,13 +3100,15 @@ export function QuoteEditor({
             Итого по блоку
           </p>
           <p className="font-display text-sm tabular-nums md:text-2xl">
-            {formatMoney(blockTotals.payable)}
+            {formatMoney(blockTotals.payable, meta.cashless ? 2 : 0)}
           </p>
           <p className="text-[10px] text-[var(--muted)] md:text-xs">
             {quoteSheetShowsIdentity(zones.length) ? `${blockTotals.name} · ` : ""}
             позиций: {blockTotals.itemCount} · без скидки{" "}
-            {formatMoney(blockTotals.subtotal)}
-            {blockTotals.tax > 0 ? ` · налоги ${formatMoney(blockTotals.tax)}` : ""}
+            {formatMoney(blockTotals.subtotal, meta.cashless ? 2 : 0)}
+            {blockTotals.tax > 0
+              ? ` · налоги ${formatMoney(blockTotals.tax, meta.cashless ? 2 : 0)}`
+              : ""}
           </p>
         </div>
         <div className="sm:text-right">
@@ -2989,13 +3116,15 @@ export function QuoteEditor({
             Итого к оплате
           </p>
           <p className="font-display text-sm tabular-nums md:text-2xl">
-            {formatMoney(zoneSummary.payable)}
+            {formatMoney(zoneSummary.payable, meta.cashless ? 2 : 0)}
           </p>
           <p className="text-[10px] text-[var(--muted)] md:text-xs">
             Позиций: {zoneSummary.itemCount} · без скидки{" "}
-            {formatMoney(zoneSummary.subtotal)} · скидка{" "}
-            {formatMoney(zoneSummary.discount)}
-            {zoneSummary.tax > 0 ? ` · налоги ${formatMoney(zoneSummary.tax)}` : ""}
+            {formatMoney(zoneSummary.subtotal, meta.cashless ? 2 : 0)} · скидка{" "}
+            {formatMoney(zoneSummary.discount, meta.cashless ? 2 : 0)}
+            {zoneSummary.tax > 0
+              ? ` · налоги ${formatMoney(zoneSummary.tax, meta.cashless ? 2 : 0)}`
+              : ""}
             {" · "}
             {LIFE_OPTS.find((x) => x.value === meta.lifecycle)?.label}
           </p>
@@ -3025,18 +3154,22 @@ export function QuoteEditor({
 
       {openedPanes.has("spec") ? (
         <div className={editorPane === "spec" ? "" : "hidden"}>
-          <SpecEditor
-            key={reloadKey}
-            quoteId={quoteId}
-            isManager={isManager}
-            embedded
-            hotkeys={editorPane === "spec"}
-            flushRef={specFlushRef}
-          />
+          {canEditSpec ? (
+            <SpecEditor
+              key={reloadKey}
+              quoteId={quoteId}
+              isManager={isManager}
+              embedded
+              hotkeys={editorPane === "spec"}
+              flushRef={specFlushRef}
+            />
+          ) : (
+            <SpecPdfPreview quoteId={quoteId} />
+          )}
         </div>
       ) : null}
 
-      {openedPanes.has("history") && showHistory ? (
+      {openedPanes.has("history") && showHistory && !isMobile ? (
         <div className={editorPane === "history" ? "" : "hidden"}>
           <QuoteHistoryPanel
             quoteId={quoteId}
@@ -3177,6 +3310,7 @@ export function QuoteEditor({
               dayCoefOverride: b.dayCoefOverride,
               catalogItemId: b.catalogItemId,
               kitId: b.kitId,
+              itemKind: b.itemKind ?? null,
             }))}
           onClose={() => setCopyZoneId(null)}
           onCopied={(message) => setLineNotice(message)}

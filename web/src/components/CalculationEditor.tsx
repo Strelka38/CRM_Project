@@ -1,7 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useSession } from "next-auth/react";
 import { formatMoney } from "@/lib/format";
+import { readViewMemory, writeViewMemory } from "@/lib/view-memory";
+import { stripMontageRequestSentence } from "@/lib/staff-note";
 import {
   CATALOG_OWNERS,
   normalizeOwners,
@@ -22,8 +25,16 @@ import {
   downloadCsvExport,
   uploadCsvImport,
 } from "@/components/DirectoryToolbar";
-import { Button, Card, PageHeader, StatusBadge } from "@/components/ui";
+import { Button, Card, PageHeader, StatusBadge, TableColumns } from "@/components/ui";
 import type { LifecycleStatus } from "@/components/ui";
+import {
+  actualByCompany,
+  montagePayItems,
+  overageByCompany,
+  shiftPayItems,
+  type FirmMoney,
+  staffAssignmentTotal,
+} from "@/lib/calc-labor";
 import { emptyAmounts, type LineAmountSplit } from "@/lib/quote-calculation";
 import {
   formatRentability,
@@ -33,6 +44,8 @@ import {
 
 type ShareRow = { company: CatalogOwnerValue; percent: number };
 
+type ExpensePayee = "NONE" | "RENTAL" | "COMPENSATION";
+
 type ExpenseRow = {
   id?: string;
   name: string;
@@ -41,6 +54,8 @@ type ExpenseRow = {
   company: CatalogOwnerValue | null;
   owners: CatalogOwnerValue[];
   amounts: LineAmountSplit;
+  payeeKind: ExpensePayee;
+  userId: string | null;
   sortOrder: number;
 };
 
@@ -97,6 +112,11 @@ type AssignmentRow = {
   rateOverride: number | null;
   bonus: number;
   montageAmount: number;
+  employeeNote?: string;
+  employeeReport?: string;
+  montageRequest?: number;
+  rentalAmount?: number;
+  rentalComment?: string;
   pay: number;
 };
 
@@ -156,6 +176,16 @@ type CalculationPayload = {
     montageBudget?: number;
     montageActual?: number;
     montageOverage?: number;
+    montageSplit?: {
+      budget: FirmMoney;
+      actual: FirmMoney;
+      overage: FirmMoney;
+    };
+    shiftSplit?: {
+      budget: FirmMoney;
+      actual: FirmMoney;
+      overage: FirmMoney;
+    };
     agencyTotal?: number;
     agencyDeductedTotal?: number;
     netTotal: number;
@@ -182,6 +212,34 @@ type CalculationPayload = {
     }[];
   };
 };
+
+function expensePayload(rows: ExpenseRow[]) {
+  return rows.map((e, i) => ({
+    ...(e.id ? { id: e.id } : {}),
+    name: e.name.trim() || "Расход",
+    amount: Math.max(0, Number(e.amount) || 0),
+    mode: e.mode,
+    company: e.owners.length === 1 ? e.owners[0] : null,
+    owners: e.owners,
+    amounts: e.amounts,
+    payeeKind: e.payeeKind ?? "NONE",
+    userId: e.payeeKind && e.payeeKind !== "NONE" ? e.userId : null,
+    sortOrder: i,
+  }));
+}
+
+function assignmentPayload(rows: AssignmentRow[]) {
+  return rows.map((a) => ({
+    id: a.id,
+    bonus: Math.max(0, Number(a.bonus) || 0),
+    montageAmount: Math.max(0, Number(a.montageAmount) || 0),
+    rateOverride: a.rateOverride,
+      employeeNote: stripMontageRequestSentence(a.employeeNote ?? ""),
+      employeeReport: stripMontageRequestSentence(a.employeeReport ?? ""),
+      montageRequest: Math.max(0, Number(a.montageRequest) || 0),
+      rentalAmount: Math.max(0, Number(a.rentalAmount) || 0),
+    }));
+}
 
 function seedAmounts(
   owners: CatalogOwnerValue[],
@@ -228,6 +286,8 @@ function applyPayload(
         DIAKOM: e.amounts?.DIAKOM ?? 0,
         NE_EVENT: e.amounts?.NE_EVENT ?? 0,
       },
+      payeeKind: e.payeeKind ?? "NONE",
+      userId: e.userId ?? null,
       sortOrder: e.sortOrder ?? i,
     })),
   );
@@ -260,12 +320,26 @@ function applyPayload(
           ? null
           : Math.max(0, Number(a.rateOverride)),
       pay: Math.max(0, Number(a.pay) || 0),
+      employeeNote: stripMontageRequestSentence(a.employeeNote ?? ""),
+      employeeReport: stripMontageRequestSentence(a.employeeReport ?? ""),
+      montageRequest: Math.max(0, Number(a.montageRequest) || 0),
+      rentalAmount: Math.max(0, Number(a.rentalAmount) || 0),
+      rentalComment: a.rentalComment ?? "",
     })),
   );
   setEstimateBlocks(json.estimateBlocks ?? []);
 }
 
-export function CalculationEditor({ quoteId }: { quoteId: string }) {
+/** Колонка по ширине содержимого: лишнее место остаётся у «Сотрудник». */
+const fitCol = "w-[1%] whitespace-nowrap px-2 py-2";
+
+export function CalculationEditor({
+  quoteId,
+  initialTab,
+}: {
+  quoteId: string;
+  initialTab?: CalcTabId;
+}) {
   const [data, setData] = useState<CalculationPayload | null>(null);
   const [shares, setShares] = useState<ShareRow[]>([]);
   const [sharesCustom, setSharesCustom] = useState(false);
@@ -273,17 +347,73 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
   const [lines, setLines] = useState<LineRow[]>([]);
   const [estimateBlocks, setEstimateBlocks] = useState<EstimateBlock[]>([]);
   const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
+  const [staffPeople, setStaffPeople] = useState<
+    Array<{ id: string; name: string; email: string }>
+  >([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNote, setRefreshNote] = useState("");
   const [exporting, setExporting] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
-  const [tab, setTab] = useState<CalcTabId>("estimate");
+  const tabMemoryKey = `calc.tab.${quoteId}`;
+  const [tab, setTabState] = useState<CalcTabId>(initialTab ?? "estimate");
+  const scrollToStaff = useRef(initialTab === "staff");
+
+  function selectTab(next: CalcTabId) {
+    writeViewMemory(tabMemoryKey, next);
+    setTabState(next);
+  }
+
+  useLayoutEffect(() => {
+    if (initialTab) return;
+    const stored = readViewMemory<CalcTabId>(tabMemoryKey);
+    if (stored === "estimate" || stored === "staff" || stored === "stats") {
+      setTabState(stored);
+      scrollToStaff.current = stored === "staff";
+    }
+  }, [initialTab, tabMemoryKey]);
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvMessage, setCsvMessage] = useState("");
   const csvFileRef = useRef<HTMLInputElement>(null);
   const csvKindRef = useRef<"lines" | "staff">("lines");
+  const { data: session } = useSession();
+  const notesKey = `bsg-staff-notes:${session?.user?.id || "local"}`;
+  const [hideStaffNotes, setHideStaffNotes] = useState(false);
+  const [openReportId, setOpenReportId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setHideStaffNotes(window.localStorage.getItem(notesKey) === "1");
+  }, [notesKey]);
+
+  useEffect(() => {
+    const fromHash = window.location.hash === "#event-staff";
+    if (fromHash) {
+      selectTab("staff");
+      scrollToStaff.current = true;
+      return;
+    }
+    if (initialTab) {
+      selectTab(initialTab);
+      scrollToStaff.current = initialTab === "staff";
+    }
+  }, [quoteId, initialTab]);
+
+  useEffect(() => {
+    if (!scrollToStaff.current || tab !== "staff" || !data) return;
+    const node = document.getElementById("event-staff");
+    if (!node) return;
+    scrollToStaff.current = false;
+    requestAnimationFrame(() => node.scrollIntoView({ block: "start" }));
+  }, [tab, data, quoteId]);
+
+  function toggleStaffNotes() {
+    setHideStaffNotes((prev) => {
+      const next = !prev;
+      window.localStorage.setItem(notesKey, next ? "1" : "0");
+      return next;
+    });
+  }
 
   const load = useCallback(async () => {
     setError("");
@@ -310,6 +440,33 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/users")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => {
+        if (cancelled || !Array.isArray(list)) return;
+        setStaffPeople(
+          list
+            .filter((u) => u && u.active !== false && u.id)
+            .map((u) => ({
+              id: String(u.id),
+              email: String(u.email || ""),
+              name:
+                [u.lastName, u.firstName, u.patronymic]
+                  .map((x) => String(x || "").trim())
+                  .filter(Boolean)
+                  .join(" ") || String(u.name || "Сотрудник"),
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name, "ru")),
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const shareSum = useMemo(
     () => shares.reduce((s, x) => s + (Number(x.percent) || 0), 0),
     [shares],
@@ -335,6 +492,11 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
         if (a.isFreelancer) return s;
         return s + Math.max(0, Number(a.montageAmount) || 0);
       }, 0),
+    [assignments],
+  );
+
+  const localStaffPayableTotal = useMemo(
+    () => assignments.reduce((s, a) => s + staffAssignmentTotal(a), 0),
     [assignments],
   );
 
@@ -408,15 +570,7 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
       body.shares = next.shares ?? shares;
     }
     if (next?.expenses !== undefined) {
-      body.expenses = next.expenses.map((e, i) => ({
-        name: e.name.trim() || "Расход",
-        amount: Math.max(0, Number(e.amount) || 0),
-        mode: e.mode,
-        company: e.owners.length === 1 ? e.owners[0] : null,
-        owners: e.owners,
-        amounts: e.amounts,
-        sortOrder: i,
-      }));
+      body.expenses = expensePayload(next.expenses);
     }
     if (next?.lines !== undefined) {
       body.lineOverrides = next.lines.map((l) => ({
@@ -429,12 +583,7 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
       }));
     }
     if (next?.assignments !== undefined) {
-      body.assignmentPay = next.assignments.map((a) => ({
-        id: a.id,
-        bonus: Math.max(0, Number(a.bonus) || 0),
-        montageAmount: Math.max(0, Number(a.montageAmount) || 0),
-        rateOverride: a.rateOverride,
-      }));
+      body.assignmentPay = assignmentPayload(next.assignments);
     }
 
     // Полное сохранение (кнопки без next.*) — все блоки
@@ -447,15 +596,7 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
     ) {
       body.sharesCustom = sharesCustom;
       if (sharesCustom) body.shares = shares;
-      body.expenses = expenses.map((e, i) => ({
-        name: e.name.trim() || "Расход",
-        amount: Math.max(0, Number(e.amount) || 0),
-        mode: e.mode,
-        company: e.owners.length === 1 ? e.owners[0] : null,
-        owners: e.owners,
-        amounts: e.amounts,
-        sortOrder: i,
-      }));
+      body.expenses = expensePayload(expenses);
       body.lineOverrides = lines.map((l) => ({
         blockId: l.id,
         mode: l.mode,
@@ -464,12 +605,7 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
         amounts: l.amounts,
         costOverride: l.costOverride,
       }));
-      body.assignmentPay = assignments.map((a) => ({
-        id: a.id,
-        bonus: Math.max(0, Number(a.bonus) || 0),
-        montageAmount: Math.max(0, Number(a.montageAmount) || 0),
-        rateOverride: a.rateOverride,
-      }));
+      body.assignmentPay = assignmentPayload(assignments);
     }
 
     const res = await fetch(`/api/calculations/${quoteId}`, {
@@ -919,7 +1055,7 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
         />
       </div>
 
-      <CalcTabs active={tab} onSelect={setTab} />
+      <CalcTabs active={tab} onSelect={selectTab} />
 
       {tab === "estimate" ? (
         <div className="pt-4">
@@ -943,7 +1079,10 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
 
       {tab === "staff" ? (
         <div className="space-y-3 pt-4">
-      <section className="space-y-3">
+      <section
+        id="event-staff"
+        className="scroll-mt-[calc(var(--app-topbar-height)+0.75rem)] space-y-3"
+      >
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-lg font-medium">Сотрудники на мероприятии</h2>
@@ -963,6 +1102,14 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
             <Button
               type="button"
               size="sm"
+              variant="ghost"
+              onClick={toggleStaffNotes}
+            >
+              {hideStaffNotes ? "Показать комментарии" : "Скрыть комментарии"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
               disabled={saving || assignments.length === 0}
               onClick={() => void save({ assignments })}
             >
@@ -975,62 +1122,31 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
           <p className="text-xs text-[var(--muted)]">{csvMessage}</p>
         ) : null}
         <Card>
-          {(data?.calculation.montageBudget ||
-            data?.calculation.montageActual ||
-            data?.calculation.montageOverage) ? (
-            <div className="grid gap-2 border-b border-[var(--line)] px-4 py-3 sm:grid-cols-3">
-              <div>
-                <p className="text-caption uppercase tracking-wider text-[var(--muted)]">
-                  Бюджет монтажа (смета)
-                </p>
-                <p className="font-medium tabular-nums">
-                  {formatMoney(data.calculation.montageBudget ?? 0)}
-                </p>
-              </div>
-              <div>
-                <p className="text-caption uppercase tracking-wider text-[var(--muted)]">
-                  Факт (монтажники)
-                </p>
-                <p className="font-medium tabular-nums">
-                  {formatMoney(
-                    data.calculation.montageActual ?? localMontageTotal,
-                  )}
-                </p>
-              </div>
-              <div>
-                <p className="text-caption uppercase tracking-wider text-[var(--muted)]">
-                  Перерасход
-                </p>
-                <p
-                  className={`font-medium tabular-nums ${
-                    (data.calculation.montageOverage ?? 0) > 0
-                      ? "text-[var(--danger)]"
-                      : ""
-                  }`}
-                >
-                  {formatMoney(data.calculation.montageOverage ?? 0)}
-                </p>
-              </div>
-            </div>
-          ) : null}
+          <StaffBudgetBar
+            calculation={data?.calculation}
+            assignments={assignments}
+          />
           {assignments.length === 0 ? (
             <p className="px-4 py-6 text-center text-sm text-[var(--muted)]">
               На смете никто не назначен — добавьте сотрудников в редакторе КП
             </p>
           ) : (
-            <div className="data-table-shell">
-              <table className="data-table data-table--editable w-full min-w-[760px] text-left text-sm">
+            <TableColumns tableId="calc.staff" className="data-table-shell">
+              <table className="data-table data-table--editable w-full text-left text-sm">
                 <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
                   <tr>
-                    <th className="px-4 py-3">Сотрудник</th>
-                    <th className="px-4 py-3">Тип</th>
-                    <th className="px-4 py-3">Фирма</th>
-                    <th className="px-4 py-3">Должность</th>
-                    <th className="px-4 py-3">Режим</th>
-                    <th className="px-4 py-3 text-right">База</th>
-                    <th className="px-4 py-3 text-right">Премия</th>
-                    <th className="px-4 py-3 text-right">Монтажные</th>
-                    <th className="px-4 py-3 text-right">Итого ЗП</th>
+                    <th data-col="person" data-label="Сотрудник" className="px-3 py-3">Сотрудник</th>
+                    <th data-col="kind" data-label="Тип" className={fitCol}>Тип</th>
+                    <th data-col="firm" data-label="Фирма" className={fitCol}>Фирма</th>
+                    <th data-col="role" data-label="Должность" className={fitCol}>Должность</th>
+                    <th data-col="mode" data-label="Режим" className={fitCol}>Режим</th>
+                    <th data-col="base" data-label="База" className={`${fitCol} text-right`}>База</th>
+                    <th data-col="bonus" data-label="Премия" className={`${fitCol} text-right`}>Премия</th>
+                    <th data-col="mount" data-label="Монтажные" className={`${fitCol} text-right`}>Монтажные</th>
+                    {assignments.some((a) => (a.rentalAmount ?? 0) > 0) ? (
+                      <th data-col="rental" data-label="Аренда" className={`${fitCol} text-right`}>Аренда</th>
+                    ) : null}
+                    <th data-col="total" data-label="Итого ЗП" className={`${fitCol} text-right`}>Итого ЗП</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1039,18 +1155,60 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                       key={a.id}
                       className="border-t border-[var(--line)]"
                     >
-                      <td className="px-4 py-3 font-medium">
+                      <td data-col="person" className="px-4 py-3 font-medium">
                         {a.userName}
                         {a.isFreelancer ? (
                           <span className="ml-2 text-caption text-[var(--muted)]">
                             фриланс
                           </span>
                         ) : null}
+                        {hideStaffNotes ? null : (
+                          <input
+                            className="field mt-1 max-w-[12rem]"
+                            placeholder="Комментарий"
+                            value={stripMontageRequestSentence(a.employeeNote ?? "")}
+                            onChange={(e) =>
+                              setAssignments((prev) =>
+                                prev.map((row) =>
+                                  row.id === a.id
+                                    ? { ...row, employeeNote: e.target.value }
+                                    : row,
+                                ),
+                              )
+                            }
+                          />
+                        )}
+                        {(a.employeeReport || (a.montageRequest ?? 0) > 0) ? (
+                          <button
+                            type="button"
+                            className="mt-1 block text-left text-caption text-[var(--accent)]"
+                            onClick={() =>
+                              setOpenReportId((id) => (id === a.id ? null : a.id))
+                            }
+                          >
+                            Табель
+                            {(a.montageRequest ?? 0) > 0
+                              ? ` · просит ${formatMoney(a.montageRequest ?? 0)}`
+                              : ""}
+                          </button>
+                        ) : null}
+                        {openReportId === a.id ? (
+                          <p className="mt-1 max-w-[16rem] whitespace-pre-wrap rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-xs font-normal">
+                            {stripMontageRequestSentence(a.employeeReport || "") ||
+                              "Комментария нет"}
+                          </p>
+                        ) : null}
+                        {(a.rentalAmount ?? 0) > 0 ? (
+                          <span className="mt-1 block whitespace-pre-wrap break-words text-caption font-normal text-success">
+                            аренда {formatMoney(a.rentalAmount ?? 0)}
+                            {a.rentalComment ? ` · ${a.rentalComment}` : ""}
+                          </span>
+                        ) : null}
                       </td>
-                      <td className="px-4 py-3 text-xs text-[var(--muted)]">
+                      <td data-col="kind" className={`${fitCol} text-xs text-[var(--muted)]`}>
                         {a.kind === "MOUNT" ? "монтаж" : "шоу"}
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-col="firm" className={fitCol}>
                         <span className="inline-flex flex-wrap gap-0.5">
                           {normalizeOwners(a.owners).length === 0 ? (
                             <span className="text-[var(--muted)]">—</span>
@@ -1069,17 +1227,17 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                           )}
                         </span>
                       </td>
-                      <td className="px-4 py-3">{a.specialtyName}</td>
-                      <td className="px-4 py-3 text-[var(--muted)]">
+                      <td data-col="role" className={fitCol}>{a.specialtyName}</td>
+                      <td data-col="mode" className={`${fitCol} text-[var(--muted)]`}>
                         {a.payMode === "HOURLY"
                           ? `${a.hours ?? 0} ч`
                           : "Смена"}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className={`${fitCol} text-right`}>
                         <input
                           type="number"
                           min={0}
-                          className="field ml-auto max-w-[110px] text-right"
+                          className="field !w-[5.25rem] text-right"
                           value={a.rateOverride == null ? "" : a.rateOverride}
                           placeholder={String(a.defaultBase)}
                           title="Пусто — ставка специальности. Число действует только на этом мероприятии."
@@ -1095,11 +1253,11 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                           }}
                         />
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className={`${fitCol} text-right`}>
                         <input
                           type="number"
                           min={0}
-                          className="field ml-auto max-w-[110px] text-right"
+                          className="field !w-[5.25rem] text-right"
                           value={a.bonus || ""}
                           placeholder="0"
                           onChange={(e) =>
@@ -1110,11 +1268,11 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                           }
                         />
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className={`${fitCol} text-right`}>
                         <input
                           type="number"
                           min={0}
-                          className="field ml-auto max-w-[110px] text-right"
+                          className="field !w-[5.25rem] text-right"
                           value={a.montageAmount || ""}
                           placeholder="0"
                           title="Монтажные по факту"
@@ -1126,8 +1284,18 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                           }
                         />
                       </td>
-                      <td className="px-4 py-3 text-right font-medium tabular-nums">
-                        {formatMoney(a.basePay + (Number(a.bonus) || 0))}
+                      {assignments.some((row) => (row.rentalAmount ?? 0) > 0) ? (
+                        <td
+                          className={`${fitCol} text-right tabular-nums text-success`}
+                          title={a.rentalComment || undefined}
+                        >
+                          {(a.rentalAmount ?? 0) > 0
+                            ? formatMoney(a.rentalAmount ?? 0)
+                            : "—"}
+                        </td>
+                      ) : null}
+                      <td className={`${fitCol} text-right font-medium tabular-nums`}>
+                        {formatMoney(staffAssignmentTotal(a))}
                       </td>
                     </tr>
                   ))}
@@ -1135,19 +1303,30 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                     <td className="px-4 py-3 font-medium" colSpan={6}>
                       Итого
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums text-[var(--muted)]">
+                    <td className={`${fitCol} text-right tabular-nums text-[var(--muted)]`}>
                       ЗП {formatMoney(localLaborTotal)}
                     </td>
-                    <td className="px-4 py-3 text-right font-medium tabular-nums">
+                    <td className={`${fitCol} text-right font-medium tabular-nums`}>
                       {formatMoney(localMontageTotal)}
                     </td>
-                    <td className="px-4 py-3 text-right font-display text-lg tabular-nums">
-                      {formatMoney(localLaborTotal)}
+                    {assignments.some((a) => (a.rentalAmount ?? 0) > 0) ? (
+                      <td className={`${fitCol} text-right tabular-nums text-success`}>
+                        {formatMoney(
+                          [...new Map(
+                            assignments
+                              .filter((a) => a.userId)
+                              .map((a) => [a.userId, a.rentalAmount ?? 0]),
+                          ).values()].reduce((s, n) => s + n, 0),
+                        )}
+                      </td>
+                    ) : null}
+                    <td className={`${fitCol} text-right font-display text-lg tabular-nums`}>
+                      {formatMoney(localStaffPayableTotal)}
                     </td>
                   </tr>
                 </tbody>
               </table>
-            </div>
+            </TableColumns>
           )}
         </Card>
       </section>
@@ -1177,8 +1356,8 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                     {(agencyInfo.percent ?? agencyInfo.rate * 100).toLocaleString(
                       "ru-RU",
                     )}
-                    % от (выручка − расходы − ЗП − монтажные) по каждой фирме. С
-                    фирм менеджера (
+                    %. С фирм менеджера — от (выручка − расходы − ЗП −
+                    монтажные), с остальных — от выручки. С фирм менеджера (
                     {agencyInfo.managerOwners.length
                       ? agencyInfo.managerOwners
                           .map(
@@ -1235,34 +1414,35 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                   Нет назначений
                 </p>
               ) : (
-                <div className="data-table-shell">
-                  <table className="data-table w-full min-w-[720px] text-left text-sm">
+                <TableColumns tableId="calc.staffStats" className="data-table-shell">
+                  <table className="data-table w-full text-left text-sm">
                     <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
                       <tr>
-                        <th className="px-4 py-3">Сотрудник</th>
-                        <th className="px-4 py-3">Тип</th>
-                        <th className="px-4 py-3">Должность</th>
-                        <th className="px-4 py-3">Фирма</th>
-                        <th className="px-4 py-3 text-right">База</th>
-                        <th className="px-4 py-3 text-right">Премия</th>
-                        <th className="px-4 py-3 text-right">Монтажные</th>
-                        <th className="px-4 py-3 text-right">Итого</th>
-                        <th className="px-4 py-3 text-right">% ЗП</th>
+                        <th data-col="person" data-label="Сотрудник" className="px-3 py-3">Сотрудник</th>
+                        <th data-col="kind" data-label="Тип" className={fitCol}>Тип</th>
+                        <th data-col="role" data-label="Должность" className={fitCol}>Должность</th>
+                        <th data-col="firm" data-label="Фирма" className={fitCol}>Фирма</th>
+                        <th data-col="base" data-label="База" className={`${fitCol} text-right`}>База</th>
+                        <th data-col="bonus" data-label="Премия" className={`${fitCol} text-right`}>Премия</th>
+                        <th data-col="mount" data-label="Монтажные" className={`${fitCol} text-right`}>Монтажные</th>
+                        <th data-col="total" data-label="Итого" className={`${fitCol} text-right`}>Итого</th>
+                        <th data-col="pct" data-label="% ЗП" className={`${fitCol} text-right`}>% ЗП</th>
                       </tr>
                     </thead>
                     <tbody>
                       {assignments.map((a) => {
-                        const totalPay = a.basePay + (Number(a.bonus) || 0);
+                        const laborPay = a.basePay + (Number(a.bonus) || 0);
+                        const totalPay = staffAssignmentTotal(a);
                         const pct =
                           localLaborTotal > 0
-                            ? Math.round((totalPay / localLaborTotal) * 1000) / 10
+                            ? Math.round((laborPay / localLaborTotal) * 1000) / 10
                             : 0;
                         return (
                           <tr
                             key={`stat-${a.id}`}
                             className="border-t border-[var(--line)]"
                           >
-                            <td className="px-4 py-3 font-medium">
+                            <td data-col="person" className="px-4 py-3 font-medium">
                               {a.userName}
                               {a.isFreelancer ? (
                                 <span className="ml-2 text-caption text-[var(--muted)]">
@@ -1270,11 +1450,11 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                                 </span>
                               ) : null}
                             </td>
-                            <td className="px-4 py-3 text-xs text-[var(--muted)]">
+                            <td data-col="kind" className={`${fitCol} text-xs text-[var(--muted)]`}>
                               {a.kind === "MOUNT" ? "монтаж" : "шоу"}
                             </td>
-                            <td className="px-4 py-3">{a.specialtyName}</td>
-                            <td className="px-4 py-3">
+                            <td data-col="role" className={fitCol}>{a.specialtyName}</td>
+                            <td data-col="firm" className={fitCol}>
                               {normalizeOwners(a.owners).length === 0 ? (
                                 <span className="text-[var(--muted)]">—</span>
                               ) : (
@@ -1285,19 +1465,19 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                                   .join(" · ")
                               )}
                             </td>
-                            <td className="px-4 py-3 text-right tabular-nums">
+                            <td data-col="base" className={`${fitCol} text-right tabular-nums`}>
                               {formatMoney(a.basePay)}
                             </td>
-                            <td className="px-4 py-3 text-right tabular-nums">
+                            <td data-col="bonus" className={`${fitCol} text-right tabular-nums`}>
                               {formatMoney(a.bonus)}
                             </td>
-                            <td className="px-4 py-3 text-right tabular-nums">
+                            <td data-col="mount" className={`${fitCol} text-right tabular-nums`}>
                               {formatMoney(a.montageAmount)}
                             </td>
-                            <td className="px-4 py-3 text-right font-medium tabular-nums">
+                            <td data-col="total" className={`${fitCol} text-right font-medium tabular-nums`}>
                               {formatMoney(totalPay)}
                             </td>
-                            <td className="px-4 py-3 text-right tabular-nums text-[var(--muted)]">
+                            <td data-col="pct" className={`${fitCol} text-right tabular-nums text-[var(--muted)]`}>
                               {a.kind === "MOUNT" || a.isFreelancer
                                 ? "—"
                                 : `${pct} %`}
@@ -1309,12 +1489,12 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                         <td className="px-4 py-3 font-medium" colSpan={4}>
                           Итого
                         </td>
-                        <td className="px-4 py-3 text-right tabular-nums">
+                        <td className={`${fitCol} text-right tabular-nums`}>
                           {formatMoney(
                             assignments.reduce((s, a) => s + a.basePay, 0),
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right tabular-nums">
+                        <td className={`${fitCol} text-right tabular-nums`}>
                           {formatMoney(
                             assignments.reduce(
                               (s, a) => s + (Number(a.bonus) || 0),
@@ -1322,17 +1502,17 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                             ),
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right tabular-nums">
+                        <td className={`${fitCol} text-right tabular-nums`}>
                           {formatMoney(localMontageTotal)}
                         </td>
-                        <td className="px-4 py-3 text-right font-medium tabular-nums">
-                          {formatMoney(localLaborTotal)}
+                        <td className={`${fitCol} text-right font-medium tabular-nums`}>
+                          {formatMoney(localStaffPayableTotal)}
                         </td>
-                        <td />
+                        <td className={fitCol} />
                       </tr>
                     </tbody>
                   </table>
-                </div>
+                </TableColumns>
               )}
             </Card>
           </section>
@@ -1499,7 +1679,7 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
               className={`mt-3 text-xs ${
                 Math.abs(shareSum - 100) < 0.05
                   ? "text-[var(--muted)]"
-                  : "text-amber-700"
+                  : "text-warning"
               }`}
             >
               Сумма долей: {shareSum.toFixed(2)}%
@@ -1554,14 +1734,14 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
               Позиций с закупом нет
             </p>
           ) : (
-            <div className="data-table-shell">
+            <TableColumns tableId="calc.costs" className="data-table-shell">
               <table className="data-table w-full min-w-[640px] text-left text-sm">
                 <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
                   <tr>
-                    <th className="px-4 py-3">Позиция</th>
-                    <th className="px-4 py-3">Фирма</th>
-                    <th className="px-4 py-3 text-right">Закуп</th>
-                    <th className="px-4 py-3 text-right">Разница</th>
+                    <th data-col="name" data-label="Позиция" className="px-4 py-3">Позиция</th>
+                    <th data-col="firm" data-label="Фирма" className="px-4 py-3">Фирма</th>
+                    <th data-col="cost" data-label="Закуп" className="px-4 py-3 text-right">Закуп</th>
+                    <th data-col="diff" data-label="Разница" className="px-4 py-3 text-right">Разница</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1570,8 +1750,8 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                       key={row.id}
                       className="border-t border-[var(--line)]"
                     >
-                      <td className="px-4 py-3">{row.name}</td>
-                      <td className="px-4 py-3">
+                      <td data-col="name" className="px-4 py-3">{row.name}</td>
+                      <td data-col="firm" className="px-4 py-3">
                         {row.owners.length === 0 ? (
                           <span className="text-[var(--muted)]">—</span>
                         ) : (
@@ -1590,13 +1770,14 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right tabular-nums">
+                      <td data-col="cost" className="px-4 py-3 text-right tabular-nums">
                         {formatMoney(row.cost)}
                       </td>
                       <td
+                        data-col="diff"
                         className={`px-4 py-3 text-right tabular-nums ${
                           row.diff > 0
-                            ? "text-emerald-500 dark:text-emerald-400"
+                            ? "text-success"
                             : row.diff < 0
                               ? "text-[var(--danger)]"
                               : ""
@@ -1610,7 +1791,7 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableColumns>
           )}
         </Card>
       </section>
@@ -1638,6 +1819,8 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                   company: null,
                   owners: [],
                   amounts: emptyAmounts(),
+                  payeeKind: "NONE",
+                  userId: null,
                   sortOrder: prev.length,
                 },
               ])
@@ -1651,13 +1834,13 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
               Доп. расходов пока нет
             </p>
           ) : (
-            <div className="data-table-shell">
+            <TableColumns tableId="calc.expenses" className="data-table-shell">
               <table className="data-table data-table--editable w-full min-w-[600px] text-left text-sm">
                 <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
                   <tr>
-                    <th className="px-4 py-3">Название</th>
-                    <th className="px-4 py-3 w-28">Сумма</th>
-                    <th className="px-4 py-3">Распределение</th>
+                    <th data-col="name" data-label="Название" className="px-4 py-3">Название</th>
+                    <th data-col="amount" data-label="Сумма" className="px-4 py-3 w-28">Сумма</th>
+                    <th data-col="split" data-label="Распределение" className="px-4 py-3">Распределение</th>
                     <th className="px-4 py-3 w-20" />
                   </tr>
                 </thead>
@@ -1672,7 +1855,7 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                         key={e.id ?? `new-${idx}`}
                         className="border-t border-[var(--line)] align-top"
                       >
-                        <td className="px-4 py-2">
+                        <td data-col="name" className="px-4 py-2">
                           <input
                             className="field"
                             placeholder="Например, транспорт"
@@ -1687,6 +1870,65 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                               )
                             }
                           />
+                          <select
+                            className="field mt-1"
+                            value={e.payeeKind}
+                            onChange={(ev) =>
+                              setExpenses((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx
+                                    ? {
+                                        ...row,
+                                        payeeKind: ev.target
+                                          .value as ExpensePayee,
+                                        userId:
+                                          ev.target.value === "NONE"
+                                            ? null
+                                            : row.userId,
+                                      }
+                                    : row,
+                                ),
+                              )
+                            }
+                          >
+                            <option value="NONE">Подрядчику</option>
+                            <option value="RENTAL">Аренда</option>
+                            <option value="COMPENSATION">
+                              Компенсация расходов
+                            </option>
+                          </select>
+                          {e.payeeKind !== "NONE" ? (
+                            <select
+                              className="field mt-1"
+                              value={e.userId ?? ""}
+                              onChange={(ev) =>
+                                setExpenses((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? {
+                                          ...row,
+                                          userId: ev.target.value || null,
+                                        }
+                                      : row,
+                                  ),
+                                )
+                              }
+                            >
+                              <option value="">Сотрудник</option>
+                              {staffPeople.map((p) => {
+                                const same = staffPeople.filter(
+                                  (x) => x.name === p.name,
+                                ).length;
+                                return (
+                                  <option key={p.id} value={p.id}>
+                                    {same > 1 && p.email
+                                      ? `${p.name} · ${p.email}`
+                                      : p.name}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          ) : null}
                         </td>
                         <td className="px-4 py-2">
                           {e.mode === "SHARE" ? (
@@ -1849,7 +2091,7 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
                   })}
                 </tbody>
               </table>
-            </div>
+            </TableColumns>
           )}
           <div className="flex justify-end border-t border-[var(--line)] px-4 py-3">
             <Button
@@ -1865,6 +2107,136 @@ export function CalculationEditor({ quoteId }: { quoteId: string }) {
         </Card>
       </section>
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+function CompanyAmounts({
+  money,
+  danger,
+}: {
+  money: FirmMoney;
+  danger?: boolean;
+}) {
+  return (
+    <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-caption tabular-nums text-[var(--muted)]">
+      {CATALOG_OWNERS.map((company) => {
+        const amount = money.byCompany[company.value] ?? 0;
+        return (
+          <span
+            key={company.value}
+            className={danger && amount > 0 ? "text-[var(--danger)]" : undefined}
+          >
+            {company.short} {formatMoney(amount)}
+          </span>
+        );
+      })}
+      {money.untagged > 0 ? (
+        <span className={danger ? "text-[var(--danger)]" : undefined}>
+          без фирмы {formatMoney(money.untagged)}
+        </span>
+      ) : null}
+    </p>
+  );
+}
+
+function BudgetTrio({
+  budgetLabel,
+  actualLabel,
+  budget,
+  actual,
+  overage,
+}: {
+  budgetLabel: string;
+  actualLabel: string;
+  budget: FirmMoney;
+  actual: FirmMoney;
+  overage: FirmMoney;
+}) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-3">
+      <div>
+        <p className="text-caption uppercase tracking-wider text-[var(--muted)]">
+          {budgetLabel}
+        </p>
+        <p className="font-medium tabular-nums">{formatMoney(budget.total)}</p>
+        <CompanyAmounts money={budget} />
+      </div>
+      <div>
+        <p className="text-caption uppercase tracking-wider text-[var(--muted)]">
+          {actualLabel}
+        </p>
+        <p className="font-medium tabular-nums">{formatMoney(actual.total)}</p>
+        <CompanyAmounts money={actual} />
+      </div>
+      <div>
+        <p className="text-caption uppercase tracking-wider text-[var(--muted)]">
+          Перерасход
+        </p>
+        <p
+          className={`font-medium tabular-nums ${
+            overage.total > 0 ? "text-[var(--danger)]" : ""
+          }`}
+        >
+          {formatMoney(overage.total)}
+        </p>
+        <CompanyAmounts money={overage} danger />
+      </div>
+    </div>
+  );
+}
+
+function StaffBudgetBar({
+  calculation,
+  assignments,
+}: {
+  calculation?: CalculationPayload["calculation"];
+  assignments: AssignmentRow[];
+}) {
+  const revenueByCompany = useMemo(() => {
+    const out: Partial<Record<CatalogOwnerValue, number>> = {};
+    for (const row of calculation?.breakdown ?? []) out[row.company] = row.revenue;
+    return out;
+  }, [calculation]);
+  const montageActual = useMemo(
+    () => actualByCompany(montagePayItems(assignments), revenueByCompany),
+    [assignments, revenueByCompany],
+  );
+  const shiftActual = useMemo(
+    () => actualByCompany(shiftPayItems(assignments), revenueByCompany),
+    [assignments, revenueByCompany],
+  );
+  const montageBudget = calculation?.montageSplit?.budget;
+  const shiftBudget = calculation?.shiftSplit?.budget;
+  if (!montageBudget || !shiftBudget) return null;
+  const montageOverage = overageByCompany(montageBudget, montageActual);
+  const shiftOverage = overageByCompany(shiftBudget, shiftActual);
+  const showMontage =
+    montageBudget.total > 0 || montageActual.total > 0 || montageOverage.total > 0;
+  const showShifts =
+    shiftBudget.total > 0 || shiftActual.total > 0 || shiftOverage.total > 0;
+  if (!showMontage && !showShifts) return null;
+
+  return (
+    <div className="space-y-4 border-b border-[var(--line)] px-4 py-3">
+      {showMontage ? (
+        <BudgetTrio
+          budgetLabel="Бюджет монтажа (смета)"
+          actualLabel="Факт (монтажники)"
+          budget={montageBudget}
+          actual={montageActual}
+          overage={montageOverage}
+        />
+      ) : null}
+      {showShifts ? (
+        <BudgetTrio
+          budgetLabel="Бюджет смен (смета)"
+          actualLabel="Факт (смены)"
+          budget={shiftBudget}
+          actual={shiftActual}
+          overage={shiftOverage}
+        />
       ) : null}
     </div>
   );

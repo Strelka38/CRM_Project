@@ -77,6 +77,7 @@ export async function GET(
         where: {
           kind: "FREELANCER_EVENT",
           paid: true,
+          voided: false,
           payeeName: { equals: freelancer.name, mode: "insensitive" },
         },
         select: { assignmentId: true, amount: true },

@@ -8,6 +8,7 @@ import {
 import { type PickedCatalogItem } from "@/components/CatalogPicker";
 import { QuoteCatalogSidebar } from "@/components/QuoteCatalogSidebar";
 import { formatMoney } from "@/lib/format";
+import { TableColumns } from "@/components/ui";
 
 type KitComponentRow = {
   catalogItemId: string;
@@ -233,7 +234,7 @@ export function KitEditorModal({
               </label>
             </div>
 
-            <div className="data-table-shell min-h-0 flex-1 overflow-auto">
+            <TableColumns tableId="kit.components" className="data-table-shell min-h-0 flex-1 overflow-auto">
               <table className="data-table data-table--editable data-table--sticky w-full min-w-[580px] table-fixed text-sm">
                 <colgroup>
                   <col />
@@ -243,9 +244,9 @@ export function KitEditorModal({
                 </colgroup>
                 <thead className="sticky top-0 z-[1] bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
                   <tr>
-                    <th className="px-3 py-2 text-left">Комплектующая позиция</th>
-                    <th className="px-2 py-2">Кол-во</th>
-                    <th className="px-2 py-2 text-right">Цена за ед.</th>
+                    <th data-col="name" data-label="Комплектующая позиция" className="px-3 py-2 text-left">Комплектующая позиция</th>
+                    <th data-col="qty" data-label="Кол-во" className="px-2 py-2">Кол-во</th>
+                    <th data-col="price" data-label="Цена за ед." className="px-2 py-2 text-right">Цена за ед.</th>
                     <th className="px-2 py-2" />
                   </tr>
                 </thead>
@@ -255,12 +256,12 @@ export function KitEditorModal({
                       key={component.catalogItemId}
                       className="border-t border-[var(--line)]"
                     >
-                      <td className="px-3 py-2">
+                      <td data-col="name" className="px-3 py-2">
                         <p className="line-clamp-4 break-words leading-5 text-[var(--ink)]">
                           {component.name}
                         </p>
                       </td>
-                      <td className="px-2 py-2">
+                      <td data-col="qty" className="px-2 py-2">
                         <input
                           type="number"
                           min={0.1}
@@ -285,7 +286,7 @@ export function KitEditorModal({
                           }
                         />
                       </td>
-                      <td className="px-2 py-2 text-right font-medium tabular-nums">
+                      <td data-col="price" className="px-2 py-2 text-right font-medium tabular-nums">
                         {formatMoney(component.price)}
                       </td>
                       <td className="px-2 py-2 text-center">
@@ -319,7 +320,7 @@ export function KitEditorModal({
                   ) : null}
                 </tbody>
               </table>
-            </div>
+            </TableColumns>
 
             <p className="shrink-0 text-xs text-[var(--muted)]">
               Позиций в комплекте: {components.length}

@@ -101,13 +101,15 @@ async function ensureAdmin() {
           passwordHash,
           role: Role.ADMIN,
           active: true,
+          superAdmin: true,
         }
-      : { name, passwordHash, role: Role.ADMIN, active: true },
+      : { name, passwordHash, role: Role.ADMIN, active: true, superAdmin: true },
     create: {
       email,
       name,
       passwordHash,
       role: Role.ADMIN,
+      superAdmin: true,
       ...(useDemoProfile
         ? {
             firstName: "Артем",

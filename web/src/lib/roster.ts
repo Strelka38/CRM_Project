@@ -33,13 +33,13 @@ export const ROSTER_KIND_LABELS: Record<RosterKind, string> = {
 };
 
 export const ROSTER_KIND_COLORS: Record<RosterKind, string> = {
-  EVENT: "#009ee3",
-  RENTAL: "#0f766e",
-  TASK: "#b45309",
+  EVENT: "var(--accent)",
+  RENTAL: "var(--cal-rental)",
+  TASK: "var(--cal-task)",
 };
 
 /** Монтаж / демонтаж — отдельно от смен шоу. */
-export const ROSTER_MOUNT_COLOR = "#6b7280";
+export const ROSTER_MOUNT_COLOR = "var(--muted)";
 
 export type RosterPerson = {
   id: string;

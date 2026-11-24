@@ -203,7 +203,8 @@ export async function exportSpecPdf(
   lines: SpecExportLine[],
   staff: SpecExportStaff[] = [],
   options?: SpecPrintSettings,
-) {
+  output?: { download?: boolean },
+): Promise<{ blob: Blob; filename: string }> {
   const print = printOf(options);
   const [regular, bold] = await Promise.all([
     loadFontBase64("/fonts/NotoSans-Regular.ttf"),
@@ -315,5 +316,8 @@ export async function exportSpecPdf(
     margin: { left: margin, right: margin },
   });
 
-  doc.save(`${filenameBase(meta)}.pdf`);
+  const filename = `${filenameBase(meta)}.pdf`;
+  const blob = doc.output("blob");
+  if (output?.download !== false) doc.save(filename);
+  return { blob, filename };
 }

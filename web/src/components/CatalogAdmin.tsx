@@ -10,6 +10,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { useRememberedState } from "@/lib/use-view-memory";
 import {
   CATALOG_ADD_ACTIONS,
   CatalogAddToolbar,
@@ -19,7 +20,7 @@ import {
   type AddAction,
 } from "@/components/CatalogAddToolbar";
 import { Button } from "@/components/ui/Button";
-import { ActionSheet, SideDrawer, SortableTh, useTableSort, AutoTextarea } from "@/components/ui";
+import { ActionSheet, RowCheckbox, SideDrawer, SortableTh, TableColumns, useShiftRange, useTableSort, AutoTextarea } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
@@ -371,7 +372,7 @@ function TreeConnectors({
 
 export function CatalogAdmin() {
   const [categories, setCategories] = useState<Category[]>([]);
-  const [selectedPath, setSelectedPath] = useState("");
+  const [selectedPath, setSelectedPath] = useRememberedState("catalog.path", "");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedKitId, setSelectedKitId] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -382,9 +383,12 @@ export function CatalogAdmin() {
   const [unitsByItem, setUnitsByItem] = useState<Record<string, EquipUnit[]>>(
     {},
   );
-  const [q, setQ] = useState("");
+  const [q, setQ] = useRememberedState("catalog.q", "");
   const [drawer, setDrawer] = useState<DrawerItem | null>(null);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useRememberedState<Set<string>>(
+    "catalog.expanded",
+    () => new Set(),
+  );
   /** На телефоне дерево разделов живёт в выдвижном ящике, а не в колонке слева. */
   const [treeOpen, setTreeOpen] = useState(false);
   const [addSheetOpen, setAddSheetOpen] = useState(false);
@@ -420,6 +424,7 @@ export function CatalogAdmin() {
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<Set<string>>(
     () => new Set(),
   );
+  const applyRange = useShiftRange();
   const [bulkBusy, setBulkBusy] = useState(false);
   const [writeOffOpen, setWriteOffOpen] = useState(false);
   const [writeOffReason, setWriteOffReason] = useState<"DAMAGED" | "LOST">(
@@ -1069,40 +1074,31 @@ export function CatalogAdmin() {
     if (action === "component") void addItemOfKind("COMPONENT");
   }
 
-  function toggleItemSelected(id: string) {
-    setSelectedItemIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
+  function toggleCatalogRow(token: string, shiftKey = false) {
+    const order = sortedTableRows.flatMap((row) => {
+      if (row.kind === "folder") return [`folder:${row.cat.id}`];
+      if (row.kind === "item") return [`item:${row.item.id}`];
+      if (row.kind === "kit") return [`kit:${row.kit.id}`];
+      if (row.kind === "unit") return [`unit:${row.unit.id}`];
+      return [];
     });
-  }
-
-  function toggleKitSelected(id: string) {
-    setSelectedKitIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function toggleUnitSelected(id: string) {
-    setSelectedUnitIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function toggleCategorySelected(id: string) {
-    setSelectedCategoryIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const flat = new Set<string>([
+      ...[...selectedItemIds].map((id) => `item:${id}`),
+      ...[...selectedKitIds].map((id) => `kit:${id}`),
+      ...[...selectedUnitIds].map((id) => `unit:${id}`),
+      ...[...selectedCategoryIds].map((id) => `folder:${id}`),
+    ]);
+    const next = applyRange(order, flat, token, shiftKey);
+    const take = (prefix: string) =>
+      new Set(
+        [...next]
+          .filter((id) => id.startsWith(prefix))
+          .map((id) => id.slice(prefix.length)),
+      );
+    setSelectedItemIds(take("item:"));
+    setSelectedKitIds(take("kit:"));
+    setSelectedUnitIds(take("unit:"));
+    setSelectedCategoryIds(take("folder:"));
   }
 
   const selectedCount =
@@ -2173,7 +2169,7 @@ export function CatalogAdmin() {
       key: string,
       opts: {
         checked?: boolean;
-        onCheck?: () => void;
+        onCheck?: (shiftKey: boolean) => void;
         glyph: ReactNode;
         title: ReactNode;
         meta?: ReactNode;
@@ -2203,12 +2199,11 @@ export function CatalogAdmin() {
       >
         <div className="flex items-start gap-2.5">
           {opts.onCheck ? (
-            <input
-              type="checkbox"
+            <RowCheckbox
               checked={opts.checked ?? false}
-              onChange={opts.onCheck}
+              label="Выбрать"
+              onToggle={(shiftKey) => opts.onCheck?.(shiftKey)}
               className="mt-1 size-4 shrink-0"
-              aria-label="Выбрать"
             />
           ) : (
             <span className="mt-1 size-4 shrink-0" />
@@ -2251,7 +2246,7 @@ export function CatalogAdmin() {
         isFolderDropBlocked(categories, dragging.categoryIds, cat, dropZone);
       return shell(`m-folder-${cat.id}`, {
         checked: selectedCategoryIds.has(cat.id),
-        onCheck: () => toggleCategorySelected(cat.id),
+        onCheck: (shiftKey) => toggleCatalogRow(`folder:${cat.id}`, shiftKey),
         onDragOver: (e) => onCategoryDragOver(e, cat),
         onDragLeave: (e) => onCategoryDragLeave(e, cat.id),
         onDrop: (e) => void onCategoryDrop(e, cat),
@@ -2323,7 +2318,7 @@ export function CatalogAdmin() {
       const article = formatUnitId(item.equipmentCode, unit.unitNumber);
       return shell(`m-unit-${unit.id}`, {
         checked: selectedUnitIds.has(unit.id),
-        onCheck: () => toggleUnitSelected(unit.id),
+        onCheck: (shiftKey) => toggleCatalogRow(`unit:${unit.id}`, shiftKey),
         glyph: <TypeGlyph kind="unit" />,
         title: (
           <Link
@@ -2359,7 +2354,7 @@ export function CatalogAdmin() {
       const { kit } = row;
       return shell(`m-kit-${kit.id}`, {
         checked: selectedKitIds.has(kit.id),
-        onCheck: () => toggleKitSelected(kit.id),
+        onCheck: (shiftKey) => toggleCatalogRow(`kit:${kit.id}`, shiftKey),
         glyph: <TypeGlyph kind="kit" />,
         title: (
           <button
@@ -2402,7 +2397,7 @@ export function CatalogAdmin() {
     const isEquipment = item.itemKind === "EQUIPMENT" || !item.itemKind;
     return shell(`m-item-${item.id}`, {
       checked: selectedItemIds.has(item.id),
-      onCheck: () => toggleItemSelected(item.id),
+      onCheck: (shiftKey) => toggleCatalogRow(`item:${item.id}`, shiftKey),
       glyph: <TypeGlyph kind={item.itemKind || "EQUIPMENT"} />,
       title: (
         <button
@@ -2823,7 +2818,10 @@ export function CatalogAdmin() {
             )}
           </ul>
 
-          <div className="data-table-shell hidden overflow-x-auto md:block">
+          <TableColumns
+            tableId="catalog"
+            className="data-table-shell hidden overflow-x-auto md:block"
+          >
             <table className="data-table w-full text-sm">
               <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
                 <tr>
@@ -2963,11 +2961,12 @@ export function CatalogAdmin() {
                           }`}
                         >
                           <td className="px-2 py-2 text-center">
-                            <input
-                              type="checkbox"
+                            <RowCheckbox
                               checked={selectedCategoryIds.has(cat.id)}
-                              onChange={() => toggleCategorySelected(cat.id)}
-                              aria-label={`Выбрать ${cat.name}`}
+                              label={`Выбрать ${cat.name}`}
+                              onToggle={(shiftKey) =>
+                                toggleCatalogRow(`folder:${cat.id}`, shiftKey)
+                              }
                             />
                           </td>
                           <td className="px-2 py-2 text-[var(--muted)]">—</td>
@@ -3080,11 +3079,12 @@ export function CatalogAdmin() {
                           }`}
                         >
                           <td className="px-2 py-2 text-center">
-                            <input
-                              type="checkbox"
+                            <RowCheckbox
                               checked={selectedUnitIds.has(unit.id)}
-                              onChange={() => toggleUnitSelected(unit.id)}
-                              aria-label={`Выбрать ${article}`}
+                              label={`Выбрать ${article}`}
+                              onToggle={(shiftKey) =>
+                                toggleCatalogRow(`unit:${unit.id}`, shiftKey)
+                              }
                             />
                           </td>
                           <td className="px-2 py-2 tabular-nums text-xs text-[var(--muted)]">
@@ -3137,11 +3137,12 @@ export function CatalogAdmin() {
                           } ${selectedKitIds.has(kit.id) || selectedKitId === kit.id ? "bg-[var(--selected)]/40" : ""}`}
                         >
                           <td className="px-2 py-2 text-center">
-                            <input
-                              type="checkbox"
+                            <RowCheckbox
                               checked={selectedKitIds.has(kit.id)}
-                              onChange={() => toggleKitSelected(kit.id)}
-                              aria-label={`Выбрать ${kit.name}`}
+                              label={`Выбрать ${kit.name}`}
+                              onToggle={(shiftKey) =>
+                                toggleCatalogRow(`kit:${kit.id}`, shiftKey)
+                              }
                             />
                           </td>
                           <td className="px-2 py-2 text-[var(--muted)]">—</td>
@@ -3223,12 +3224,13 @@ export function CatalogAdmin() {
                         }`}
                       >
                         <td className="px-2 py-2 text-center">
-                          <input
-                            type="checkbox"
-                            checked={selectedItemIds.has(item.id)}
-                            onChange={() => toggleItemSelected(item.id)}
-                            aria-label={`Выбрать ${item.name}`}
-                          />
+                            <RowCheckbox
+                              checked={selectedItemIds.has(item.id)}
+                              label={`Выбрать ${item.name}`}
+                              onToggle={(shiftKey) =>
+                                toggleCatalogRow(`item:${item.id}`, shiftKey)
+                              }
+                            />
                         </td>
                         <td className="px-2 py-2 tabular-nums text-xs text-[var(--muted)]">
                           {item.equipmentCode ?? item.id.slice(-6)}
@@ -3284,7 +3286,7 @@ export function CatalogAdmin() {
                 )}
               </tbody>
             </table>
-          </div>
+          </TableColumns>
         </section>
       </div>
 

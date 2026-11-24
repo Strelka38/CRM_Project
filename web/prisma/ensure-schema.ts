@@ -5,6 +5,36 @@ import { PrismaClient } from "@prisma/client";
 
 const statements = [
   `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "canAccessPayments" BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "canAccessCalculations" BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "financeScopeOwners" "CatalogOwner"[] NOT NULL DEFAULT ARRAY[]::"CatalogOwner"[]`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "payScopeStaff" BOOLEAN NOT NULL DEFAULT true`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "payScopeManagers" BOOLEAN NOT NULL DEFAULT true`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "superAdmin" BOOLEAN NOT NULL DEFAULT false`,
+  `UPDATE "User" AS u
+    SET "superAdmin" = true
+    WHERE NOT EXISTS (SELECT 1 FROM "User" WHERE "superAdmin" = true)
+      AND u.id IN (
+        SELECT candidate.id
+        FROM "User" AS candidate
+        CROSS JOIN LATERAL (
+          SELECT id, "firstName", "lastName", "patronymic"
+          FROM "User"
+          WHERE role = 'ADMIN' AND active = true
+          ORDER BY "createdAt" ASC
+          LIMIT 1
+        ) AS first
+        WHERE candidate.role = 'ADMIN'
+          AND candidate.active = true
+          AND (
+            candidate.id = first.id
+            OR (
+              btrim(first."lastName") <> ''
+              AND candidate."firstName" = first."firstName"
+              AND candidate."lastName" = first."lastName"
+              AND candidate."patronymic" = first."patronymic"
+            )
+          )
+      )`,
   `ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "mountDate" TEXT NOT NULL DEFAULT ''`,
   `ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "mountDurationDays" INTEGER NOT NULL DEFAULT 1`,
   `ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "demountDate" TEXT NOT NULL DEFAULT ''`,
@@ -150,6 +180,8 @@ const statements = [
   `CREATE INDEX IF NOT EXISTS "SpecRevision_quoteId_createdAt_idx" ON "SpecRevision"("quoteId", "createdAt")`,
   `CREATE INDEX IF NOT EXISTS "SpecRevision_createdById_idx" ON "SpecRevision"("createdById")`,
   `ALTER TABLE "CatalogItem" ADD COLUMN IF NOT EXISTS "costPrice" DOUBLE PRECISION`,
+  `ALTER TABLE "CatalogItem" ADD COLUMN IF NOT EXISTS "montageCost" DOUBLE PRECISION NOT NULL DEFAULT 0`,
+  `ALTER TABLE "CatalogItem" ADD COLUMN IF NOT EXISTS "formsMontageTotal" BOOLEAN NOT NULL DEFAULT false`,
     `ALTER TABLE "CatalogItem" ADD COLUMN IF NOT EXISTS "showInCatalog" BOOLEAN NOT NULL DEFAULT true`,
     `CREATE INDEX IF NOT EXISTS "CatalogItem_showInCatalog_idx" ON "CatalogItem"("showInCatalog")`,
     `ALTER TABLE "Kit" ADD COLUMN IF NOT EXISTS "showInCatalog" BOOLEAN NOT NULL DEFAULT false`,
@@ -286,6 +318,11 @@ const statements = [
   `DO $$ BEGIN ALTER TABLE "FreelancerSpecialty" ADD CONSTRAINT "FreelancerSpecialty_specialtyId_fkey" FOREIGN KEY ("specialtyId") REFERENCES "Specialty"("id") ON DELETE CASCADE ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
   `DO $$ BEGIN CREATE TYPE "PayoutKind" AS ENUM ('STAFF_MONTH', 'FREELANCER_EVENT'); EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
   `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "canAccessPayments" BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "canAccessCalculations" BOOLEAN NOT NULL DEFAULT false`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "financeScopeOwners" "CatalogOwner"[] NOT NULL DEFAULT ARRAY[]::"CatalogOwner"[]`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "payScopeStaff" BOOLEAN NOT NULL DEFAULT true`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "payScopeManagers" BOOLEAN NOT NULL DEFAULT true`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "superAdmin" BOOLEAN NOT NULL DEFAULT false`,
   `CREATE TABLE IF NOT EXISTS "Payout" (
     "id" TEXT NOT NULL,
     "sourceKey" TEXT NOT NULL,
@@ -300,10 +337,12 @@ const statements = [
     "paid" BOOLEAN NOT NULL DEFAULT false,
     "paidAt" TIMESTAMP(3),
     "paidById" TEXT,
+    "voided" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "Payout_pkey" PRIMARY KEY ("id")
   )`,
+  `ALTER TABLE "Payout" ADD COLUMN IF NOT EXISTS "voided" BOOLEAN NOT NULL DEFAULT false`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "Payout_sourceKey_key" ON "Payout"("sourceKey")`,
   `CREATE INDEX IF NOT EXISTS "Payout_userId_paid_idx" ON "Payout"("userId", "paid")`,
   `CREATE INDEX IF NOT EXISTS "Payout_kind_paid_idx" ON "Payout"("kind", "paid")`,
@@ -378,6 +417,16 @@ END $$`,
   `ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "contactId" TEXT`,
   `CREATE INDEX IF NOT EXISTS "Quote_contactId_idx" ON "Quote"("contactId")`,
   `DO $$ BEGIN ALTER TABLE "Quote" ADD CONSTRAINT "Quote_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "ClientContact"("id") ON DELETE SET NULL ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "emailVerifiedAt" TIMESTAMP(3)`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "emailConfirmHash" TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "emailConfirmExpires" TIMESTAMP(3)`,
+  `CREATE INDEX IF NOT EXISTS "User_emailConfirmHash_idx" ON "User"("emailConfirmHash")`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "telegramId" TEXT`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "telegramUsername" TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "telegramLinkHash" TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "telegramLinkExpires" TIMESTAMP(3)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "User_telegramId_key" ON "User"("telegramId")`,
+  `CREATE INDEX IF NOT EXISTS "User_telegramLinkHash_idx" ON "User"("telegramLinkHash")`,
 ];
 
 async function main() {

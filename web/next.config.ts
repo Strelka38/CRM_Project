@@ -11,6 +11,9 @@ const dockerCpus = Math.max(
 const allowedDevOrigins = [
   "localhost",
   "127.0.0.1",
+  // Home Wi‑Fi. Next 16 403s /_next from any other Host, so the login HTML
+  // paints and buttons do nothing. DHCP moves the Mac between .101 and .102.
+  "192.168.*.*",
   ...(process.env.ALLOWED_DEV_ORIGINS ?? "")
     .split(",")
     .map((s) => s.trim())
@@ -19,8 +22,7 @@ const allowedDevOrigins = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  // LAN phone testing: Next 16 blocks unknown Host in dev (login POST / HMR).
-  // Add current Wi‑Fi IP via ALLOWED_DEV_ORIGINS=192.168.0.101 in web/.env
+  // LAN phone testing: Next 16 blocks unknown Host in dev (scripts / login POST / HMR).
   allowedDevOrigins,
   // Silence Next 16 Turbopack vs webpack-config conflict in `next dev`
   turbopack: {},
@@ -35,7 +37,22 @@ const nextConfig: NextConfig = {
     "jspdf",
     "jspdf-autotable",
     "qrcode",
+    "web-push",
   ],
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+    ];
+  },
+  async rewrites() {
+    return [{ source: "/favicon.ico", destination: "/api/brand/favicon" }];
+  },
   experimental: {
     // JSON/catalog backups from prod are often > 10MB; truncated multipart
     // then fails as "Failed to parse body as FormData".

@@ -9,9 +9,12 @@ import {
   EmptyState,
   Modal,
   PageHeader,
+  RowCheckbox,
   SortableTh,
+  TableColumns,
   TableSkeleton,
   AutoTextarea,
+  useShiftRange,
   useTableSort,
 } from "@/components/ui";
 import { EquipmentRepairFormModal } from "@/components/EquipmentRepairFormModal";
@@ -136,6 +139,7 @@ export function RepairsAdmin() {
     label: string;
   } | null>(null);
   const { sorted, sort, onSort } = useTableSort(rows, repairSortValue);
+  const applyRange = useShiftRange();
 
   async function load() {
     setLoading(true);
@@ -188,13 +192,15 @@ export function RepairsAdmin() {
     });
   }, [pendingHighlightUnitId, loading, rows]);
 
-  function toggleRow(id: string) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function toggleRow(id: string, shiftKey = false) {
+    setSelectedIds((prev) =>
+      applyRange(
+        sorted.map((row) => row.id),
+        prev,
+        id,
+        shiftKey,
+      ),
+    );
   }
 
   const allSelected = rows.length > 0 && rows.every((r) => selectedIds.has(r.id));
@@ -387,7 +393,10 @@ export function RepairsAdmin() {
                 onToggleSelect={toggleRow}
               />
             </div>
-            <div className="data-table-shell hidden overflow-x-auto md:block">
+            <TableColumns
+              tableId="repairs"
+              className="data-table-shell hidden overflow-x-auto md:block"
+            >
               <table className="data-table w-full text-left text-sm">
               <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
                 <tr>
@@ -446,15 +455,13 @@ export function RepairsAdmin() {
                     className={`border-t border-[var(--line)] text-left transition-colors ${rowClass(r.id)}`}
                   >
                     <td className="px-4 py-3">
-                      <input
-                        type="checkbox"
+                      <RowCheckbox
                         checked={selectedIds.has(r.id)}
-                        aria-label={`Выбрать ${r.unit.catalogItem.name}`}
-                        className="size-4 accent-[var(--accent)]"
-                        onChange={() => toggleRow(r.id)}
+                        label={`Выбрать ${r.unit.catalogItem.name}`}
+                        onToggle={(shiftKey) => toggleRow(r.id, shiftKey)}
                       />
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-col="unit" className="px-4 py-3">
                       <Link
                         href={`/q/${r.unit.qrToken}`}
                         className="font-medium text-[var(--accent-deep)] hover:text-[var(--accent)] hover:underline"
@@ -467,12 +474,12 @@ export function RepairsAdmin() {
                         ID {unitIdLabel(r)}
                       </p>
                     </td>
-                    <td className="px-4 py-3">{faultTypeLabel(r.faultType)}</td>
-                    <td className="px-4 py-3 text-[var(--muted)]">
+                    <td data-col="fault" className="px-4 py-3">{faultTypeLabel(r.faultType)}</td>
+                    <td data-col="date" className="px-4 py-3 text-[var(--muted)]">
                       {fmtDt(r.reportedAt)}
                     </td>
-                    <td className="px-4 py-3">{reporterName(r.reportedBy)}</td>
-                    <td className="px-4 py-3">
+                    <td data-col="reporter" className="px-4 py-3">{reporterName(r.reportedBy)}</td>
+                    <td data-col="comment" className="px-4 py-3">
                       {r.comment ? (
                         <p className="line-clamp-2 max-w-xs" title={r.comment}>
                           {r.comment}
@@ -515,7 +522,7 @@ export function RepairsAdmin() {
                 ))}
               </tbody>
               </table>
-            </div>
+            </TableColumns>
           </>
         )}
       </Card>

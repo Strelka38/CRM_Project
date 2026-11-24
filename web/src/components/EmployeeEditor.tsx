@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChangePasswordModal } from "@/components/ChangePasswordModal";
+import { PhoneAppSettings } from "@/components/PhoneAppSettings";
+import { TelegramLink } from "@/components/TelegramLink";
 import { ResetUserPasswordModal } from "@/components/ResetUserPasswordModal";
 import { OwnerTagsPicker } from "@/components/OwnerTagsPicker";
-import { Button, PageHeader, SortableTh, useTableSort, lifecycleLabel, AutoTextarea } from "@/components/ui";
+import { Button, PageHeader, SortableTh, TableColumns, useTableSort, lifecycleLabel, AutoTextarea } from "@/components/ui";
 import {
   normalizeOwners,
   ownerShorts,
@@ -48,6 +50,10 @@ type UserSpecialtyRow = {
 type UserDetail = {
   id: string;
   email: string;
+  emailVerifiedAt?: string | null;
+  emailConfirmPending?: boolean;
+  telegramUsername?: string;
+  telegramLinked?: boolean;
   name: string;
   firstName: string;
   lastName: string;
@@ -62,7 +68,6 @@ type UserDetail = {
   eventColor: string;
   timezone: string;
   weatherPlace: "IRKUTSK" | "IRKUTSK_OBLAST";
-  canAccessPayments: boolean;
   specialties: UserSpecialtyRow[];
   estimatedSalary?: number;
   payrollRows?: Array<{
@@ -169,7 +174,7 @@ function EventColorField({
           className={`rounded border px-2 py-1 text-caption font-medium ${
             !picked
               ? "border-[var(--solid)] bg-[var(--solid)] text-[var(--on-solid)]"
-              : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink)] hover:bg-white/10"
+              : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink)] hover:bg-[var(--header-hover)]"
           }`}
         >
           Как у фирмы
@@ -200,6 +205,38 @@ function EventColorField({
   );
 }
 
+function EmailConfirmStatus({
+  verifiedAt,
+  pending,
+  busy,
+  onSend,
+}: {
+  verifiedAt?: string | null;
+  pending?: boolean;
+  busy: boolean;
+  onSend: () => void;
+}) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <span className="text-xs text-[var(--muted)]">
+        {verifiedAt
+          ? "Почта подтверждена"
+          : pending
+            ? "Ждём подтверждения по письму"
+            : "Почта ещё не подтверждена"}
+      </span>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={onSend}
+        className="text-xs text-[var(--accent)] disabled:opacity-40"
+      >
+        {busy ? "Отправляем…" : "Отправить письмо"}
+      </button>
+    </div>
+  );
+}
+
 export function EmployeeEditor({
   userId,
   selfView = false,
@@ -221,6 +258,8 @@ export function EmployeeEditor({
     Array<{ specialtyId: string; hourlyRate: number; shiftRate: number; name: string }>
   >([]);
   const [error, setError] = useState("");
+  const [mailNote, setMailNote] = useState("");
+  const [mailBusy, setMailBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [addSpecialtyId, setAddSpecialtyId] = useState("");
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -260,7 +299,6 @@ export function EmployeeEditor({
         eventColor: isEventColorId(u.eventColor || "") ? u.eventColor : "",
         timezone: u.timezone || DEFAULT_TIMEZONE,
         weatherPlace: u.weatherPlace || "IRKUTSK",
-        canAccessPayments: Boolean(u.canAccessPayments),
       });
       setRows(
         u.specialties.map((s) => ({
@@ -281,10 +319,26 @@ export function EmployeeEditor({
     })();
   }, [userId, isAdmin]);
 
+  async function sendConfirm() {
+    setMailBusy(true);
+    setMailNote("");
+    setError("");
+    const res = await fetch(`/api/users/${userId}/email-confirm`, { method: "POST" });
+    setMailBusy(false);
+    const data = (await res.json().catch(() => null)) as { error?: string } | null;
+    if (!res.ok) {
+      setMailNote(data?.error || "Не удалось отправить письмо");
+      return;
+    }
+    setUser((prev) => (prev ? { ...prev, emailConfirmPending: !prev.emailVerifiedAt } : prev));
+    setMailNote("Письмо с подтверждением отправлено");
+  }
+
   async function saveProfile() {
     if (!user) return;
     setSaving(true);
     setError("");
+    setMailNote("");
     const payload: Record<string, unknown> = {
       firstName: user.firstName,
       lastName: user.lastName,
@@ -310,7 +364,6 @@ export function EmployeeEditor({
       }
     }
     if (isAdmin) {
-      payload.canAccessPayments = user.canAccessPayments;
       payload.email = user.email.trim();
     }
     const res = await fetch(`/api/users/${userId}`, {
@@ -330,8 +383,17 @@ export function EmployeeEditor({
       );
       return;
     }
-    const updated = await res.json();
+    const updated = (await res.json()) as UserDetail & {
+      emailConfirm?: { status?: string; error?: string };
+    };
     setUser((prev) => (prev ? { ...prev, ...updated } : prev));
+    if (updated.emailConfirm?.status === "sent") {
+      setMailNote("Письмо с подтверждением отправлено");
+    } else if (updated.emailConfirm?.status === "unconfigured") {
+      setMailNote("Адрес сохранён. Почта Google в настройках ещё не задана — письмо не ушло.");
+    } else if (updated.emailConfirm?.status === "failed") {
+      setMailNote(updated.emailConfirm.error || "Не удалось отправить письмо");
+    }
     router.refresh();
     if (isAdmin && selfView) {
       await fetch("/api/settings", {
@@ -541,8 +603,8 @@ export function EmployeeEditor({
                         }
                       />
                       <p className="mt-1 text-caption text-[var(--muted)]">
-                        База 5%. Считается от (выручка − расходы − ЗП −
-                        монтажные) по каждой фирме.
+                        База 5%. С фирм менеджера — от (выручка − расходы −
+                        ЗП − монтажные), с чужих — от выручки.
                       </p>
                     </label>
                   ) : (
@@ -563,27 +625,6 @@ export function EmployeeEditor({
                   />
                   Активен
                 </label>
-                {isAdmin ? (
-                  <>
-                    <label className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={user.canAccessPayments}
-                        onChange={(e) =>
-                          setUser({
-                            ...user,
-                            canAccessPayments: e.target.checked,
-                          })
-                        }
-                      />
-                      Раздел «Оплаты»
-                    </label>
-                    <p className="text-caption text-[var(--muted)]">
-                      ЗП сотрудников за прошлый месяц и выплаты фрилансерам с
-                      мероприятий
-                    </p>
-                  </>
-                ) : null}
               </>
             ) : (
               <>
@@ -662,6 +703,15 @@ export function EmployeeEditor({
                       Логин для входа. После смены сотрудник входит по новому
                       адресу.
                     </p>
+                    <EmailConfirmStatus
+                      verifiedAt={user.emailVerifiedAt}
+                      pending={user.emailConfirmPending}
+                      busy={mailBusy}
+                      onSend={() => void sendConfirm()}
+                    />
+                    {mailNote ? (
+                      <p className="mt-1 text-xs text-[var(--muted)]">{mailNote}</p>
+                    ) : null}
                   </>
                 ) : (
                   <>
@@ -672,8 +722,20 @@ export function EmployeeEditor({
                   </>
                 )}
               </label>
+              <TelegramLink
+                userId={userId}
+                self={selfView}
+                linked={Boolean(user.telegramLinked)}
+                username={user.telegramUsername || ""}
+              />
             </div>
           </ProfileCard>
+
+          {selfView ? (
+            <ProfileCard title="Телефон">
+              <PhoneAppSettings />
+            </ProfileCard>
+          ) : null}
 
           <ProfileCard title="Локация и время">
             <div className="grid gap-3 p-4 sm:grid-cols-2">
@@ -880,20 +942,21 @@ export function EmployeeEditor({
                   </li>
                 ))}
               </ul>
+              <TableColumns tableId="employee.specialties" className="hidden md:block">
               <table className="data-table data-table--editable data-table--sticky hidden w-full text-sm md:table">
                 <thead>
                   <tr>
-                    <th className="text-left">Специальность</th>
-                    <th className="w-28 text-right">Час</th>
-                    <th className="w-28 text-right">Смена</th>
+                    <th data-col="name" data-label="Специальность" className="text-left">Специальность</th>
+                    <th data-col="hour" data-label="Час" className="w-28 text-right">Час</th>
+                    <th data-col="shift" data-label="Смена" className="w-28 text-right">Смена</th>
                     {canAdmin ? <th className="w-10" /> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {visibleRows.map((r) => (
                     <tr key={r.specialtyId}>
-                      <td>{r.name}</td>
-                      <td>
+                      <td data-col="name">{r.name}</td>
+                      <td data-col="hour">
                         {canAdmin ? (
                           <input
                             type="number"
@@ -915,7 +978,7 @@ export function EmployeeEditor({
                           </span>
                         )}
                       </td>
-                      <td>
+                      <td data-col="shift">
                         {canAdmin ? (
                           <input
                             type="number"
@@ -959,6 +1022,7 @@ export function EmployeeEditor({
                   ))}
                 </tbody>
               </table>
+              </TableColumns>
             </>
           )}
         </div>
@@ -986,7 +1050,7 @@ export function EmployeeEditor({
       {(user.payrollRows?.length ?? 0) > 0 && (
         <section className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
           <h2 className="mb-2 font-display text-lg">Назначения</h2>
-          <div className="data-table-shell overflow-x-auto">
+          <TableColumns tableId="employee.assignments" className="data-table-shell overflow-x-auto">
             <table className="data-table w-full min-w-[600px] text-sm">
               <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
                 <tr>
@@ -1031,25 +1095,25 @@ export function EmployeeEditor({
               <tbody>
                 {sortedPayroll.map((r) => (
                   <tr key={r.id} className="border-t border-[var(--line)]">
-                    <td className="px-2 py-2">{r.quote.eventName || "—"}</td>
-                    <td className="px-2 py-2">{r.quote.date || "—"}</td>
-                    <td className="px-2 py-2">{r.specialty.name}</td>
-                    <td className="px-2 py-2">{r.quote.lifecycle}</td>
-                    <td className="px-2 py-2 text-right tabular-nums">
+                    <td data-col="event" className="px-2 py-2">{r.quote.eventName || "—"}</td>
+                    <td data-col="date" className="px-2 py-2">{r.quote.date || "—"}</td>
+                    <td data-col="role" className="px-2 py-2">{r.specialty.name}</td>
+                    <td data-col="lifecycle" className="px-2 py-2">{r.quote.lifecycle}</td>
+                    <td data-col="amount" className="px-2 py-2 text-right tabular-nums">
                       {formatMoney(r.pay)}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableColumns>
         </section>
       )}
 
       {!selfView && (user.payoutHistory?.length ?? 0) > 0 && (
         <section className="mt-4 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
           <h2 className="mb-2 font-display text-lg">История выплат</h2>
-          <div className="data-table-shell overflow-x-auto">
+          <TableColumns tableId="employee.payouts" className="data-table-shell overflow-x-auto">
             <table className="data-table w-full min-w-[520px] text-sm">
               <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
                 <tr>
@@ -1082,34 +1146,34 @@ export function EmployeeEditor({
                     onSort={onPayoutSort}
                     className="px-2 py-2"
                   />
-                  <th className="px-2 py-2 text-left">Кто отметил</th>
+                  <th data-col="by" data-label="Кто отметил" className="px-2 py-2 text-left">Кто отметил</th>
                 </tr>
               </thead>
               <tbody>
                 {sortedPayouts.map((r) => (
                   <tr key={r.id} className="border-t border-[var(--line)]">
-                    <td className="px-2 py-2">
+                    <td data-col="period" className="px-2 py-2">
                       {formatYearMonthLabel(parseYearMonth(r.periodYm))}
                     </td>
-                    <td className="px-2 py-2">
+                    <td data-col="kind" className="px-2 py-2">
                       {r.kind === "STAFF_MONTH" ? "ЗП" : "Фрилансер"}
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
+                    <td data-col="amount" className="px-2 py-2 text-right tabular-nums">
                       {formatMoney(r.amount)}
                     </td>
-                    <td className="px-2 py-2 text-[var(--muted)]">
+                    <td data-col="paidAt" className="px-2 py-2 text-[var(--muted)]">
                       {r.paidAt
                         ? new Date(r.paidAt).toLocaleDateString("ru-RU")
                         : "—"}
                     </td>
-                    <td className="px-2 py-2 text-[var(--muted)]">
+                    <td data-col="by" className="px-2 py-2 text-[var(--muted)]">
                       {r.paidByName || "—"}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableColumns>
         </section>
       )}
 

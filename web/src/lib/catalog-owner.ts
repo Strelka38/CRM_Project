@@ -143,6 +143,50 @@ export function splitAmongOwners(
 }
 
 /**
+ * Округляет доли фирм так, чтобы целые части и «без фирмы» дали Math.round(totalRaw).
+ * Остаток рубля уходит в долю с наибольшей дробной частью.
+ */
+export function roundOwnerTotals(
+  rawByCompany: Partial<Record<CatalogOwnerValue, number>>,
+  untaggedRaw: number,
+  totalRaw: number,
+): {
+  total: number;
+  byCompany: Record<CatalogOwnerValue, number>;
+  untagged: number;
+} {
+  const total = Math.round(totalRaw);
+  const byCompany = emptyOwnerAmounts();
+  const parts: Array<{
+    key: CatalogOwnerValue | null;
+    base: number;
+    rem: number;
+  }> = [];
+  let assigned = 0;
+  for (const company of CATALOG_OWNER_VALUES) {
+    const exact = Math.max(0, Number(rawByCompany[company]) || 0);
+    const base = Math.floor(exact + 1e-9);
+    byCompany[company] = base;
+    assigned += base;
+    parts.push({ key: company, base, rem: exact - base });
+  }
+  const untaggedExact = Math.max(0, Number(untaggedRaw) || 0);
+  const untaggedBase = Math.floor(untaggedExact + 1e-9);
+  assigned += untaggedBase;
+  parts.push({ key: null, base: untaggedBase, rem: untaggedExact - untaggedBase });
+  let untagged = untaggedBase;
+  let left = total - assigned;
+  parts.sort((a, b) => b.rem - a.rem);
+  for (const part of parts) {
+    if (left <= 0) break;
+    if (part.key == null) untagged += 1;
+    else byCompany[part.key] += 1;
+    left -= 1;
+  }
+  return { total, byCompany, untagged };
+}
+
+/**
  * ЗП по назначениям → по фирмам сотрудников.
  * Без тегов у сотрудника — в untagged (для fallback по доле выручки).
  */

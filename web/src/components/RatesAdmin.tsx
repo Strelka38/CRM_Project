@@ -2,7 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { Button, SortableTh, useTableSort } from "@/components/ui";
+import { useRememberedState } from "@/lib/use-view-memory";
+import {
+  Button,
+  RowCheckbox,
+  SortableTh,
+  TableColumns,
+  useShiftRange,
+  useTableSort,
+} from "@/components/ui";
 import {
   DirectoryAddButton,
   DirectoryCsvMenu,
@@ -180,7 +188,7 @@ export function RatesAdmin() {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useRememberedState("rates.q", "");
   const [showCreate, setShowCreate] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -246,7 +254,12 @@ export function RatesAdmin() {
       );
     });
   }, [specialties, services, q]);
-  const { sorted, sort, onSort } = useTableSort(filtered, specialtySortValue);
+  const { sorted, sort, onSort } = useTableSort(
+    filtered,
+    specialtySortValue,
+    "rates.sort",
+  );
+  const applyRange = useShiftRange();
 
   const draftsRef = useRef(drafts);
   const specialtiesRef = useRef(specialties);
@@ -475,13 +488,15 @@ export function RatesAdmin() {
     setSelected(all ? new Set() : new Set(ids));
   }
 
-  function toggleOne(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function toggleOne(id: string, shiftKey = false) {
+    setSelected((prev) =>
+      applyRange(
+        sorted.map((row) => row.id),
+        prev,
+        id,
+        shiftKey,
+      ),
+    );
   }
 
   async function bulk(action: "delete" | "copy") {
@@ -721,12 +736,10 @@ export function RatesAdmin() {
               >
                 <div className="flex items-center gap-2">
                   <label className="tap-target -my-1.5 -ml-1 flex cursor-pointer items-center justify-center px-1">
-                    <input
-                      type="checkbox"
-                      className="size-4"
+                    <RowCheckbox
                       checked={selected.has(s.id)}
-                      onChange={() => toggleOne(s.id)}
-                      aria-label={`Выбрать ${s.name}`}
+                      label={`Выбрать ${s.name}`}
+                      onToggle={(shiftKey) => toggleOne(s.id, shiftKey)}
                     />
                   </label>
                   <input
@@ -843,7 +856,10 @@ export function RatesAdmin() {
           ) : null}
         </ul>
 
-        <div className="data-table-shell hidden overflow-x-auto md:block">
+        <TableColumns
+          tableId="rates"
+          className="data-table-shell hidden overflow-x-auto md:block"
+        >
           <table className="data-table data-table--editable w-full text-left text-sm">
             <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
               <tr>
@@ -919,14 +935,13 @@ export function RatesAdmin() {
                     } ${selected.has(s.id) ? "bg-[var(--selected)]/40" : ""}`}
                   >
                     <td className="w-8 px-2 py-2 text-left align-middle">
-                      <input
-                        type="checkbox"
+                      <RowCheckbox
                         checked={selected.has(s.id)}
-                        onChange={() => toggleOne(s.id)}
-                        aria-label={`Выбрать ${s.name}`}
+                        label={`Выбрать ${s.name}`}
+                        onToggle={(shiftKey) => toggleOne(s.id, shiftKey)}
                       />
                     </td>
-                    <td className="w-px whitespace-nowrap px-2 py-2 text-left align-middle">
+                    <td data-col="order" className="w-px whitespace-nowrap px-2 py-2 text-left align-middle">
                       <input
                         type="number"
                         className={compactSortClass}
@@ -937,7 +952,7 @@ export function RatesAdmin() {
                         onBlur={() => flushRow(s.id, true)}
                       />
                     </td>
-                    <td className="w-px whitespace-nowrap px-2 py-2 text-left align-middle">
+                    <td data-col="name" className="w-px whitespace-nowrap px-2 py-2 text-left align-middle">
                       <input
                         className={compactNameClass}
                         value={d.name}
@@ -947,7 +962,7 @@ export function RatesAdmin() {
                         onBlur={() => flushRow(s.id, true)}
                       />
                     </td>
-                    <td className="min-w-[16rem] px-2 py-2 text-left align-middle">
+                    <td data-col="services" className="min-w-[16rem] px-2 py-2 text-left align-middle">
                       <ServicePicker
                         selectedIds={d.catalogItemIds}
                         onChange={(catalogItemIds) =>
@@ -958,7 +973,7 @@ export function RatesAdmin() {
                         extras={s.catalogItems ?? []}
                       />
                     </td>
-                    <td className="w-px whitespace-nowrap px-2 py-2 text-left align-middle">
+                    <td data-col="hour" className="w-px whitespace-nowrap px-2 py-2 text-left align-middle">
                       <input
                         type="number"
                         min={0}
@@ -971,7 +986,7 @@ export function RatesAdmin() {
                         onBlur={() => flushRow(s.id, true)}
                       />
                     </td>
-                    <td className="w-px whitespace-nowrap px-2 py-2 text-left align-middle">
+                    <td data-col="shift" className="w-px whitespace-nowrap px-2 py-2 text-left align-middle">
                       <input
                         type="number"
                         min={0}
@@ -984,7 +999,7 @@ export function RatesAdmin() {
                         onBlur={() => flushRow(s.id, true)}
                       />
                     </td>
-                    <td className="w-full min-w-[12rem] px-2 py-2 text-left align-middle">
+                    <td data-col="description" className="w-full min-w-[12rem] px-2 py-2 text-left align-middle">
                       <input
                         className="field w-full py-1 px-2 text-left"
                         value={d.description}
@@ -995,7 +1010,7 @@ export function RatesAdmin() {
                         placeholder="Описание…"
                       />
                     </td>
-                    <td className="w-px whitespace-nowrap px-2 py-2 text-left align-middle">
+                    <td data-col="status" className="w-px whitespace-nowrap px-2 py-2 text-left align-middle">
                       <button
                         type="button"
                         onClick={() => void toggleActive(s)}
@@ -1032,7 +1047,7 @@ export function RatesAdmin() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableColumns>
       </section>
 
       <ConfirmDialog

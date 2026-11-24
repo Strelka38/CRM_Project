@@ -19,6 +19,7 @@ const OUT = join(ROOT, "docs/screenshots");
 const BASE = process.env.CRM_BASE_URL || "http://localhost:3000";
 const EMAIL = process.env.CRM_EMAIL || "manager@local.test";
 const PASSWORD = process.env.CRM_PASSWORD || "manager123";
+const MOBILE_ONLY = process.env.CRM_SHOTS === "mobile";
 
 mkdirSync(OUT, { recursive: true });
 
@@ -48,6 +49,7 @@ async function settle(page, ms = 900) {
 }
 
 async function shot(page, name) {
+  if (MOBILE_ONLY && !name.includes("mobile")) return;
   await hideDevChrome(page);
   const file = join(OUT, name);
   await page.screenshot({
@@ -220,6 +222,10 @@ try {
   await goto(phone, "/calendar");
   await settle(phone, 1800);
   await shot(phone, "18-calendar-mobile.jpg");
+
+  await goto(phone, "/timesheet");
+  await settle(phone, 1400);
+  await shot(phone, "25-timesheet-mobile.jpg");
 
   await goto(phone, "/notifications");
   await settle(phone, 1200);

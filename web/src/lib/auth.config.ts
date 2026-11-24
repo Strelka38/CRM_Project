@@ -12,6 +12,15 @@ export const authConfig = {
       const isAuthApi = pathname.startsWith("/api/auth");
       if (isAuthApi) return true;
       if (isLogin) return true;
+      if (
+        pathname === "/confirm-email" ||
+        pathname.startsWith("/api/email-confirm") ||
+        pathname === "/api/telegram/webhook" ||
+        pathname === "/sw.js" ||
+        pathname === "/manifest.webmanifest"
+      ) {
+        return true;
+      }
       return isLoggedIn;
     },
     async jwt({ token, user }) {

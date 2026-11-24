@@ -38,6 +38,7 @@
   --success: #4cb782;
   --warning: #e2b203;
   --danger: #eb5757;
+  --weekend: #e08a9a;
   --lifecycle-calculated: #4379b0;
   --lifecycle-confirmed: #528f4b;
   --lifecycle-cancelled: #7f7770;
@@ -111,6 +112,7 @@
   --success: #1b7f4e;
   --warning: #b45309;
   --danger: #c24141;
+  --weekend: #9d3d55;
   --lifecycle-calculated: #356696;
   --lifecycle-confirmed: #387034;
   --lifecycle-cancelled: #726960;
@@ -201,6 +203,13 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-ui);
+  /* Смысловые цвета. Утилиты text-success / bg-warning/10 / border-danger/40,
+     без сырого hex и палитры Tailwind в компонентах. */
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-accent: var(--accent);
+  --color-weekend: var(--weekend);
   /* Ступень, которой нет в шкале Tailwind: утилита text-caption вместо text-[10px] и прочих. */
   --text-caption: var(--fs-caption);
   --text-caption--line-height: var(--lh-caption);
@@ -347,6 +356,36 @@ body {
   border: 1px solid var(--line);
   border-radius: 0.5rem;
   background: var(--panel);
+}
+
+/* Кнопка «Столбцы» сидит поверх правого края шапки. */
+.table-cols > table > thead > tr > th:last-child {
+  padding-right: 2.25rem;
+}
+
+.table-cols > table > thead > tr > th[data-col] {
+  position: relative;
+}
+
+.table-cols > table > thead > tr > th[data-col]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -1px;
+  z-index: 2;
+  width: 7px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.table-cols > table > thead > tr > th[data-col]:hover::after {
+  background: var(--accent);
+  opacity: 0.35;
+}
+
+.table-cols > table > thead > tr > th[data-resize="off"]::after {
+  content: none;
 }
 
 .data-table,
@@ -1098,6 +1137,16 @@ html[data-layout="mobile"] .side-drawer-panel .drawer-close {
   transform: translateX(var(--sheet-x, 0px));
 }
 
+.side-drawer[data-from="right"]:has(.timesheet-event-sheet),
+html[data-layout="desktop"] .side-drawer[data-from="right"]:has(.timesheet-event-sheet) {
+  padding: 0;
+}
+
+.side-drawer[data-from="right"] .side-drawer-panel.timesheet-event-sheet {
+  width: 100%;
+  max-width: none;
+}
+
 .side-drawer[data-from="right"] .side-drawer-grab {
   display: none;
 }
@@ -1377,6 +1426,51 @@ html[data-layout="mobile"] .cal-filters::-webkit-scrollbar {
 }
 
 /*
+ * Клавиатура открыта: оболочка равна видимой области, нижние поля остаются
+ * над клавиатурой. Высоту пишет useMobileViewportLock и только когда она
+ * реально изменилась — не на каждую букву.
+ */
+html.app-keyboard-inset,
+html.app-keyboard-inset body {
+  height: var(--vv-height);
+  max-height: var(--vv-height);
+}
+
+html.app-keyboard-inset .min-h-dvh {
+  min-height: 100%;
+}
+
+html.app-keyboard-inset .app-frame {
+  height: var(--vv-height);
+  max-height: var(--vv-height);
+  min-height: 0;
+}
+
+html.app-keyboard-inset .side-drawer,
+html.app-keyboard-inset .app-drawer,
+html.app-keyboard-inset .fixed.inset-0 {
+  top: 0;
+  bottom: auto;
+  height: var(--vv-height);
+  max-height: var(--vv-height);
+}
+
+html.app-keyboard-inset .fixed.inset-0 {
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+html.app-keyboard-inset .fixed.inset-0 > [role="dialog"] {
+  max-height: 100%;
+}
+
+html.app-vv-lock .app-main,
+html.app-vv-lock .side-drawer-panel,
+html.app-vv-lock .side-drawer-panel * {
+  overflow-anchor: none;
+}
+
+/*
  * Минимальная тапзона. 44px — порог Apple HIG и Material; на десктопе он бы
  * раздул плотные таблицы смет, поэтому вне мобильной раскладки переменная
  * равна нулю и все правила ниже становятся no-op.
@@ -1417,6 +1511,10 @@ html[data-layout="desktop"] {
 .side-drawer .side-drawer-panel.action-sheet-panel {
   height: auto;
   max-height: min(80dvh, calc(100dvh - env(safe-area-inset-top) - 0.75rem));
+}
+
+.side-drawer .side-drawer-panel.timesheet-peek .drawer-close {
+  display: flex;
 }
 
 .roster-dates-sticky {
@@ -1595,6 +1693,31 @@ html[data-layout="desktop"] {
 .app-main {
   min-width: 0;
   padding-left: 0;
+}
+
+.pwa-install-banner {
+  position: fixed;
+  z-index: 60;
+  left: max(0.75rem, env(safe-area-inset-left));
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: calc(var(--app-bottombar-height) + 0.75rem + env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--panel);
+}
+
+html[data-layout="desktop"] .pwa-install-banner {
+  bottom: 1rem;
+}
+
+html.app-keyboard-open .pwa-install-banner {
+  display: none;
 }
 
 .app-bottombar {
@@ -2078,6 +2201,236 @@ html.cal-lock-x body {
     transition: none;
     animation: none;
   }
+}
+
+/*
+ * Команда в смете: на телефоне и в явной мобильной раскладке — карточки
+ * на ширину экрана. Таблица остаётся для полной версии.
+ */
+.assignment-cards,
+.assignment-help-short {
+  display: none;
+}
+
+.assignment-table,
+.assignment-help-long {
+  display: block;
+}
+
+@media (max-width: 767px) {
+  html:not([data-layout="desktop"]) .assignment-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  html:not([data-layout="desktop"]) .assignment-table,
+  html:not([data-layout="desktop"]) .assignment-help-long {
+    display: none;
+  }
+
+  html:not([data-layout="desktop"]) .assignment-help-short {
+    display: block;
+  }
+
+  html:not([data-layout="desktop"]) .assignment-panel {
+    padding: 0.75rem;
+  }
+
+  html:not([data-layout="desktop"]) .assignment-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html:not([data-layout="desktop"]) .assignment-submit {
+    width: 100%;
+    min-height: var(--tap-min);
+  }
+
+  html:not([data-layout="desktop"]) .assignment-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  html:not([data-layout="desktop"]) .assignment-error {
+    margin-left: 0;
+  }
+
+  html:not([data-layout="desktop"]) .assignment-chip {
+    min-height: var(--tap-min);
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  html:not([data-layout="desktop"]) .assignment-mode > button {
+    flex: 1 1 0;
+  }
+
+  html:not([data-layout="desktop"]) .assignment-scroll-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html:not([data-layout="desktop"]) .assignment-scroll-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  html:not([data-layout="desktop"]) .team-pane {
+    border: 0;
+    background: transparent;
+    padding: 0;
+  }
+
+  html:not([data-layout="desktop"]) .team-pane-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  html:not([data-layout="desktop"]) .assignment-title {
+    font-size: 1.125rem;
+  }
+
+  html:not([data-layout="desktop"]) .assignment-duty button {
+    width: var(--tap-min);
+    height: var(--tap-min);
+  }
+
+  html:not([data-layout="desktop"])
+    .assignment-panel:not(.assignment-panel--empty)
+    .assignment-cards {
+    order: 1;
+  }
+
+  html:not([data-layout="desktop"])
+    .assignment-panel:not(.assignment-panel--empty)
+    :is(.assignment-add, .assignment-form) {
+    order: 2;
+  }
+}
+
+html[data-layout="mobile"] .assignment-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+html[data-layout="mobile"] .assignment-table,
+html[data-layout="mobile"] .assignment-help-long {
+  display: none;
+}
+
+html[data-layout="mobile"] .assignment-help-short {
+  display: block;
+}
+
+html[data-layout="mobile"] .assignment-panel {
+  padding: 0.75rem;
+}
+
+html[data-layout="mobile"] .assignment-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-layout="mobile"] .assignment-submit {
+  width: 100%;
+  min-height: var(--tap-min);
+}
+
+html[data-layout="mobile"] .assignment-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+html[data-layout="mobile"] .assignment-error {
+  margin-left: 0;
+}
+
+html[data-layout="mobile"] .assignment-chip {
+  min-height: var(--tap-min);
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+html[data-layout="mobile"] .assignment-mode > button {
+  flex: 1 1 0;
+}
+
+html[data-layout="mobile"] .assignment-scroll-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+html[data-layout="mobile"] .assignment-scroll-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-layout="mobile"] .team-pane {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+html[data-layout="mobile"] .team-pane-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+html[data-layout="mobile"] .assignment-title {
+  font-size: 1.125rem;
+}
+
+html[data-layout="mobile"] .assignment-duty button {
+  width: var(--tap-min);
+  height: var(--tap-min);
+}
+
+html[data-layout="mobile"]
+  .assignment-panel:not(.assignment-panel--empty)
+  .assignment-cards {
+  order: 1;
+}
+
+html[data-layout="mobile"]
+  .assignment-panel:not(.assignment-panel--empty)
+  :is(.assignment-add, .assignment-form) {
+  order: 2;
+}
+
+.assignment-more summary {
+  list-style: none;
+}
+
+.assignment-more summary::-webkit-details-marker {
+  display: none;
+}
+
+.assignment-more summary::after {
+  content: "";
+  margin-left: auto;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-0.1rem) rotate(45deg);
+}
+
+.assignment-more[open] summary::after {
+  transform: translateY(0.1rem) rotate(225deg);
+}
+
+html[data-layout="desktop"] .assignment-cards,
+html[data-layout="desktop"] .assignment-help-short {
+  display: none;
+}
+
+html[data-layout="desktop"] .assignment-table,
+html[data-layout="desktop"] .assignment-help-long {
+  display: block;
 }
 
 @media print {

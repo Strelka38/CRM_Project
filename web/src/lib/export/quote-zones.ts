@@ -91,7 +91,7 @@ function fittedLogoMm(dataUrl: string | null, max: number) {
   return { w: max * aspect, h: max };
 }
 
-type PrintBrand = {
+export type PrintBrand = {
   name: string;
   site: string;
   logo: string | null;
@@ -846,9 +846,10 @@ export async function buildExportPreviewHtml(
   blocks: QuoteBlockInput[],
   filters: ExportFilters,
   origin = "",
+  preset?: PrintBrand,
 ): Promise<string> {
   const { summary } = prepare(meta, zones, blocks, filters);
-  const brand = await loadPrintBrand(origin);
+  const brand = preset ?? (await loadPrintBrand(origin));
   const showSummary = summaryWanted(filters, summary.zones.length);
   const showName = quoteSheetShowsIdentity(summary.zones.length);
   const cashless = meta.cashless;

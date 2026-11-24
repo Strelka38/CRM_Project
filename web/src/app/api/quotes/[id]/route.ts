@@ -27,6 +27,7 @@ import {
   clearInvoiceDueNotifications,
   notifyBrigadiersOfConfirmedMount,
 } from "@/lib/notifications";
+import { briefTextsDiffer, scheduleBriefTelegram } from "@/lib/telegram-notify";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { catalogOwnerZod, quoteLifecycleZod } from "@/lib/zod-enums";
 import { normalizeOwners } from "@/lib/catalog-owner";
@@ -93,6 +94,17 @@ const blockSchema = z.object({
   catalogItemId: z.string().nullable().optional(),
   kitId: z.string().nullable().optional(),
   zoneId: z.string().min(1),
+  itemKind: z
+    .enum([
+      "EQUIPMENT",
+      "PERSONNEL",
+      "SERVICE",
+      "CONSUMABLE",
+      "COMPONENT",
+      "OTHER",
+    ])
+    .nullable()
+    .optional(),
 });
 
 const patchSchema = z.object({
@@ -469,6 +481,7 @@ export async function PATCH(
               dayCoefOverride: b.dayCoefOverride ?? null,
               catalogItemId: b.catalogItemId ?? null,
               kitId: b.kitId ?? null,
+              itemKind: b.itemKind ?? null,
             };
           }),
         });
@@ -513,6 +526,13 @@ export async function PATCH(
       }
 
     });
+
+    if (
+      typeof meta.brief === "string" &&
+      briefTextsDiffer(existing.brief, meta.brief)
+    ) {
+      scheduleBriefTelegram(id, session.user.id);
+    }
 
     if (meta.paid === true || meta.invoiceSent === true) {
       await clearInvoiceDueNotifications(id);

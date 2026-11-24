@@ -8,10 +8,14 @@ import {
   buildFreelancerExpenseInputs,
   buildLaborAndMontageBreakdown,
 } from "@/lib/calc-labor";
-import { buildCalcLines, defaultLineOverride } from "@/lib/calc-lines";
+import { buildCalcLines, defaultLineOverride, ownersOnBudgetLine } from "@/lib/calc-lines";
 import { resolveLineEconomics } from "@/lib/calc-line-cost";
-import { calcBlock, blocksInActiveZones } from "@/lib/quote-calc";
-import { montageBudgetFromBlocks } from "@/lib/quote-assignment-slots";
+import { calculationSheetBlock, blocksInActiveZones } from "@/lib/quote-calc";
+import { blockItemKind } from "@/lib/quote-defaults";
+import {
+  montageQuoteBudget,
+  personnelBudgetByOwner,
+} from "@/lib/quote-assignment-slots";
 import { zoneDurationDays } from "@/lib/quote-assignment-days";
 import {
   amountsFromOverride,
@@ -19,7 +23,10 @@ import {
   computeQuoteCalculation,
   equalShares,
 } from "@/lib/quote-calculation";
-import { requireSection } from "@/lib/session";
+import { assertCalculationInScope } from "@/lib/finance-grant";
+import { requireCalculationsAccess } from "@/lib/session";
+import { employeeRentalComment } from "@/lib/rental-expense";
+import { stripMontageRequestSentence } from "@/lib/staff-note";
 
 const companyEnum = catalogOwnerZod;
 const amountsZod = catalogOwnerAmountsZod();
@@ -54,6 +61,8 @@ const patchSchema = z.object({
         owners: z.array(companyEnum).optional(),
         amounts: amountsZod.optional(),
         sortOrder: z.number().int().optional(),
+        payeeKind: z.enum(["NONE", "RENTAL", "COMPENSATION"]).optional(),
+        userId: z.string().nullable().optional(),
       }),
     )
     .optional(),
@@ -65,6 +74,7 @@ const patchSchema = z.object({
         bonus: z.number().min(0),
         montageAmount: z.number().min(0),
         rateOverride: z.number().min(0).nullable().optional(),
+        employeeNote: z.string().max(500).optional(),
       }),
     )
     .optional(),
@@ -88,6 +98,8 @@ async function loadQuote(id: string) {
               itemKind: true,
               owners: true,
               costPrice: true,
+              montageCost: true,
+              formsMontageTotal: true,
             },
           },
           kit: {
@@ -96,7 +108,10 @@ async function loadQuote(id: string) {
               name: true,
               components: {
                 select: {
-                  catalogItem: { select: { owners: true, name: true } },
+                  qty: true,
+                  catalogItem: {
+                    select: { owners: true, name: true, montageCost: true },
+                  },
                 },
               },
             },
@@ -139,7 +154,8 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
     amounts: amountsFromOverride(e),
   }));
   const baseCalc = computeQuoteCalculation({
-    cashless: quote.cashless,
+    cashless: false,
+    cashlessPercent: quote.cashlessPercent,
     durationDays: quote.durationDays,
     discountPercent: quote.discountPercent,
     lines,
@@ -158,16 +174,17 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
     .filter((b) => b.type !== "NOTE")
     .map((b) => {
       const asItem = b.type === "ITEM" || b.type === "KIT_HEADER";
-      const c = calcBlock(
+      const zone = b.zoneId ? zoneById.get(b.zoneId) : undefined;
+      const c = calculationSheetBlock(
         {
           ...b,
           type: asItem ? "ITEM" : b.type,
-          itemKind: b.catalogItem?.itemKind ?? null,
+          itemKind: blockItemKind(b),
         },
-        false,
         zoneDurationDays(b.zoneId, quote.durationDays, quote.zones),
+        quote.cashlessPercent,
+        zone?.pricing,
       );
-      const zone = b.zoneId ? zoneById.get(b.zoneId) : undefined;
       return {
         id: b.id,
         type: b.type,
@@ -180,9 +197,9 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
         unitPrice: b.unitPrice,
         dayMode: b.dayMode,
         dayCoef: c.dayCoef,
-        lineTotal: Math.round(c.lineTotalCash),
+        lineTotal: Math.round(c.lineTotal),
         isKit: Boolean(b.kitId && !b.catalogItemId) || b.type === "KIT_HEADER",
-        itemKind: b.catalogItem?.itemKind ?? null,
+        itemKind: blockItemKind(b),
       };
     });
 
@@ -190,13 +207,14 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
     .map((line) => {
       const { block, catalogOwners, override } = line;
       if (block.type !== "ITEM" && block.type !== "KIT_HEADER") return null;
-      // Калькуляция всегда в наличных
-      const c = calcBlock(
+      const zone = block.zoneId ? zoneById.get(block.zoneId) : undefined;
+      const c = calculationSheetBlock(
         { ...block, type: "ITEM" },
-        false,
-        quote.durationDays,
+        zoneDurationDays(block.zoneId, quote.durationDays, quote.zones),
+        quote.cashlessPercent,
+        zone?.pricing,
       );
-      const lineTotal = Math.round(c.lineTotalCash);
+      const lineTotal = Math.round(c.lineTotal);
       if (lineTotal <= 0) return null;
       const kitName =
         quote.blocks.find((x) => x.id === block.id)?.kit?.name ?? null;
@@ -260,25 +278,44 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
     expensesByCompany[b.company] = b.expenses;
   }
 
+  const budgetBlocks = activeBlocks.map((b) => {
+    const line = lines.find((item) => item.block.id === b.id);
+    return {
+      type: b.type,
+      name: b.name,
+      title: b.title,
+      qty: b.qty,
+      unitPrice: b.unitPrice,
+      dayMode: b.dayMode,
+      dayCoefOverride: b.dayCoefOverride,
+      itemKind: blockItemKind(b),
+      catalogName: b.catalogItem?.name ?? null,
+      zoneId: b.zoneId,
+      owners: ownersOnBudgetLine(line?.catalogOwners, line?.override),
+      montageCost: b.catalogItem?.montageCost ?? null,
+      formsMontageTotal: b.catalogItem?.formsMontageTotal ?? false,
+      kitComponents: (b.kit?.components ?? []).map((part) => ({
+        qty: part.qty,
+        montageCost: part.catalogItem?.montageCost ?? null,
+      })),
+    };
+  });
+  const montageBudget = montageQuoteBudget(budgetBlocks, quote.durationDays);
+  const shiftBudget = personnelBudgetByOwner(
+    budgetBlocks,
+    quote.durationDays,
+    "EVENT",
+  );
   const laborMontage = buildLaborAndMontageBreakdown({
     assignments: quote.assignments,
     revenueByCompany,
     expensesByCompany,
-    montageBudget: montageBudgetFromBlocks(
-      activeBlocks.map((b) => ({
-        type: b.type,
-        name: b.name,
-        title: b.title,
-        qty: b.qty,
-        unitPrice: b.unitPrice,
-        dayMode: b.dayMode,
-        dayCoefOverride: b.dayCoefOverride,
-        itemKind: b.catalogItem?.itemKind ?? null,
-        catalogName: b.catalogItem?.name ?? null,
-        zoneId: b.zoneId,
-      })),
-      quote.durationDays,
-    ),
+    montageBudget: montageBudget.total,
+    montageBudgetByCompany: montageBudget.byCompany,
+    montageBudgetUntagged: montageBudget.untagged,
+    shiftBudget: shiftBudget.total,
+    shiftBudgetByCompany: shiftBudget.byCompany,
+    shiftBudgetUntagged: shiftBudget.untagged,
   });
 
   const withPercents = laborMontage.breakdown.map((row) => {
@@ -311,6 +348,8 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
     montageBudget: laborMontage.montageBudget,
     montageActual: laborMontage.montageActual,
     montageOverage: laborMontage.montageOverage,
+    montageSplit: laborMontage.montageSplit,
+    shiftSplit: laborMontage.shiftSplit,
     agencyTotal: agency.total,
     agencyDeductedTotal,
     agency,
@@ -368,6 +407,8 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
         company: e.company,
         owners,
         amounts,
+        payeeKind: e.payeeKind,
+        userId: e.userId,
         sortOrder: e.sortOrder,
       };
     }),
@@ -380,7 +421,22 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
     companies: CATALOG_OWNERS,
     estimateBlocks,
     lineDetails,
-    assignments: laborMontage.assignmentRows,
+    assignments: laborMontage.assignmentRows.map((row) => {
+      const rentalRows = quote.extraExpenses.filter(
+        (e) =>
+          e.payeeKind === "RENTAL" &&
+          e.userId &&
+          e.userId === row.userId,
+      );
+      return {
+        ...row,
+        rentalAmount: rentalRows.reduce((sum, e) => sum + e.amount, 0),
+        rentalComment: rentalRows
+          .map((e) => employeeRentalComment(e.name))
+          .filter(Boolean)
+          .join("; "),
+      };
+    }),
     calculation: calc,
   };
 }
@@ -390,8 +446,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requireSection("section.calculations");
+    const { firmScope } = await requireCalculationsAccess();
     const { id } = await params;
+    await assertCalculationInScope(id, firmScope);
     const quote = await loadQuote(id);
     if (!quote) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -412,13 +469,15 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requireSection("section.calculations");
+    const { firmScope } = await requireCalculationsAccess();
     const { id } = await params;
+    await assertCalculationInScope(id, firmScope);
     const body = patchSchema.parse(await req.json());
 
     const existing = await prisma.quote.findUnique({
       where: { id },
       include: {
+        zones: true,
         blocks: {
           include: {
             catalogItem: { select: { owners: true, costPrice: true, itemKind: true } },
@@ -457,7 +516,8 @@ export async function PATCH(
             existing.calcLineOverrides,
           );
           const auto = computeQuoteCalculation({
-            cashless: existing.cashless,
+            cashless: false,
+            cashlessPercent: existing.cashlessPercent,
             durationDays: existing.durationDays,
             discountPercent: existing.discountPercent,
             lines,
@@ -502,9 +562,14 @@ export async function PATCH(
               const amountSum =
                 amounts.SHOW_MASTER + amounts.DIAKOM + amounts.NE_EVENT;
               const owners = e.owners ?? [];
+              const payeeKind = e.payeeKind ?? "NONE";
               return {
+                ...(e.id ? { id: e.id } : {}),
                 quoteId: id,
                 name: e.name.trim(),
+                payeeKind,
+                userId:
+                  payeeKind === "NONE" ? null : e.userId?.trim() || null,
                 amount:
                   mode === "AMOUNT"
                     ? amountSum
@@ -556,6 +621,13 @@ export async function PATCH(
                       row.rateOverride == null
                         ? null
                         : Math.max(0, row.rateOverride),
+                  }
+                : {}),
+              ...(row.employeeNote !== undefined
+                ? {
+                    employeeNote: stripMontageRequestSentence(row.employeeNote)
+                      .trim()
+                      .slice(0, 500),
                   }
                 : {}),
             },

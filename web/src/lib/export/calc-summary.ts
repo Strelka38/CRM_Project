@@ -154,6 +154,8 @@ export type SummaryEvent = {
   date: Date | null;
   managerName: string;
   revenue: Record<CatalogOwnerValue, number>;
+  /** Нетто фирмы, если калькуляция его уже посчитала. null — посчитать из колонок листа. */
+  net: Record<CatalogOwnerValue, number | null>;
   agency: Record<CatalogOwnerValue, number>;
   agencyCost: Record<CatalogOwnerValue, number>;
   extra: Record<CatalogOwnerValue, number>;
@@ -171,6 +173,8 @@ export type CalcListRowForSummary = {
   breakdown: Array<{
     company: CatalogOwnerValue;
     revenue: number;
+    /** Нетто фирмы из калькуляции: маржа − расходы − ЗП − монтаж − агентские этой фирмы. */
+    net?: number;
     cogs?: number;
     agency?: number;
     agencyCost?: number;
@@ -210,11 +214,15 @@ export function summaryEventFromCalcRow(row: CalcListRowForSummary): SummaryEven
   const cogs = emptyCompanyAmounts();
   const agency = emptyCompanyAmounts();
   const agencyCost = emptyCompanyAmounts();
+  const net = Object.fromEntries(
+    CATALOG_OWNERS.map((c) => [c.value, null]),
+  ) as Record<CatalogOwnerValue, number | null>;
   for (const b of row.breakdown ?? []) {
     revenue[b.company] = Math.round(b.revenue ?? 0);
     cogs[b.company] = Math.round(b.cogs ?? 0);
     agency[b.company] = Math.round(b.agency ?? 0);
     agencyCost[b.company] = Math.round(b.agencyCost ?? 0);
+    if (typeof b.net === "number") net[b.company] = Math.round(b.net);
   }
   const extra = emptyCompanyAmounts();
   for (const c of CATALOG_OWNERS) {
@@ -226,6 +234,7 @@ export function summaryEventFromCalcRow(row: CalcListRowForSummary): SummaryEven
     date: parseSummaryDate(row.eventDate, row.date),
     managerName: row.owner?.name || "—",
     revenue,
+    net,
     agency,
     agencyCost,
     extra,
@@ -266,6 +275,28 @@ export type SummarySheetModel = {
     agency: Record<CatalogOwnerValue, number>;
   };
 };
+
+/**
+ * Колонка своей фирмы — нетто калькуляции.
+ * Если строка уже принесла `net`, берём его (маржа − расходы − ЗП − монтаж − агентские этой фирмы).
+ * Иначе: (выручка − агентские менеджера) − сотрудники этой фирмы − доп. расходы и закуп.
+ * Агентские чужих фирм остаются в своих колонках и второй раз не вычитаются.
+ * Колонки остальных фирм — только выручка.
+ */
+function homeCompanyNetto(
+  ev: SummaryEvent,
+  company: CatalogOwnerValue,
+  revenue: number,
+): number {
+  const provided = ev.net[company];
+  if (provided != null) return provided;
+  const staff = ev.people.reduce(
+    (sum, person) => sum + Math.round(person.amounts[company] ?? 0),
+    0,
+  );
+  const expenses = Math.round((ev.extra[company] ?? 0) + (ev.cogs[company] ?? 0));
+  return Math.round(revenue - (ev.agencyCost[company] ?? 0)) - staff - expenses;
+}
 
 function sortEvents(events: SummaryEvent[]): SummaryEvent[] {
   return [...events].sort((a, b) => {
@@ -324,7 +355,7 @@ export function buildSummarySheet(
       const raw = ev.revenue[c.value] ?? 0;
       firmRevenue[c.value] =
         c.value === company
-          ? Math.round(raw - (ev.agencyCost[c.value] ?? 0))
+          ? homeCompanyNetto(ev, company, raw)
           : Math.round(raw);
       totals.firmRevenue[c.value] += firmRevenue[c.value];
     }

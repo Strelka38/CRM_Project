@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { DataCards, SortableTh, useTableSort } from "@/components/ui";
+import {
+  DataCards,
+  RowCheckbox,
+  SortableTh,
+  TableColumns,
+  useShiftRange,
+  useTableSort,
+} from "@/components/ui";
 import {
   DirectoryAddButton,
   DirectoryCardLink,
@@ -79,6 +86,7 @@ export function VehiclesAdmin() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const csvImportRef = useRef<HTMLInputElement>(null);
   const { sorted, sort, onSort } = useTableSort(vehicles, vehicleSortValue);
+  const applyRange = useShiftRange();
 
   async function load(search = q) {
     const params = new URLSearchParams();
@@ -148,13 +156,15 @@ export function VehiclesAdmin() {
     setSelected(all ? new Set() : new Set(ids));
   }
 
-  function toggleOne(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function toggleOne(id: string, shiftKey = false) {
+    setSelected((prev) =>
+      applyRange(
+        sorted.map((row) => row.id),
+        prev,
+        id,
+        shiftKey,
+      ),
+    );
   }
 
   async function bulk(action: "delete" | "copy") {
@@ -424,7 +434,10 @@ export function VehiclesAdmin() {
           />
         </div>
 
-        <div className="data-table-shell hidden overflow-x-auto md:block">
+        <TableColumns
+          tableId="vehicles"
+          className="data-table-shell hidden overflow-x-auto md:block"
+        >
           <table className="data-table w-full min-w-[60rem] text-left text-sm">
             <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
               <tr>
@@ -511,26 +524,25 @@ export function VehiclesAdmin() {
                   } ${selected.has(v.id) ? "bg-[var(--selected)]/40" : ""}`}
                 >
                   <td className="px-3 py-2 text-left">
-                    <input
-                      type="checkbox"
+                    <RowCheckbox
                       checked={selected.has(v.id)}
-                      onChange={() => toggleOne(v.id)}
-                      aria-label={`Выбрать ${v.plateNumber}`}
+                      label={`Выбрать ${v.plateNumber}`}
+                      onToggle={(shiftKey) => toggleOne(v.id, shiftKey)}
                     />
                   </td>
-                  <td className="px-3 py-2 text-left">{v.plateNumber}</td>
-                  <td className="px-3 py-2 text-left">{v.make || "—"}</td>
-                  <td className="px-3 py-2 text-left">{v.model || "—"}</td>
-                  <td className="px-3 py-2 text-left">{v.series || "—"}</td>
-                  <td className="px-3 py-2 text-left">{v.certificateNumber || "—"}</td>
-                  <td className="px-3 py-2 text-left tabular-nums">
+                  <td data-col="plate" className="px-3 py-2 text-left">{v.plateNumber}</td>
+                  <td data-col="make" className="px-3 py-2 text-left">{v.make || "—"}</td>
+                  <td data-col="model" className="px-3 py-2 text-left">{v.model || "—"}</td>
+                  <td data-col="series" className="px-3 py-2 text-left">{v.series || "—"}</td>
+                  <td data-col="certificate" className="px-3 py-2 text-left">{v.certificateNumber || "—"}</td>
+                  <td data-col="fuel" className="px-3 py-2 text-left tabular-nums">
                     {v.fuelConsumption || 0}
                   </td>
-                  <td className="px-3 py-2 text-left tabular-nums">{v.mileage || 0}</td>
-                  <td className="max-w-[10rem] truncate px-3 py-2 text-left">
+                  <td data-col="mileage" className="px-3 py-2 text-left tabular-nums">{v.mileage || 0}</td>
+                  <td data-col="rules" className="max-w-[10rem] truncate px-3 py-2 text-left">
                     {v.operatingRules || "—"}
                   </td>
-                  <td className="max-w-[14rem] truncate px-3 py-2 text-left">
+                  <td data-col="comment" className="max-w-[14rem] truncate px-3 py-2 text-left">
                     {v.comment || "—"}
                   </td>
                   <td className="px-3 py-2 text-left">
@@ -547,7 +559,7 @@ export function VehiclesAdmin() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableColumns>
       </section>
 
       <ConfirmDialog

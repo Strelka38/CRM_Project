@@ -8,6 +8,7 @@ import {
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
 import { formatMoney } from "@/lib/format";
+import { TableColumns } from "@/components/ui";
 import type { calcByZones } from "@/lib/quote-calc";
 
 type ZoneCalc = ReturnType<typeof calcByZones>;
@@ -94,6 +95,8 @@ export function QuoteSummary({
     };
   }, [quoteId, laborKey]);
 
+  const money = (value: number) => formatMoney(value, cashless ? 2 : 0);
+
   const laborAlloc = useMemo(
     () =>
       allocateLaborByEmployeeOwners(
@@ -157,17 +160,17 @@ export function QuoteSummary({
           применяется к безналичной цене позиций (база — наличные).
         </p>
 
-        <div className="data-table-shell">
+        <TableColumns tableId="quote.summary.zones" className="data-table-shell">
           <table className="data-table w-full min-w-[680px] text-sm">
             <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
               <tr>
-                <th className="px-3 py-2 text-left">№</th>
-                <th className="px-3 py-2 text-left">Зона</th>
-                <th className="px-3 py-2 text-right">Оборудование</th>
-                <th className="px-3 py-2 text-right">Услуги</th>
-                <th className="px-3 py-2 text-right">Итого</th>
-                <th className="px-3 py-2 text-right">Скидка</th>
-                <th className="px-3 py-2 text-right">К оплате</th>
+                <th data-col="num" data-label="№" className="px-3 py-2 text-left">№</th>
+                <th data-col="zone" data-label="Зона" className="px-3 py-2 text-left">Зона</th>
+                <th data-col="equipment" data-label="Оборудование" className="px-3 py-2 text-right">Оборудование</th>
+                <th data-col="services" data-label="Услуги" className="px-3 py-2 text-right">Услуги</th>
+                <th data-col="subtotal" data-label="Итого" className="px-3 py-2 text-right">Итого</th>
+                <th data-col="discount" data-label="Скидка" className="px-3 py-2 text-right">Скидка</th>
+                <th data-col="payable" data-label="К оплате" className="px-3 py-2 text-right">К оплате</th>
               </tr>
             </thead>
             <tbody>
@@ -178,8 +181,8 @@ export function QuoteSummary({
                     z.active === false ? "opacity-50" : ""
                   }`}
                 >
-                  <td className="px-3 py-2 text-[var(--muted)]">{i + 1}</td>
-                  <td className="px-3 py-2 font-medium">
+                  <td data-col="num" className="px-3 py-2 text-[var(--muted)]">{i + 1}</td>
+                  <td data-col="zone" className="px-3 py-2 font-medium">
                     {z.name}
                     {z.active === false ? (
                       <span className="ml-2 text-caption font-normal uppercase tracking-wide text-[var(--muted)]">
@@ -187,24 +190,24 @@ export function QuoteSummary({
                       </span>
                     ) : null}
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {formatMoney(z.equipmentTotal + z.consumablesTotal)}
+                  <td data-col="equipment" className="px-3 py-2 text-right tabular-nums">
+                    {money(z.equipmentTotal + z.consumablesTotal)}
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {formatMoney(z.servicesTotal)}
+                  <td data-col="services" className="px-3 py-2 text-right tabular-nums">
+                    {money(z.servicesTotal)}
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {formatMoney(z.subtotal)}
+                  <td data-col="subtotal" className="px-3 py-2 text-right tabular-nums">
+                    {money(z.subtotal)}
                   </td>
-                  <td className="px-3 py-2 text-right text-xs text-[var(--muted)]">
+                  <td data-col="discount" className="px-3 py-2 text-right text-xs text-[var(--muted)]">
                     {discountPercent.toLocaleString("ru-RU")}% ·{" "}
-                    {formatMoney(z.discount)}
+                    {money(z.discount)}
                   </td>
-                  <td className="px-3 py-2 text-right font-medium tabular-nums">
-                    {formatMoney(z.payable)}
+                  <td data-col="payable" className="px-3 py-2 text-right font-medium tabular-nums">
+                    {money(z.payable)}
                     {z.tax > 0 ? (
                       <span className="mt-0.5 block text-caption font-normal text-[var(--muted)]">
-                        налоги {formatMoney(z.tax)}
+                        налоги {money(z.tax)}
                       </span>
                     ) : null}
                   </td>
@@ -214,27 +217,25 @@ export function QuoteSummary({
                 <td className="px-3 py-3" colSpan={2}>
                   <span className="font-medium">Итого клиенту</span>
                 </td>
-                <td className="px-3 py-3 text-right font-medium tabular-nums">
-                  {formatMoney(
-                    summary.equipmentTotal + summary.consumablesTotal,
-                  )}
+                <td data-col="equipment" className="px-3 py-3 text-right font-medium tabular-nums">
+                  {money(summary.equipmentTotal + summary.consumablesTotal)}
                 </td>
-                <td className="px-3 py-3 text-right font-medium tabular-nums">
-                  {formatMoney(summary.servicesTotal)}
+                <td data-col="services" className="px-3 py-3 text-right font-medium tabular-nums">
+                  {money(summary.servicesTotal)}
                 </td>
-                <td className="px-3 py-3 text-right font-medium tabular-nums">
-                  {formatMoney(summary.subtotal)}
+                <td data-col="subtotal" className="px-3 py-3 text-right font-medium tabular-nums">
+                  {money(summary.subtotal)}
                 </td>
-                <td className="px-3 py-3 text-right font-medium tabular-nums">
-                  {formatMoney(summary.discount)}
+                <td data-col="discount" className="px-3 py-3 text-right font-medium tabular-nums">
+                  {money(summary.discount)}
                 </td>
-                <td className="px-3 py-3 text-right font-display text-lg tabular-nums">
-                  {formatMoney(summary.payable)}
+                <td data-col="payable" className="px-3 py-3 text-right font-display text-lg tabular-nums">
+                  {money(summary.payable)}
                 </td>
               </tr>
             </tbody>
           </table>
-        </div>
+        </TableColumns>
       </div>
 
       <div className="space-y-3">
@@ -285,15 +286,15 @@ export function QuoteSummary({
           )}
         </div>
 
-        <div className="data-table-shell">
+        <TableColumns tableId="quote.summary.labor" className="data-table-shell">
           <table className="data-table w-full min-w-[600px] text-sm">
             <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
               <tr>
-                <th className="px-3 py-2 text-left">Сотрудник</th>
-                <th className="px-3 py-2 text-left">Должность</th>
-                <th className="px-3 py-2 text-left">Фирма</th>
-                <th className="px-3 py-2 text-left">Режим</th>
-                <th className="px-3 py-2 text-right">К выплате</th>
+                <th data-col="person" data-label="Сотрудник" className="px-3 py-2 text-left">Сотрудник</th>
+                <th data-col="role" data-label="Должность" className="px-3 py-2 text-left">Должность</th>
+                <th data-col="firm" data-label="Фирма" className="px-3 py-2 text-left">Фирма</th>
+                <th data-col="mode" data-label="Режим" className="px-3 py-2 text-left">Режим</th>
+                <th data-col="pay" data-label="К выплате" className="px-3 py-2 text-right">К выплате</th>
               </tr>
             </thead>
             <tbody>
@@ -318,7 +319,7 @@ export function QuoteSummary({
               ) : (
                 labor.map((a) => (
                   <tr key={a.id} className="border-t border-[var(--line)]">
-                    <td className="px-3 py-2 font-medium">
+                    <td data-col="person" className="px-3 py-2 font-medium">
                       {a.user.name}
                       {a.isFreelancer ? (
                         <span className="ml-1 text-caption font-normal text-[var(--muted)]">
@@ -326,8 +327,8 @@ export function QuoteSummary({
                         </span>
                       ) : null}
                     </td>
-                    <td className="px-3 py-2">{a.specialty.name}</td>
-                    <td className="px-3 py-2">
+                    <td data-col="role" className="px-3 py-2">{a.specialty.name}</td>
+                    <td data-col="firm" className="px-3 py-2">
                       <FirmBadges
                         owners={a.owners?.length ? a.owners : a.user.owners}
                       />
@@ -337,12 +338,12 @@ export function QuoteSummary({
                         )}
                       </span>
                     </td>
-                    <td className="px-3 py-2 text-[var(--muted)]">
+                    <td data-col="mode" className="px-3 py-2 text-[var(--muted)]">
                       {a.payMode === "HOURLY"
                         ? `${a.hours ?? 0} ч`
                         : "Смена"}
                     </td>
-                    <td className="px-3 py-2 text-right font-medium tabular-nums">
+                    <td data-col="pay" className="px-3 py-2 text-right font-medium tabular-nums">
                       {formatMoney(a.pay)}
                     </td>
                   </tr>
@@ -353,14 +354,14 @@ export function QuoteSummary({
                   <td className="px-3 py-3 font-medium" colSpan={4}>
                     Итого ФОТ на мероприятие
                   </td>
-                  <td className="px-3 py-3 text-right font-display text-lg tabular-nums">
+                  <td data-col="pay" className="px-3 py-3 text-right font-display text-lg tabular-nums">
                     {formatMoney(laborAlloc.total)}
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
-        </div>
+        </TableColumns>
 
         {laborAlloc.total > 0 && summary.payable > 0 && (
           <p className="text-xs text-[var(--muted)]">

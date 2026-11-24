@@ -19,10 +19,16 @@ import {
   catalogOwnersForBlock,
   defaultLineOverride,
 } from "@/lib/calc-lines";
-import { buildAssignmentLaborRows } from "@/lib/calc-labor";
-import { calcBlock } from "@/lib/quote-calc";
+import {
+  buildAssignmentLaborRows,
+  staffAssignmentTotal,
+} from "@/lib/calc-labor";
+import { calculationSheetBlock } from "@/lib/quote-calc";
+import { blockItemKind } from "@/lib/quote-defaults";
+import { zoneDurationDays } from "@/lib/quote-assignment-days";
 import { amountsFromOverride } from "@/lib/quote-calculation";
-import { requireSection } from "@/lib/session";
+import { assertCalculationInScope } from "@/lib/finance-grant";
+import { requireCalculationsAccess } from "@/lib/session";
 
 function kindParam(req: NextRequest): "lines" | "staff" | "stats" {
   const raw = (req.nextUrl.searchParams.get("kind") || "lines").toLowerCase();
@@ -86,8 +92,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requireSection("section.calculations");
+    const { firmScope } = await requireCalculationsAccess();
     const { id } = await params;
+    await assertCalculationInScope(id, firmScope);
     const quote = await loadQuote(id);
     if (!quote) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -130,7 +137,7 @@ export async function GET(
           base: a.basePay,
           extraAmount: a.bonus,
           montage: a.montageAmount,
-          total: a.basePay + a.bonus,
+          total: staffAssignmentTotal(a),
         });
       }
       for (const e of quote.extraExpenses) {
@@ -148,19 +155,21 @@ export async function GET(
       ]);
     }
 
-    const zoneName = new Map(quote.zones.map((z) => [z.id, z.name]));
+    const zoneById = new Map(quote.zones.map((z) => [z.id, z]));
     const overrideByBlock = new Map(
       quote.calcLineOverrides.map((o) => [o.blockId, o]),
     );
     const lines: CalcLineCsvSource[] = quote.blocks
       .filter((b) => b.type === "ITEM" || b.type === "KIT_HEADER")
       .map((b) => {
-        const c = calcBlock(
-          { ...b, type: "ITEM", itemKind: b.catalogItem?.itemKind ?? null },
-          false,
-          quote.durationDays,
+        const zone = b.zoneId ? zoneById.get(b.zoneId) : undefined;
+        const c = calculationSheetBlock(
+          { ...b, type: "ITEM", itemKind: blockItemKind(b) },
+          zoneDurationDays(b.zoneId, quote.durationDays, quote.zones),
+          quote.cashlessPercent,
+          zone?.pricing,
         );
-        const lineTotal = Math.round(c.lineTotalCash);
+        const lineTotal = Math.round(c.lineTotal);
         const catalogOwners = catalogOwnersForBlock(b);
         const stored = overrideByBlock.get(b.id);
         const effective = stored
@@ -175,7 +184,7 @@ export async function GET(
           : defaultLineOverride(catalogOwners, lineTotal);
         return {
           id: b.id,
-          zoneName: b.zoneId ? (zoneName.get(b.zoneId) ?? "") : "",
+          zoneName: zone?.name ?? "",
           type: b.type,
           name: b.name || b.catalogItem?.name || b.kit?.name || "Позиция",
           qty: b.qty,
@@ -210,8 +219,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    await requireSection("section.calculations");
+    const { firmScope } = await requireCalculationsAccess();
     const { id } = await params;
+    await assertCalculationInScope(id, firmScope);
     const kind = kindParam(req);
     if (kind === "stats") {
       return NextResponse.json(
@@ -225,6 +235,7 @@ export async function POST(
     const existing = await prisma.quote.findUnique({
       where: { id },
       include: {
+        zones: true,
         blocks: {
           include: {
             catalogItem: {
@@ -314,17 +325,21 @@ export async function POST(
       const line = lines.find((l) => l.block.id === row.blockId);
       const catalogOwners = line?.catalogOwners ?? [];
       const b = existing.blocks.find((x) => x.id === row.blockId);
+      const zone = b?.zoneId
+        ? existing.zones.find((z) => z.id === b.zoneId)
+        : undefined;
       const lineTotal = b
         ? Math.round(
-            calcBlock(
+            calculationSheetBlock(
               {
                 ...b,
                 type: "ITEM",
-                itemKind: b.catalogItem?.itemKind ?? null,
+                itemKind: blockItemKind(b),
               },
-              false,
-              existing.durationDays,
-            ).lineTotalCash,
+              zoneDurationDays(b.zoneId, existing.durationDays, existing.zones),
+              existing.cashlessPercent,
+              zone?.pricing,
+            ).lineTotal,
           )
         : 0;
       const base =

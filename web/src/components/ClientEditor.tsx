@@ -7,7 +7,7 @@ import { formatMoney } from "@/lib/format";
 import { ClientContacts, type ClientContactRow } from "@/components/ClientContacts";
 import { ClientLegalEntities, type ClientLegalEntityRow } from "@/components/ClientLegalEntities";
 import { LegalCardImport } from "@/components/LegalCardImport";
-import { lifecycleLabel, SortableTh, useTableSort, AutoTextarea } from "@/components/ui";
+import { lifecycleLabel, SortableTh, TableColumns, useTableSort, AutoTextarea } from "@/components/ui";
 import { dateSortValue } from "@/lib/table-sort";
 
 type ProjectRow = {
@@ -131,7 +131,7 @@ export function ClientEditor({ clientId }: { clientId: string }) {
         <button
           type="button"
           onClick={() => router.push("/clients")}
-          className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm hover:bg-white/10"
+          className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm hover:bg-[var(--header-hover)]"
         >
           ← Назад
         </button>
@@ -300,7 +300,7 @@ export function ClientEditor({ clientId }: { clientId: string }) {
             К этому клиенту ещё не привязаны сметы.
           </p>
         ) : (
-          <div className="data-table-shell overflow-x-auto">
+          <TableColumns tableId="client.projects" className="data-table-shell overflow-x-auto">
             <table className="data-table w-full min-w-[720px] text-sm">
               <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
                 <tr>
@@ -366,7 +366,7 @@ export function ClientEditor({ clientId }: { clientId: string }) {
                       p.countsForStats ? "" : "opacity-60"
                     }`}
                   >
-                    <td className="px-2 py-2">
+                    <td data-col="number" className="px-2 py-2">
                       <Link
                         href={`/quotes/${p.id}`}
                         className="text-[var(--accent)] hover:underline"
@@ -374,26 +374,26 @@ export function ClientEditor({ clientId }: { clientId: string }) {
                         № {p.proposalNumber || "—"}
                       </Link>
                     </td>
-                    <td className="px-2 py-2">{p.eventName || "—"}</td>
-                    <td className="px-2 py-2">{p.date || "—"}</td>
-                    <td className="px-2 py-2">
+                    <td data-col="event" className="px-2 py-2">{p.eventName || "—"}</td>
+                    <td data-col="date" className="px-2 py-2">{p.date || "—"}</td>
+                    <td data-col="lifecycle" className="px-2 py-2">
                       {lifecycleLabel(p.lifecycle)}
                       {p.paid ? " · оплачено" : ""}
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
+                    <td data-col="revenue" className="px-2 py-2 text-right tabular-nums">
                       {formatMoney(p.revenue)}
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
+                    <td data-col="labor" className="px-2 py-2 text-right tabular-nums">
                       {formatMoney(p.laborCost)}
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums">
+                    <td data-col="profit" className="px-2 py-2 text-right tabular-nums">
                       {formatMoney(p.profit)}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableColumns>
         )}
       </section>
     </div>

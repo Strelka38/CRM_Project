@@ -13,10 +13,18 @@ export default auth((req) => {
     pathname.startsWith("/q/") || pathname.startsWith("/api/q/");
   const isPublicQuote =
     pathname.startsWith("/kp/") || pathname.startsWith("/api/kp/");
+  const isEmailConfirm =
+    pathname === "/confirm-email" || pathname.startsWith("/api/email-confirm");
+  const isTelegramWebhook = pathname === "/api/telegram/webhook";
 
   if (isAuthApi) return NextResponse.next();
-  if (isPublicQr || isPublicQuote) return NextResponse.next();
+  if (isPublicQr || isPublicQuote || isEmailConfirm || isTelegramWebhook) {
+    return NextResponse.next();
+  }
   if (pathname.startsWith("/brand/")) return NextResponse.next();
+  if (pathname === "/sw.js" || pathname === "/manifest.webmanifest") {
+    return NextResponse.next();
+  }
   if (pathname.startsWith("/api/brand")) return NextResponse.next();
 
   if (!isLoggedIn && !isLogin) {
@@ -36,6 +44,6 @@ export default auth((req) => {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|fonts/|brand/).*)",
+    "/((?!_next/static|_next/image|favicon.ico|fonts/|brand/|sw\\.js|manifest\\.webmanifest).*)",
   ],
 };

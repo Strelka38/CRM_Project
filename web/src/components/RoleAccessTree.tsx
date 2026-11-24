@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { UserPersonalAccess } from "@/components/UserPersonalAccess";
 import { Button, PageHeader } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import {
@@ -148,10 +149,14 @@ function GroupCell({
 
 export function RoleAccessTree({
   initialOverrides,
+  personalAccess = false,
 }: {
   initialOverrides: RolePermissionOverrides;
+  /** Окно личных доступов. Только суперадмин. */
+  personalAccess?: boolean;
 }) {
   const router = useRouter();
+  const [tab, setTab] = useState<"roles" | "people">("roles");
   const [overrides, setOverrides] = useState(initialOverrides);
   const [baseline, setBaseline] = useState(initialOverrides);
   const [open, setOpen] = useState<Record<string, boolean>>(() =>
@@ -244,6 +249,38 @@ export function RoleAccessTree({
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 md:px-6">
+      {personalAccess ? (
+        <div
+          className="mb-4 inline-flex rounded-md border border-[var(--line)] bg-[var(--panel-muted)] p-0.5"
+          role="tablist"
+          aria-label="Права"
+        >
+          {(
+            [
+              ["roles", "Роли"],
+              ["people", "Личные доступы"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={
+                tab === id
+                  ? "rounded-[5px] bg-[var(--panel)] px-3 py-1.5 text-sm text-[var(--ink)]"
+                  : "rounded-[5px] px-3 py-1.5 text-sm text-[var(--muted)] hover:text-[var(--ink)]"
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {tab === "people" && personalAccess ? <UserPersonalAccess /> : null}
+      {tab === "roles" || !personalAccess ? (
+        <>
       <PageHeader
         eyebrow="Настройки"
         title="Права ролей"
@@ -302,6 +339,8 @@ export function RoleAccessTree({
           ))}
         </table>
       </div>
+        </>
+      ) : null}
     </div>
   );
 }

@@ -1,4 +1,5 @@
-import type { CatalogOwnerValue } from "@/lib/catalog-owner";
+import { normalizeOwners, type CatalogOwnerValue } from "@/lib/catalog-owner";
+import { blockItemKind } from "@/lib/quote-defaults";
 import {
   amountsFromOverride,
   emptyAmounts,
@@ -10,6 +11,7 @@ import {
 type BlockLike = {
   id?: string;
   type: string;
+  itemKind?: string | null;
   catalogItem?: {
     owners?: CatalogOwnerValue[] | null;
     itemKind?: string | null;
@@ -36,6 +38,14 @@ type OverrideLike = {
   amountNeEvent: number;
   costOverride?: number | null;
 };
+
+export function ownersOnBudgetLine(
+  catalogOwners: CatalogOwnerValue[] | null | undefined,
+  override?: { ownersCustom?: boolean; owners?: CatalogOwnerValue[] | string[] } | null,
+): CatalogOwnerValue[] {
+  if (override?.ownersCustom) return normalizeOwners(override.owners as CatalogOwnerValue[]);
+  return normalizeOwners(catalogOwners);
+}
 
 export function catalogOwnersForBlock(b: BlockLike): CatalogOwnerValue[] {
   if (b.type === "ITEM" && b.catalogItem) {
@@ -74,7 +84,7 @@ export function buildCalcLines(
       block: {
         ...(b as LineOwnerInput["block"]),
         type: b.type as LineOwnerInput["block"]["type"],
-        itemKind: b.catalogItem?.itemKind ?? null,
+        itemKind: blockItemKind(b),
       },
       catalogOwners,
       override,

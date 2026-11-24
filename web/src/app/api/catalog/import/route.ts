@@ -78,6 +78,8 @@ export async function POST(req: NextRequest) {
           active: r.active,
           showInCatalog: r.showInCatalog,
           sortOrder: r.sortOrder,
+          montageCost: r.montageCost,
+          formsMontageTotal: r.formsMontageTotal,
           ...(r.equipmentCode != null
             ? { equipmentCode: r.equipmentCode }
             : {}),

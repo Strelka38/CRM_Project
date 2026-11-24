@@ -52,6 +52,7 @@ export type QuoteSnapshotPayload = {
     catalogItemId: string | null;
     kitId: string | null;
     zoneId: string | null;
+    itemKind?: string | null;
   }>;
 };
 
@@ -102,6 +103,7 @@ type QuoteBody = {
     catalogItemId?: string | null;
     kitId?: string | null;
     zoneId?: string | null;
+    itemKind?: string | null;
   }>;
 };
 
@@ -163,6 +165,7 @@ export function buildQuoteSnapshotPayload(quote: QuoteBody): QuoteSnapshotPayloa
         catalogItemId: b.catalogItemId ?? null,
         kitId: b.kitId ?? null,
         zoneId: b.zoneId ?? null,
+        itemKind: b.itemKind ?? null,
       })),
   };
 }
@@ -340,6 +343,7 @@ export type QuoteSnapshotPatch = {
     catalogItemId: string | null;
     kitId: string | null;
     zoneId: string;
+    itemKind: string | null;
   }>;
 };
 
@@ -401,6 +405,7 @@ export function snapshotToQuotePatch(
         catalogItemId: b.catalogItemId,
         kitId: b.kitId,
         zoneId: b.zoneId || fallbackZone,
+        itemKind: b.itemKind ?? null,
       }))
       .filter((b) => Boolean(b.zoneId)),
   };

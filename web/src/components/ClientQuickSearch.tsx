@@ -150,7 +150,7 @@ export function ClientQuickSearch({
               key={item.id}
               type="button"
               className={`block w-full border-b border-[var(--line)]/70 px-3 py-2 text-left last:border-b-0 ${
-                i === highlight ? "bg-[var(--selected)]/60" : "hover:bg-white/10"
+                i === highlight ? "bg-[var(--selected)]/60" : "hover:bg-[var(--header-hover)]"
               }`}
               onMouseEnter={() => setHighlight(i)}
               onClick={() => pick(item)}

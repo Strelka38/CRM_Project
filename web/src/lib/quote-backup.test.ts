@@ -9,9 +9,11 @@ import {
 } from "./database-backup-format";
 import { parseDatabaseBackup } from "./database-backup";
 import {
+  indexUsersByFio,
   isDatabaseBackupKind,
   isQuotePack,
   parseQuotePack,
+  resolveImportedStaff,
 } from "./quote-backup";
 
 const v3 = {
@@ -75,5 +77,85 @@ try {
   threw = true;
 }
 assert.equal(threw, true);
+
+const usersByFio = indexUsersByFio([
+  {
+    id: "u-artem",
+    name: "Стрельченко Артём",
+    lastName: "Стрельченко",
+    firstName: "Артем",
+    patronymic: "Романович",
+  },
+  {
+    id: "u-dup-a",
+    name: "Иванов Иван",
+    lastName: "Иванов",
+    firstName: "Иван",
+    patronymic: "",
+  },
+  {
+    id: "u-dup-b",
+    name: "Иванов Иван",
+    lastName: "",
+    firstName: "",
+    patronymic: "",
+  },
+]);
+
+const matched = resolveImportedStaff({
+  mappedUserId: null,
+  userName: "стрельченко артем романович",
+  freelancerName: "",
+  isFreelancer: false,
+  rateOverride: 5000,
+  owners: [],
+  userOwners: ["SHM"],
+  usersByFio,
+});
+assert.equal(matched.userId, "u-artem");
+assert.equal(matched.isFreelancer, false);
+assert.equal(matched.rateOverride, 5000);
+
+const unknown = resolveImportedStaff({
+  mappedUserId: "missing",
+  userName: "Петров Пётр Петрович",
+  freelancerName: "",
+  isFreelancer: false,
+  rateOverride: 8000,
+  owners: [],
+  userOwners: ["DK"],
+  usersByFio,
+});
+assert.equal(unknown.userId, null);
+assert.equal(unknown.isFreelancer, true);
+assert.equal(unknown.freelancerName, "Петров Пётр Петрович");
+assert.equal(unknown.rateOverride, 0);
+assert.deepEqual(unknown.owners, ["DK"]);
+
+const ambiguous = resolveImportedStaff({
+  mappedUserId: null,
+  userName: "Иванов Иван",
+  freelancerName: "",
+  isFreelancer: false,
+  rateOverride: 1000,
+  owners: [],
+  userOwners: [],
+  usersByFio,
+});
+assert.equal(ambiguous.isFreelancer, true);
+assert.equal(ambiguous.rateOverride, 0);
+
+const legacy = resolveImportedStaff({
+  mappedUserId: "u-old",
+  userName: "",
+  freelancerName: "",
+  isFreelancer: false,
+  rateOverride: null,
+  owners: [],
+  userOwners: [],
+  usersByFio,
+});
+assert.equal(legacy.userId, "u-old");
+assert.equal(legacy.isFreelancer, false);
 
 console.log("quote-backup.test.ts ok");

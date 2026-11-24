@@ -37,6 +37,7 @@ import {
   type StockInfo,
 } from "@/components/StockMarks";
 import { CollapsibleNotice } from "@/components/ui/CollapsibleNotice";
+import { TableColumns } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { CATALOG_OWNERS, ownerShorts } from "@/lib/catalog-owner";
 import { omitEmptyDerivedSections } from "@/lib/spec-build";
@@ -1350,7 +1351,7 @@ export function SpecEditor({
             className={cn(
               "inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide transition-colors md:gap-2 md:rounded-md md:px-2.5 md:py-1.5 md:text-xs",
               editMode
-                ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
                 : "border-[var(--line)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--ink)]",
             )}
           >
@@ -1401,21 +1402,24 @@ export function SpecEditor({
         onDragLeave={isEditing ? onCatalogTableDragLeave : undefined}
         onDrop={isEditing ? onCatalogTableDrop : undefined}
       >
+        <TableColumns tableId="spec.lines">
         <table className="data-table data-table--editable quote-estimate-table w-full min-w-[800px] table-fixed text-xs">
           <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wide text-[var(--muted)]">
             <tr>
-              <th className="px-1.5 py-1.5 text-left">Название</th>
-              <th className="w-14 px-1.5 py-1.5">Кол-во</th>
+              <th data-col="name" data-label="Название" className="px-1.5 py-1.5 text-left">Название</th>
+              <th data-col="qty" data-label="Кол-во" className="w-14 px-1.5 py-1.5">Кол-во</th>
               {isEditing && (
                 <th
+                  data-col="swap"
+                  data-label="Замена"
                   className="w-10 px-1 py-1.5 text-center"
                   title="Замена из каталога"
                 >
                   ⇄
                 </th>
               )}
-              <th className="w-20 px-1.5 py-1.5 text-left">Чьё</th>
-              <th className="px-1.5 py-1.5 text-left">Комментарий</th>
+              <th data-col="owner" data-label="Чьё" className="w-20 px-1.5 py-1.5 text-left">Чьё</th>
+              <th data-col="comment" data-label="Комментарий" className="px-1.5 py-1.5 text-left">Комментарий</th>
               {canEdit && <StockHeaderCells />}
               {isEditing && <th className="w-16 px-1 py-1.5" />}
             </tr>
@@ -1479,7 +1483,7 @@ export function SpecEditor({
                         "ring-2 ring-inset ring-[var(--accent)]",
                     )}
                   >
-                    <td className="px-1.5 py-1">
+                    <td data-col="name" className="px-1.5 py-1">
                       <div className="flex items-start gap-2">
                         {isEditing && (
                           <DragHandle
@@ -1534,7 +1538,7 @@ export function SpecEditor({
                         </div>
                       </div>
                     </td>
-                    <td className="px-1.5 py-1">
+                    <td data-col="qty" className="px-1.5 py-1">
                       {!isSection &&
                         (isEditing ? (
                           <input
@@ -1558,7 +1562,7 @@ export function SpecEditor({
                         ))}
                     </td>
                     {isEditing && (
-                      <td className="px-1 py-1">
+                      <td data-col="swap" className="px-1 py-1">
                         <CatalogReplaceDropTarget
                           disabled={
                             isSection ||
@@ -1585,7 +1589,7 @@ export function SpecEditor({
                         />
                       </td>
                     )}
-                    <td className="px-1.5 py-1">
+                    <td data-col="owner" className="px-1.5 py-1">
                       {!isSection &&
                         (isEditing ? (
                           <select
@@ -1620,7 +1624,7 @@ export function SpecEditor({
                           </span>
                         ))}
                     </td>
-                    <td className="px-1.5 py-1">
+                    <td data-col="comment" className="px-1.5 py-1">
                       {!isSection &&
                         (isEditing ? (
                           <input
@@ -1646,9 +1650,9 @@ export function SpecEditor({
                     {canEdit &&
                       (isSection ? (
                         <>
-                          <td className="stock-cell">—</td>
-                          <td className="stock-cell">—</td>
-                          <td className="stock-cell">—</td>
+                          <td data-col="stock-r" className="stock-cell">—</td>
+                          <td data-col="stock-rt" className="stock-cell">—</td>
+                          <td data-col="stock-t" className="stock-cell">—</td>
                         </>
                       ) : (
                         <StockMarks needed={needed} info={stock} />
@@ -1708,6 +1712,7 @@ export function SpecEditor({
             )}
           </tbody>
         </table>
+        </TableColumns>
       </div>
 
       {staffLines.length > 0 ? (
@@ -1728,7 +1733,7 @@ export function SpecEditor({
                 key={line.id}
                 className={cn(
                   "px-2 py-1 md:px-3 md:py-1.5",
-                  line.vacant && "bg-amber-500/10 text-amber-800 dark:text-amber-200",
+                  line.vacant && "bg-warning/10 text-warning",
                 )}
               >
                 {line.text}
@@ -1845,7 +1850,7 @@ export function SpecEditor({
               Скрытые, переименованные и ручные строки сохранятся. Ушедшие из
               сметы позиции снимутся, новые добавятся.
             </p>
-            <p className="mt-2 rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
+            <p className="mt-2 rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">
               После подтверждения пул персонала синхронизируется со сметой:
               недостающие слоты добавятся, лишние назначения удалятся.
             </p>

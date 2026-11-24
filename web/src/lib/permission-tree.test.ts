@@ -108,6 +108,14 @@ assert.equal(
   true,
 );
 assert.equal(
+  allowedNavHrefs("EMPLOYEE", {}, { calculationsAccess: true }).includes(
+    "/calculations",
+  ),
+  true,
+);
+assert.equal(navPathBlocked("/calculations", "EMPLOYEE", {}, { calculationsAccess: true }), false);
+assert.equal(navPathBlocked("/calculations/abc", "EMPLOYEE", {}), true);
+assert.equal(
   allowedNavHrefs("MANAGER", {}).includes("/settings/access"),
   false,
 );

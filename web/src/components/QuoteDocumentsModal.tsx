@@ -627,7 +627,7 @@ export function QuoteDocumentsPanel({
             </label>
           </div>
           {warnings.length > 0 && (
-            <ul className="list-disc pl-5 text-xs text-amber-700 dark:text-amber-300">
+            <ul className="list-disc pl-5 text-xs text-warning">
               {warnings.map((w) => (
                 <li key={w}>{w}</li>
               ))}

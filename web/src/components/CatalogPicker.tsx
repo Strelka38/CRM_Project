@@ -86,8 +86,8 @@ function QtyAddControl({
           type="button"
           title="Добавить в смету"
           aria-label="Добавить в смету"
-          className={`flex h-8 w-8 items-center justify-center rounded-md text-lg font-semibold leading-none text-white transition-colors ${
-            justAdded ? "bg-emerald-600" : "bg-[var(--accent)]"
+          className={`flex h-8 w-8 items-center justify-center rounded-md text-lg font-semibold leading-none text-[var(--accent-ink)] transition-colors ${
+            justAdded ? "bg-success" : "bg-accent"
           }`}
           onClick={submit}
         >
@@ -95,7 +95,7 @@ function QtyAddControl({
         </button>
       </div>
       {addedTotal > 0 && (
-        <span className="text-caption font-medium text-emerald-700 dark:text-emerald-400">
+        <span className="text-caption font-medium text-success">
           добавлено: {addedTotal}
         </span>
       )}
@@ -237,7 +237,7 @@ export function CatalogPicker({
           {toast && (
             <div
               key={toast.key}
-              className="pointer-events-none absolute left-3 top-3 z-20 max-w-sm rounded-lg border border-emerald-600/40 bg-emerald-950/95 px-3 py-2 text-sm font-medium text-emerald-200 shadow-lg"
+              className="pointer-events-none absolute left-3 top-3 z-20 max-w-sm rounded-lg border border-success/40 bg-[var(--panel)] px-3 py-2 text-sm font-medium text-success"
               role="status"
             >
               {toast.text}
@@ -314,7 +314,7 @@ export function CatalogPicker({
                 <button
                   type="button"
                   onClick={() => setPathFilter("")}
-                  className={`mb-1 w-full rounded-md px-2 py-1.5 text-left font-semibold text-[var(--ink)] ${!pathFilter ? "bg-[var(--selected)]" : "hover:bg-white/10"}`}
+                  className={`mb-1 w-full rounded-md px-2 py-1.5 text-left font-semibold text-[var(--ink)] ${!pathFilter ? "bg-[var(--selected)]" : "hover:bg-[var(--header-hover)]"}`}
                 >
                   Весь каталог
                 </button>
@@ -323,7 +323,7 @@ export function CatalogPicker({
                     <button
                       type="button"
                       onClick={() => setPathFilter(root.path)}
-                      className={`w-full rounded-md px-2 py-1.5 text-left font-semibold text-[var(--ink)] ${pathFilter === root.path ? "bg-[var(--selected)]" : "hover:bg-white/10"}`}
+                      className={`w-full rounded-md px-2 py-1.5 text-left font-semibold text-[var(--ink)] ${pathFilter === root.path ? "bg-[var(--selected)]" : "hover:bg-[var(--header-hover)]"}`}
                     >
                       {root.name}
                     </button>
@@ -332,7 +332,7 @@ export function CatalogPicker({
                         key={child.id}
                         type="button"
                         onClick={() => setPathFilter(child.path)}
-                        className={`ml-2 w-[calc(100%-0.5rem)] rounded-md px-2 py-1 text-left font-medium text-[var(--ink)] ${pathFilter === child.path ? "bg-[var(--selected)]" : "hover:bg-white/10"}`}
+                        className={`ml-2 w-[calc(100%-0.5rem)] rounded-md px-2 py-1 text-left font-medium text-[var(--ink)] ${pathFilter === child.path ? "bg-[var(--selected)]" : "hover:bg-[var(--header-hover)]"}`}
                       >
                         {child.name}
                       </button>
@@ -352,7 +352,7 @@ export function CatalogPicker({
                 items.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-3 rounded-lg px-3 py-2 hover:bg-white/10"
+                    className="flex items-center justify-between gap-3 rounded-lg px-3 py-2 hover:bg-[var(--header-hover)]"
                   >
                     <button
                       type="button"

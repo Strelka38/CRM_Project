@@ -1,4 +1,5 @@
 import { formatDateKey, parseEventDate, startOfDay } from "./dates";
+import { readViewMemory, writeViewMemory } from "./view-memory";
 
 export const CALENDAR_VIEW_STORAGE_KEY = "calendar.view";
 export const ROSTER_VIEW_STORAGE_KEY = "roster.view";
@@ -84,42 +85,37 @@ export function serializeRosterViewPosition(pos: RosterViewPosition): string {
   });
 }
 
+function cloneDate(value: Date | undefined): Date | null {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return null;
+  return new Date(value.getTime());
+}
+
 export function readStoredCalendarView(): CalendarViewPosition | null {
-  try {
-    return parseCalendarViewPosition(
-      sessionStorage.getItem(CALENDAR_VIEW_STORAGE_KEY),
-    );
-  } catch {
-    return null;
-  }
+  const stored = readViewMemory<CalendarViewPosition>(CALENDAR_VIEW_STORAGE_KEY);
+  const cursor = cloneDate(stored?.cursor);
+  const selectedDay = cloneDate(stored?.selectedDay);
+  if (!cursor || !selectedDay) return null;
+  return { cursor, selectedDay };
 }
 
 export function persistCalendarView(pos: CalendarViewPosition): void {
-  try {
-    sessionStorage.setItem(
-      CALENDAR_VIEW_STORAGE_KEY,
-      serializeCalendarViewPosition(pos),
-    );
-  } catch {
-    /* ignore */
-  }
+  const cursor = cloneDate(pos.cursor);
+  const selectedDay = cloneDate(pos.selectedDay);
+  if (!cursor || !selectedDay) return;
+  writeViewMemory(CALENDAR_VIEW_STORAGE_KEY, { cursor, selectedDay });
 }
 
 export function readStoredRosterView(): RosterViewPosition | null {
-  try {
-    return parseRosterViewPosition(sessionStorage.getItem(ROSTER_VIEW_STORAGE_KEY));
-  } catch {
-    return null;
-  }
+  const stored = readViewMemory<RosterViewPosition>(ROSTER_VIEW_STORAGE_KEY);
+  const viewStart = cloneDate(stored?.viewStart);
+  const selectedDay = cloneDate(stored?.selectedDay);
+  if (!viewStart || !selectedDay) return null;
+  return { viewStart, selectedDay };
 }
 
 export function persistRosterView(pos: RosterViewPosition): void {
-  try {
-    sessionStorage.setItem(
-      ROSTER_VIEW_STORAGE_KEY,
-      serializeRosterViewPosition(pos),
-    );
-  } catch {
-    /* ignore */
-  }
+  const viewStart = cloneDate(pos.viewStart);
+  const selectedDay = cloneDate(pos.selectedDay);
+  if (!viewStart || !selectedDay) return;
+  writeViewMemory(ROSTER_VIEW_STORAGE_KEY, { viewStart, selectedDay });
 }

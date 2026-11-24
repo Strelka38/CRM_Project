@@ -1,6 +1,7 @@
 import type { DayMode as PrismaDayMode, BlockType } from "@prisma/client";
 import {
   cashlessUnitPrice,
+  ceilToKopeck,
   dayCoefficient,
   DEFAULT_CASHLESS_PERCENT,
   normalizeCashlessPercent,
@@ -130,6 +131,33 @@ export function calcBlock(
     lineTotalCash,
     lineTotalCashless,
   };
+}
+
+/**
+ * Сумма строки калькуляции: наличная цена, без налога безнала.
+ * В калькуляции считаются уже зашедшие деньги. Скидка листа сохраняется.
+ */
+export function calculationSheetBlock(
+  block: QuoteBlockInput,
+  durationDays: number,
+  cashlessPercent: number = DEFAULT_CASHLESS_PERCENT,
+  pricing?: unknown,
+): CalcBlock {
+  return sheetPricedBlock(block, false, durationDays, cashlessPercent, pricing);
+}
+
+/** Клиентская сумма строки: безнал сметы и скидка листа (аренда / услуги / расходники). */
+export function sheetPricedBlock(
+  block: QuoteBlockInput,
+  cashless: boolean,
+  durationDays: number,
+  cashlessPercent: number = DEFAULT_CASHLESS_PERCENT,
+  pricing?: unknown,
+): CalcBlock {
+  return withSheetPricing(
+    calcBlock(block, cashless, durationDays, cashlessPercent),
+    pricing == null ? null : parseZonePricing(pricing),
+  );
 }
 
 function withSheetPricing(block: CalcBlock, pricing?: ZonePricing | null): CalcBlock {
@@ -335,9 +363,12 @@ export function calcByZones(
   const equipmentTotal = live.reduce((s, z) => s + z.equipmentTotal, 0);
   const servicesTotal = live.reduce((s, z) => s + z.servicesTotal, 0);
   const consumablesTotal = live.reduce((s, z) => s + z.consumablesTotal, 0);
-  const subtotal = equipmentTotal + servicesTotal + consumablesTotal;
-  const discount = subtotal * discountRate;
+  const rawSubtotal = equipmentTotal + servicesTotal + consumablesTotal;
+  const discount = rawSubtotal * discountRate;
   const tax = live.reduce((s, z) => s + z.tax, 0);
+  const rawPayable = Math.max(0, rawSubtotal - discount + tax);
+  const subtotal = cashless ? ceilToKopeck(rawSubtotal) : rawSubtotal;
+  const payable = cashless ? ceilToKopeck(rawPayable) : rawPayable;
 
   return {
     zones: zoneRows,
@@ -347,7 +378,7 @@ export function calcByZones(
     subtotal,
     discount,
     tax,
-    payable: Math.max(0, subtotal - discount + tax),
+    payable,
     itemCount: live.reduce((s, z) => s + z.itemCount, 0),
   };
 }

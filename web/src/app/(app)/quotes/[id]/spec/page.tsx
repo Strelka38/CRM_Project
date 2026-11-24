@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
-import { SpecEditor } from "@/components/SpecEditor";
+import { SpecPdfPreview } from "@/components/SpecPdfPreview";
 import { auth } from "@/lib/auth";
 import { getRolePermissionOverrides } from "@/lib/role-permissions";
-import { canEditSpec, isManager } from "@/lib/roles";
+import { canEditSpec } from "@/lib/roles";
 
 export default async function SpecPage({
   params,
@@ -22,11 +22,5 @@ export default async function SpecPage({
     if (zone) q.set("zone", zone);
     redirect(`/quotes/${id}?${q.toString()}`);
   }
-  return (
-    <SpecEditor
-      quoteId={id}
-      isManager={isManager(role)}
-      returnZone={zone || null}
-    />
-  );
+  return <SpecPdfPreview quoteId={id} />;
 }

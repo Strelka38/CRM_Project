@@ -103,7 +103,7 @@ async function main() {
   assert.equal(guessCashFromCashless(3890), 3500);
   assert.equal(guessCashFromCashless(4450), 4000);
   assert.equal(guessCashFromCashless(7780), 7000);
-  assert.equal(cashlessUnitPrice(guessCashFromCashless(1670), true, null), 1670);
+  assert.equal(guessCashFromCashless(1670), 1500);
 }
 
 {
@@ -647,6 +647,154 @@ assert.equal(
   assert.equal(item?.cashlessOverride, null);
   assert.equal(shownCashless(item!), cashlessUnitPrice(3000, true, null));
   assert.notEqual(shownCashless(item!), 4500);
+}
+
+{
+  const parsed = await parseBuilt(
+    (wb) => {
+      const ws = wb.addWorksheet("1. Зал 1");
+      ws.getCell("A1").value = "Звук";
+      ws.getCell("A2").value = "№";
+      ws.getCell("B2").value = "Оборудование";
+      ws.getCell("C2").value = "Кол-во";
+      ws.getCell("D2").value = "Цена";
+      ws.getCell("E2").value = "Коэффициент";
+      ws.getCell("F2").value = "Цена с коэф. и/или скидкой";
+      ws.getCell("G2").value = "Скидка";
+      ws.getCell("A3").value = 1;
+      ws.getCell("B3").value = "Микрофон";
+      ws.getCell("C3").value = 2;
+      ws.getCell("D3").value = 4000;
+      ws.getCell("E3").value = 1.5;
+      ws.getCell("F3").value = 5400;
+      ws.getCell("G3").value = 10;
+      ws.getCell("A4").value = "Услуги";
+      ws.getCell("G4").value = 15;
+      ws.getCell("A5").value = 2;
+      ws.getCell("B5").value = "Звукооператор";
+      ws.getCell("C5").value = 1;
+      ws.getCell("D5").value = 8000;
+      ws.getCell("E5").value = 1;
+      ws.getCell("F5").value = 6800;
+      ws.getCell("G5").value = 15;
+      ws.getCell("A6").value = "Расходные материалы";
+      ws.getCell("G6").value = 5;
+      ws.getCell("A7").value = 3;
+      ws.getCell("B7").value = "Изолента";
+      ws.getCell("C7").value = 4;
+      ws.getCell("D7").value = 100;
+      ws.getCell("E7").value = 1;
+      ws.getCell("F7").value = 95;
+      ws.getCell("G7").value = 5;
+    },
+    "discounts.xlsx",
+    { source: "golova", cashless: false },
+  );
+  const items = parsed.structure.blocks.filter((b) => b.type === "ITEM");
+  assert.equal(items[0]?.name, "Микрофон");
+  assert.equal(items[0]?.unitPrice, 4000);
+  assert.equal(items[0]?.dayCoefOverride, 1.5);
+  assert.equal(items[1]?.unitPrice, 8000);
+  assert.equal(items[2]?.unitPrice, 100);
+  const pricing = parsed.structure.zones[0]?.pricing;
+  assert.equal(pricing?.discountEquipment, 10);
+  assert.equal(pricing?.discountService, 15);
+  assert.equal(pricing?.discountConsumable, 5);
+  assert.ok(parsed.warnings.some((w) => w.includes("аренда 10%")));
+}
+
+{
+  const parsed = await parseBuilt(
+    (wb) => {
+      const settings = wb.addWorksheet("Настройки");
+      settings.getCell("A1").value = "Скидка на аренду";
+      settings.getCell("B1").value = 12;
+      settings.getCell("A2").value = "Скидка на услуги";
+      settings.getCell("B2").value = 8;
+      const ws = wb.addWorksheet("1. Звук 1");
+      ws.getCell("A1").value = "Звук";
+      ws.getCell("A2").value = "№";
+      ws.getCell("B2").value = "Оборудование";
+      ws.getCell("C2").value = "Кол-во";
+      ws.getCell("D2").value = "Цена";
+      ws.getCell("A3").value = 1;
+      ws.getCell("B3").value = "Микрофон";
+      ws.getCell("C3").value = 1;
+      ws.getCell("D3").value = 4000;
+    },
+    "settings-discount.xlsx",
+    { source: "golova", cashless: true },
+  );
+  const item = parsed.structure.blocks.find((b) => b.type === "ITEM");
+  assert.equal(item?.unitPrice, 4000);
+  assert.equal(parsed.structure.zones[0]?.pricing?.discountEquipment, 12);
+  assert.equal(parsed.structure.zones[0]?.pricing?.discountService, 8);
+  assert.equal(parsed.structure.zones[0]?.pricing?.discountConsumable, 0);
+}
+
+{
+  const parsed = await parseBuilt(
+    (wb) => {
+      const ws = wb.addWorksheet("1. Зал 1");
+      ws.getCell("A1").value = "Зал 1";
+      ws.getCell("A2").value = "Звук";
+      ws.getCell("A3").value = "№";
+      ws.getCell("B3").value = "Оборудование";
+      ws.getCell("C3").value = "Кол-во";
+      ws.getCell("D3").value = "Цена";
+      ws.getCell("E3").value = "Коэф";
+      ws.getCell("F3").value = "Скидка";
+      ws.getCell("G3").value = "Цена (коэф.+скидка)";
+      ws.getCell("H3").value = "Сумма";
+      ws.getCell("A4").value = 1;
+      ws.getCell("B4").value = "Микрофон";
+      ws.getCell("C4").value = 2;
+      ws.getCell("D4").value = 4000;
+      ws.getCell("E4").value = 1;
+      ws.getCell("F4").value = 0;
+      ws.getCell("A5").value = "Итог - Аренда:";
+      ws.getCell("H5").value = 8000;
+      ws.getCell("A6").value = "Скидка:";
+      ws.getCell("H6").value = 0.2;
+      ws.getCell("H6").numFmt = "0.00%";
+      ws.getCell("A7").value = "Итого - Аренда:";
+      ws.getCell("H7").value = 6400;
+      ws.getCell("A9").value = "Звук";
+      ws.getCell("A10").value = "№";
+      ws.getCell("B10").value = "Услуги";
+      ws.getCell("C10").value = "Кол-во";
+      ws.getCell("D10").value = "Цена";
+      ws.getCell("E10").value = "Коэф";
+      ws.getCell("F10").value = "Скидка";
+      ws.getCell("A11").value = 1;
+      ws.getCell("B11").value = "Звукооператор";
+      ws.getCell("C11").value = 1;
+      ws.getCell("D11").value = 10000;
+      ws.getCell("E11").value = 2;
+      ws.getCell("F11").value = 0;
+      ws.getCell("A12").value = "Итог - Услуги:";
+      ws.getCell("H12").value = 20000;
+      ws.getCell("A13").value = "Скидка:";
+      ws.getCell("H13").value = 0.15;
+      ws.getCell("H13").numFmt = "0.00%";
+      ws.getCell("A15").value = "Итог - Расходные материалы:";
+      ws.getCell("H15").value = 1000;
+      ws.getCell("A16").value = "Скидка:";
+      ws.getCell("H16").value = 0.05;
+      ws.getCell("H16").numFmt = "0%";
+    },
+    "golova-footer-discount.xlsx",
+    { source: "golova", cashless: true },
+  );
+  const items = parsed.structure.blocks.filter((b) => b.type === "ITEM");
+  assert.equal(items.length, 2);
+  assert.equal(items[0]?.unitPrice, 4000);
+  assert.equal(items[1]?.unitPrice, 10000);
+  assert.equal(items[1]?.dayCoefOverride, 2);
+  const pricing = parsed.structure.zones[0]?.pricing;
+  assert.equal(pricing?.discountEquipment, 20);
+  assert.equal(pricing?.discountService, 15);
+  assert.equal(pricing?.discountConsumable, 5);
 }
 
 console.log("quote-excel-import.test.ts: ok");

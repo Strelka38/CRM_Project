@@ -44,18 +44,13 @@ export const NAV_SECTIONS: NavSection[] = [
     exactActive: true,
   },
   { href: "/roster", label: "Срост", group: "accounting", access: "roster", inMobileMenu: false },
+  { href: "/timesheet", label: "Табель", group: "accounting", access: "auth" },
   { href: "/payroll", label: "Моя ЗП", group: "accounting", access: "auth" },
   {
     href: "/payouts",
     label: "Оплаты",
     group: "accounting",
     access: "payments",
-  },
-  {
-    href: "/unpaid",
-    label: "Неоплаченные",
-    group: "accounting",
-    access: "manager",
   },
   {
     href: "/statistics",
@@ -134,6 +129,12 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     href: "/settings/warehouse",
     label: "Спецификация и склад",
+    group: "settings",
+    access: "admin",
+  },
+  {
+    href: "/settings/channels",
+    label: "Почта и Telegram",
     group: "settings",
     access: "admin",
   },

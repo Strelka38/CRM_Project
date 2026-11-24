@@ -2,7 +2,7 @@ export type StatsPeriod = "month" | "quarter" | "year";
 export type ListPeriod = StatsPeriod | "all";
 
 export const STATS_PERIODS: { value: StatsPeriod; label: string }[] = [
-  { value: "month", label: "Текущий месяц" },
+  { value: "month", label: "Месяц" },
   { value: "quarter", label: "Квартал" },
   { value: "year", label: "Год" },
 ];
@@ -56,7 +56,12 @@ export function formatPeriodLabel(period: StatsPeriod, from: Date, to: Date) {
   });
   const end = new Date(to.getTime() - 1);
   const name =
-    STATS_PERIODS.find((p) => p.value === period)?.label ?? period;
+    period === "month"
+      ? formatYearMonthLabel({
+          year: from.getFullYear(),
+          month: from.getMonth(),
+        })
+      : (STATS_PERIODS.find((p) => p.value === period)?.label ?? period);
   return `${name}: ${fmt.format(from)} — ${fmt.format(end)}`;
 }
 

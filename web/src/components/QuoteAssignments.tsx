@@ -9,7 +9,7 @@ import {
 import { formatMoney } from "@/lib/format";
 import { usePermissions } from "@/components/PermissionProvider";
 import { canSeeAssignmentPay } from "@/lib/roles";
-import { Button, Modal } from "@/components/ui";
+import { Button, Modal, TableColumns } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { parseEventDate } from "@/lib/dates";
 import {
@@ -159,9 +159,11 @@ function calendarBusyLabel(c: CalendarBusyConflict) {
 function AssignmentFreelancerName({
   name,
   onCommit,
+  inputClassName = "field max-w-[200px]",
 }: {
   name: string;
   onCommit: (next: string) => void;
+  inputClassName?: string;
 }) {
   const [text, setText] = useState(name);
 
@@ -181,7 +183,7 @@ function AssignmentFreelancerName({
         if (text.trim() !== name) onCommit(text);
       }}
       placeholder="ФИО фрилансера"
-      inputClassName="field max-w-[200px]"
+      inputClassName={inputClassName}
     />
   );
 }
@@ -676,6 +678,51 @@ export function QuoteAssignments({
     );
   }
 
+  function onSlotUserChange(a: Assignment, next: string) {
+    if (next.startsWith("fl:")) {
+      void assignSlotFreelancer(a.id, next.slice(3), a.specialtyId);
+      return;
+    }
+    void changeSlotUser(a.id, next, a.userId);
+  }
+
+  function confirmRemove(a: Assignment) {
+    const vacant = !a.userId && !a.isFreelancer;
+    const who = vacant
+      ? `пустой слот «${a.specialty.name}»`
+      : `${
+          a.isFreelancer
+            ? a.freelancerName.trim() || "фрилансера"
+            : a.user?.name || "сотрудника"
+        } (${a.specialty.name})`;
+    if (!confirm(`Удалить ${who}?`)) return;
+    void removeAssignment(a.id);
+  }
+
+  function staffSelect(a: Assignment, className: string) {
+    return (
+      <select
+        className={className}
+        aria-label="Сотрудник"
+        value={a.userId || ""}
+        disabled={checkingBusy}
+        onChange={(e) => onSlotUserChange(a, e.target.value)}
+      >
+        <option value="">не назначен</option>
+        {staffOptionsForRow(a).map((u) => (
+          <option key={u.id} value={u.id}>
+            {u.name}
+          </option>
+        ))}
+        {freelancersForSpec(a.specialtyId).map((f) => (
+          <option key={`fl:${f.id}`} value={`fl:${f.id}`}>
+            {f.name} (фр.)
+          </option>
+        ))}
+      </select>
+    );
+  }
+
   if (loading && assignments.length === 0) {
     return (
       <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4 text-sm text-[var(--muted)]">
@@ -684,27 +731,47 @@ export function QuoteAssignments({
     );
   }
 
+  const helpLong =
+    kind === "MOUNT"
+      ? recommendedQty != null
+        ? `Рекомендуется по смете: ${recommendedQty}. Можно поставить больше.`
+        : "Монтажники отдельно от участников шоу. М — монтаж, Д — демонтаж; по умолчанию оба."
+      : showZoneTabs
+        ? "Назначение по зонам. Число строк — по проданным услугам со ставкой, не по дням. Даты зоны задают, когда люди видны в календаре Сроста."
+        : showDayTabs
+          ? "Назначение по дням. Если на всех днях одни и те же люди, в карточке список будет общим."
+          : noPay
+            ? "Пустые строки — должности из сметы; ФИО можно назначить позже."
+            : "Штатные и фрилансеры; у фрилансера — ставка смены и фирма для расходки.";
+  const helpShort =
+    kind === "MOUNT"
+      ? recommendedQty != null
+        ? `По смете: ${recommendedQty}. М — монтаж, Д — демонтаж.`
+        : "М — монтаж, Д — демонтаж. По умолчанию оба."
+      : showZoneTabs
+        ? "Слоты по зонам. Даты зоны — дни в календаре."
+        : showDayTabs
+          ? "Слоты по дням. Одинаковый состав схлопывается в общий список."
+          : "Пустая строка — должность из сметы. ФИО можно указать позже.";
+
   return (
-    <section className="flex h-full min-h-0 flex-col rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
+    <section
+      className={`assignment-panel flex h-full min-h-0 flex-col rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4${
+        rows.length === 0 ? " assignment-panel--empty" : ""
+      }`}
+    >
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 className="font-display text-xl">
+        <div className="min-w-0">
+          <h2 className="assignment-title font-display text-xl">
             {kind === "MOUNT"
               ? "Монтажники"
               : "Кто работает"}
           </h2>
-          <p className="text-xs text-[var(--muted)]">
-            {kind === "MOUNT"
-              ? recommendedQty != null
-                ? `Рекомендуется по смете: ${recommendedQty}. Можно поставить больше.`
-                : "Монтажники отдельно от участников шоу. М — монтаж, Д — демонтаж; по умолчанию оба."
-              : showZoneTabs
-                ? "Назначение по зонам. Число строк — по проданным услугам со ставкой, не по дням. Даты зоны задают, когда люди видны в календаре Сроста."
-                : showDayTabs
-                ? "Назначение по дням. Если на всех днях одни и те же люди, в карточке список будет общим."
-                : noPay
-                  ? "Пустые строки — должности из сметы; ФИО можно назначить позже."
-                  : "Штатные и фрилансеры; у фрилансера — ставка смены и фирма для расходки."}
+          <p className="assignment-help-long text-xs text-[var(--muted)]">
+            {helpLong}
+          </p>
+          <p className="assignment-help-short text-xs text-[var(--muted)]">
+            {helpShort}
           </p>
         </div>
         {!noPay && (
@@ -716,13 +783,13 @@ export function QuoteAssignments({
       </div>
 
       {showLayoutToggle && (
-        <div className="mb-2 flex flex-wrap gap-1 text-sm">
+        <div className="assignment-mode mb-2 flex flex-wrap gap-1 text-sm">
           <button
             type="button"
             className={
               layoutMode === "days"
-                ? "rounded-md bg-[var(--accent)] px-3 py-1 text-white"
-                : "rounded-md border border-[var(--line)] px-3 py-1 text-[var(--muted)]"
+                ? "assignment-chip shrink-0 rounded-md bg-[var(--accent)] px-3 py-1 text-white"
+                : "assignment-chip shrink-0 rounded-md border border-[var(--line)] px-3 py-1 text-[var(--muted)]"
             }
             onClick={() => setLayoutMode("days")}
           >
@@ -732,8 +799,8 @@ export function QuoteAssignments({
             type="button"
             className={
               layoutMode === "zones"
-                ? "rounded-md bg-[var(--accent)] px-3 py-1 text-white"
-                : "rounded-md border border-[var(--line)] px-3 py-1 text-[var(--muted)]"
+                ? "assignment-chip shrink-0 rounded-md bg-[var(--accent)] px-3 py-1 text-white"
+                : "assignment-chip shrink-0 rounded-md border border-[var(--line)] px-3 py-1 text-[var(--muted)]"
             }
             onClick={() => setLayoutMode("zones")}
           >
@@ -743,15 +810,15 @@ export function QuoteAssignments({
       )}
 
       {showDayTabs && (
-        <div className="mb-3 flex flex-wrap gap-1">
+        <div className="assignment-scroll-tabs mb-3 flex flex-wrap gap-1">
           {Array.from({ length: eventDays }, (_, i) => i + 1).map((d) => (
             <button
               key={d}
               type="button"
               className={
                 dayTab === d
-                  ? "rounded-md bg-[var(--accent)] px-3 py-1 text-sm text-white"
-                  : "rounded-md border border-[var(--line)] px-3 py-1 text-sm text-[var(--muted)]"
+                  ? "assignment-chip shrink-0 rounded-md bg-[var(--accent)] px-3 py-1 text-sm text-white"
+                  : "assignment-chip shrink-0 rounded-md border border-[var(--line)] px-3 py-1 text-sm text-[var(--muted)]"
               }
               onClick={() => setDayTab(d)}
             >
@@ -763,7 +830,7 @@ export function QuoteAssignments({
 
       {showZoneTabs && (
         <div className="mb-3 space-y-2">
-          <div className="flex flex-wrap gap-1">
+          <div className="assignment-scroll-tabs flex flex-wrap gap-1">
             {(activeZones.length > 0 ? activeZones : zoneList).map((z) => {
               const hint = formatZoneDateHint(
                 z.workingDayIndexes ?? [],
@@ -776,8 +843,8 @@ export function QuoteAssignments({
                   type="button"
                   className={
                     zoneTab === z.id
-                      ? "rounded-md bg-[var(--accent)] px-3 py-1 text-left text-sm text-white"
-                      : "rounded-md border border-[var(--line)] px-3 py-1 text-left text-sm text-[var(--muted)]"
+                      ? "assignment-chip shrink-0 rounded-md bg-[var(--accent)] px-3 py-1 text-left text-sm text-white"
+                      : "assignment-chip shrink-0 rounded-md border border-[var(--line)] px-3 py-1 text-left text-sm text-[var(--muted)]"
                   }
                   onClick={() => setZoneTab(z.id)}
                 >
@@ -830,13 +897,13 @@ export function QuoteAssignments({
 
       {canEdit && (
         <>
-          <div className="mb-2 flex gap-1 text-sm">
+          <div className="assignment-mode assignment-add mb-2 flex gap-1 text-sm">
             <button
               type="button"
               className={
                 mode === "staff"
-                  ? "rounded-md bg-[var(--accent)] px-3 py-1 text-white"
-                  : "rounded-md border border-[var(--line)] px-3 py-1 text-[var(--muted)]"
+                  ? "assignment-chip rounded-md bg-[var(--accent)] px-3 py-1 text-white"
+                  : "assignment-chip rounded-md border border-[var(--line)] px-3 py-1 text-[var(--muted)]"
               }
               onClick={() => {
                 setMode("staff");
@@ -849,8 +916,8 @@ export function QuoteAssignments({
               type="button"
               className={
                 mode === "freelancer"
-                  ? "rounded-md bg-[var(--accent)] px-3 py-1 text-white"
-                  : "rounded-md border border-[var(--line)] px-3 py-1 text-[var(--muted)]"
+                  ? "assignment-chip rounded-md bg-[var(--accent)] px-3 py-1 text-white"
+                  : "assignment-chip rounded-md border border-[var(--line)] px-3 py-1 text-[var(--muted)]"
               }
               onClick={() => {
                 setMode("freelancer");
@@ -865,10 +932,10 @@ export function QuoteAssignments({
             <div
               className={
                 compact
-                  ? "mb-4 grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] p-3 sm:grid-cols-2"
+                  ? "assignment-form mb-4 grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] p-3 sm:grid-cols-2"
                   : noPay
-                    ? "mb-4 grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] p-3 md:grid-cols-3"
-                    : "mb-4 grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] p-3 md:grid-cols-6"
+                    ? "assignment-form mb-4 grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] p-3 md:grid-cols-3"
+                    : "assignment-form mb-4 grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] p-3 md:grid-cols-6"
               }
             >
               {kind !== "MOUNT" && (
@@ -973,22 +1040,22 @@ export function QuoteAssignments({
               <div
                 className={
                   compact
-                    ? "flex items-end sm:col-span-2"
+                    ? "assignment-actions flex items-end sm:col-span-2"
                     : noPay
-                      ? "flex items-end"
-                      : "flex items-end md:col-span-6"
+                      ? "assignment-actions flex items-end"
+                      : "assignment-actions flex items-end md:col-span-6"
                 }
               >
                 <button
                   type="button"
                   disabled={checkingBusy}
                   onClick={() => void addStaff()}
-                  className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm text-white disabled:opacity-50"
+                  className="assignment-submit rounded-md bg-[var(--accent)] px-4 py-2 text-sm text-white disabled:opacity-50"
                 >
                   {checkingBusy ? "Проверка…" : "Назначить"}
                 </button>
                 {error && (
-                  <span className="ml-3 text-sm text-[var(--danger)]">
+                  <span className="assignment-error ml-3 text-sm text-[var(--danger)]">
                     {error}
                   </span>
                 )}
@@ -998,10 +1065,10 @@ export function QuoteAssignments({
             <div
               className={
                 compact
-                  ? "mb-4 grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] p-3 sm:grid-cols-2"
+                  ? "assignment-form mb-4 grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] p-3 sm:grid-cols-2"
                   : noPay
-                    ? "mb-4 grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] p-3 md:grid-cols-3"
-                    : "mb-4 grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] p-3 md:grid-cols-5"
+                    ? "assignment-form mb-4 grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] p-3 md:grid-cols-3"
+                    : "assignment-form mb-4 grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] p-3 md:grid-cols-5"
               }
             >
               {kind !== "MOUNT" && (
@@ -1063,19 +1130,19 @@ export function QuoteAssignments({
               <div
                 className={
                   compact
-                    ? "flex items-end sm:col-span-2"
-                    : "flex items-end"
+                    ? "assignment-actions flex items-end sm:col-span-2"
+                    : "assignment-actions flex items-end"
                 }
               >
                 <button
                   type="button"
                   onClick={() => void addFreelancer()}
-                  className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm text-white"
+                  className="assignment-submit rounded-md bg-[var(--accent)] px-4 py-2 text-sm text-white"
                 >
                   Добавить фрилансера
                 </button>
                 {error && (
-                  <span className="ml-3 text-sm text-[var(--danger)]">
+                  <span className="assignment-error ml-3 text-sm text-[var(--danger)]">
                     {error}
                   </span>
                 )}
@@ -1085,7 +1152,251 @@ export function QuoteAssignments({
         </>
       )}
 
-      <div className="data-table-shell min-h-0 flex-1">
+      <div className="assignment-cards">
+        {rows.map((a) => {
+          const vacant = !a.userId && !a.isFreelancer;
+          const fl = a.isFreelancer;
+          const firmOwners = fl ? a.owners : a.user?.owners;
+          const zoneName = kind === "MOUNT" ? "" : zoneLabel(a);
+          const zoneHint = a.zoneId
+            ? formatZoneDateHint(
+                zoneList.find((z) => z.id === a.zoneId)?.workingDayIndexes ??
+                  [],
+                eventDays,
+                eventDateText,
+              )
+            : "";
+          const role = kind === "MOUNT" ? "Монтажник" : a.specialty.name;
+          return (
+            <article
+              key={a.id}
+              className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5"
+            >
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={`text-sm font-medium leading-snug${
+                      vacant ? " text-[var(--muted)]" : ""
+                    }`}
+                  >
+                    {vacant
+                      ? "Не назначен"
+                      : fl
+                        ? a.freelancerName.trim() || "Фрилансер"
+                        : a.user?.name || "Сотрудник"}
+                    {fl && !vacant ? (
+                      <span className="ml-1 text-caption font-normal text-[var(--muted)]">
+                        фрилансер
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="text-caption leading-snug text-[var(--muted)]">
+                    {role}
+                    {zoneName ? ` · ${zoneName}` : ""}
+                    {zoneHint ? ` · ${zoneHint}` : ""}
+                  </p>
+                </div>
+                {!noPay ? (
+                  <p className="shrink-0 pt-0.5 text-sm font-medium tabular-nums">
+                    {formatMoney(a.pay)}
+                  </p>
+                ) : null}
+              </div>
+
+              {canEdit && !fl ? (
+                <div className="mt-2">{staffSelect(a, "field")}</div>
+              ) : fl && canEdit ? (
+                <label className="mt-2 block text-caption text-[var(--muted)]">
+                  ФИО
+                  <span className="mt-1 block">
+                    <AssignmentFreelancerName
+                      name={a.freelancerName}
+                      inputClassName="field"
+                      onCommit={(next) =>
+                        void patchAssignment(a.id, { freelancerName: next })
+                      }
+                    />
+                  </span>
+                </label>
+              ) : (
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <span className="text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
+                    Фирма
+                  </span>
+                  <FirmBadges owners={firmOwners} />
+                </div>
+              )}
+
+              {kind === "MOUNT" ? (
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <span className="text-caption text-[var(--muted)]">
+                    Монтаж / демонтаж
+                  </span>
+                  <MountDutyToggles
+                    assignment={a}
+                    disabled={!canEdit}
+                    onChange={(next) => void patchAssignment(a.id, next)}
+                  />
+                </div>
+              ) : null}
+
+              {canEdit ? (
+                <details className="assignment-more mt-1">
+                  <summary className="flex min-h-11 cursor-pointer items-center text-sm text-[var(--muted)]">
+                    Ещё
+                  </summary>
+                  <div className="flex flex-col gap-2.5 pb-1">
+                    {kind !== "MOUNT" && allSpecialties.length > 0 ? (
+                      <label className="block text-caption text-[var(--muted)]">
+                        Должность
+                        <select
+                          className="field mt-1"
+                          value={a.specialtyId}
+                          onChange={(e) => {
+                            const next = e.target.value;
+                            if (next && next !== a.specialtyId) {
+                              void patchAssignment(a.id, { specialtyId: next });
+                            }
+                          }}
+                        >
+                          {!allSpecialties.some((s) => s.id === a.specialtyId) && (
+                            <option value={a.specialtyId}>
+                              {a.specialty.name}
+                            </option>
+                          )}
+                          {allSpecialties.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : null}
+
+                    {kind !== "MOUNT" && zoneList.length > 0 ? (
+                      <label className="block text-caption text-[var(--muted)]">
+                        Зона
+                        <select
+                          className="field mt-1"
+                          value={a.zoneId || ""}
+                          onChange={(e) =>
+                            void patchAssignment(a.id, {
+                              zoneId: e.target.value || null,
+                            })
+                          }
+                        >
+                          <option value="">—</option>
+                          {zoneList.map((z) => (
+                            <option key={z.id} value={z.id}>
+                              {z.name}
+                            </option>
+                          ))}
+                          {a.zoneId &&
+                            !zoneList.some((z) => z.id === a.zoneId) && (
+                              <option value={a.zoneId}>
+                                {a.zone?.name || "зона"}
+                              </option>
+                            )}
+                        </select>
+                      </label>
+                    ) : null}
+
+                    {fl ? (
+                      <label className="block text-caption text-[var(--muted)]">
+                        Фирма
+                        <select
+                          className="field mt-1"
+                          value={a.owners[0] || ""}
+                          onChange={(e) =>
+                            void patchAssignment(a.id, {
+                              owners: e.target.value
+                                ? [e.target.value as CatalogOwnerValue]
+                                : [],
+                            })
+                          }
+                        >
+                          <option value="">—</option>
+                          {CATALOG_OWNERS.map((o) => (
+                            <option key={o.value} value={o.value}>
+                              {o.short} — {o.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : (
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
+                          Фирма
+                        </span>
+                        <FirmBadges owners={firmOwners} />
+                      </div>
+                    )}
+
+                    {!noPay ? (
+                      <label className="text-caption text-[var(--muted)]">
+                        Ставка
+                        {kind !== "MOUNT" ? (
+                          <span className="ml-2 normal-case tracking-normal">
+                            {fl
+                              ? "смена"
+                              : a.payMode === "HOURLY"
+                                ? `${a.hours ?? 0} ч × ${formatMoney(a.hourlyRate)}`
+                                : "смена"}
+                          </span>
+                        ) : null}
+                        <input
+                          type="number"
+                          min={0}
+                          inputMode="decimal"
+                          className="field mt-1"
+                          placeholder={
+                            fl
+                              ? "ставка"
+                              : String(
+                                  a.payMode === "HOURLY"
+                                    ? (a.hours || 0) * a.hourlyRate
+                                    : a.shiftRate,
+                                )
+                          }
+                          defaultValue={a.rateOverride ?? ""}
+                          onBlur={(e) =>
+                            void patchAssignment(a.id, {
+                              rateOverride:
+                                e.target.value === ""
+                                  ? null
+                                  : Number(e.target.value),
+                            })
+                          }
+                        />
+                      </label>
+                    ) : null}
+
+                    <button
+                      type="button"
+                      className="min-h-11 w-full rounded-md border border-[var(--line)] text-sm text-[var(--danger)]"
+                      onClick={() => confirmRemove(a)}
+                    >
+                      Убрать
+                    </button>
+                  </div>
+                </details>
+              ) : null}
+            </article>
+          );
+        })}
+        {rows.length === 0 ? (
+          <p className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-6 text-center text-sm text-[var(--muted)]">
+            {kind === "MOUNT"
+              ? "Монтажники ещё не назначены"
+              : "Сотрудники ещё не назначены"}
+          </p>
+        ) : null}
+      </div>
+
+      <TableColumns
+        tableId={`quote.assignments.${kind}`}
+        className="assignment-table data-table-shell min-h-0 flex-1"
+      >
         <table
           className={`data-table ${canEdit ? "data-table--editable " : ""}${
             compact
@@ -1095,24 +1406,24 @@ export function QuoteAssignments({
         >
           <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
             <tr>
-              <th className="px-2 py-2 text-left">Сотрудник</th>
+              <th data-col="person" data-label="Сотрудник" className="px-2 py-2 text-left">Сотрудник</th>
               {kind !== "MOUNT" && (
-                <th className="px-2 py-2 text-left">Зона</th>
+                <th data-col="zone" data-label="Зона" className="px-2 py-2 text-left">Зона</th>
               )}
-              <th className="px-2 py-2 text-left">Фирма</th>
+              <th data-col="firm" data-label="Фирма" className="px-2 py-2 text-left">Фирма</th>
               {kind !== "MOUNT" && (
-                <th className="px-2 py-2 text-left">Должность</th>
+                <th data-col="role" data-label="Должность" className="px-2 py-2 text-left">Должность</th>
               )}
               {kind === "MOUNT" && (
-                <th className="px-2 py-2 text-left">М / Д</th>
+                <th data-col="duty" data-label="М / Д" className="px-2 py-2 text-left">М / Д</th>
               )}
               {!noPay && (
                 <>
                   {kind !== "MOUNT" && (
-                    <th className="px-2 py-2 text-left">Режим</th>
+                    <th data-col="mode" data-label="Режим" className="px-2 py-2 text-left">Режим</th>
                   )}
-                  <th className="px-2 py-2 text-right">Ставка / override</th>
-                  <th className="px-2 py-2 text-right">К выплате</th>
+                  <th data-col="rate" data-label="Ставка / override" className="px-2 py-2 text-right">Ставка / override</th>
+                  <th data-col="pay" data-label="К выплате" className="px-2 py-2 text-right">К выплате</th>
                 </>
               )}
               {canEdit && <th className="px-2 py-2" />}
@@ -1125,37 +1436,9 @@ export function QuoteAssignments({
               const firmOwners = fl ? a.owners : a.user?.owners;
               return (
                 <tr key={a.id} className="border-t border-[var(--line)]">
-                  <td className="px-2 py-2">
+                  <td data-col="person" className="px-2 py-2">
                     {canEdit && !fl ? (
-                      <select
-                        className="field max-w-[220px]"
-                        value={a.userId || ""}
-                        disabled={checkingBusy}
-                        onChange={(e) => {
-                          const next = e.target.value;
-                          if (next.startsWith("fl:")) {
-                            void assignSlotFreelancer(
-                              a.id,
-                              next.slice(3),
-                              a.specialtyId,
-                            );
-                            return;
-                          }
-                          void changeSlotUser(a.id, next, a.userId);
-                        }}
-                      >
-                        <option value="">не назначен</option>
-                        {staffOptionsForRow(a).map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.name}
-                          </option>
-                        ))}
-                        {freelancersForSpec(a.specialtyId).map((f) => (
-                          <option key={`fl:${f.id}`} value={`fl:${f.id}`}>
-                            {f.name} (фр.)
-                          </option>
-                        ))}
-                      </select>
+                      staffSelect(a, "field max-w-[220px]")
                     ) : vacant ? (
                       <span className="text-[var(--muted)]">не назначен</span>
                     ) : fl && canEdit ? (
@@ -1186,7 +1469,7 @@ export function QuoteAssignments({
                     )}
                   </td>
                   {kind !== "MOUNT" && (
-                  <td className="px-2 py-2">
+                  <td data-col="zone" className="px-2 py-2">
                     {canEdit && zoneList.length > 0 ? (
                       <div className="flex flex-col gap-0.5">
                         <select
@@ -1229,7 +1512,7 @@ export function QuoteAssignments({
                     )}
                   </td>
                   )}
-                  <td className="px-2 py-2">
+                  <td data-col="firm" className="px-2 py-2">
                     {fl && canEdit ? (
                       <select
                         className="field max-w-[100px] text-xs"
@@ -1254,7 +1537,7 @@ export function QuoteAssignments({
                     )}
                   </td>
                   {kind !== "MOUNT" && (
-                  <td className="px-2 py-2">
+                  <td data-col="role" className="px-2 py-2">
                     {canEdit && allSpecialties.length > 0 ? (
                       <select
                         className="field max-w-[200px]"
@@ -1283,7 +1566,7 @@ export function QuoteAssignments({
                   </td>
                   )}
                   {kind === "MOUNT" && (
-                    <td className="px-2 py-2">
+                    <td data-col="duty" className="px-2 py-2">
                       <MountDutyToggles
                         assignment={a}
                         disabled={!canEdit}
@@ -1296,7 +1579,7 @@ export function QuoteAssignments({
                   {!noPay && (
                     <>
                       {kind !== "MOUNT" && (
-                      <td className="px-2 py-2">
+                      <td data-col="mode" className="px-2 py-2">
                         {fl
                           ? "Смена"
                           : a.payMode === "HOURLY"
@@ -1304,7 +1587,7 @@ export function QuoteAssignments({
                             : "Смена"}
                       </td>
                       )}
-                      <td className="px-2 py-2 text-right">
+                      <td data-col="rate" className="px-2 py-2 text-right">
                         {canEdit ? (
                           <input
                             type="number"
@@ -1337,7 +1620,7 @@ export function QuoteAssignments({
                           "—"
                         )}
                       </td>
-                      <td className="px-2 py-2 text-right font-medium tabular-nums">
+                      <td data-col="pay" className="px-2 py-2 text-right font-medium tabular-nums">
                         {formatMoney(a.pay)}
                       </td>
                     </>
@@ -1347,18 +1630,7 @@ export function QuoteAssignments({
                       <button
                         type="button"
                         className="btn-icon text-[var(--danger)]"
-                        onClick={() => {
-                          const vacant = !a.userId && !a.isFreelancer;
-                          const who = vacant
-                            ? `пустой слот «${a.specialty.name}»`
-                            : `${
-                                a.isFreelancer
-                                  ? a.freelancerName.trim() || "фрилансера"
-                                  : a.user?.name || "сотрудника"
-                              } (${a.specialty.name})`;
-                          if (!confirm(`Удалить ${who}?`)) return;
-                          void removeAssignment(a.id);
-                        }}
+                        onClick={() => confirmRemove(a)}
                       >
                         ×
                       </button>
@@ -1381,7 +1653,7 @@ export function QuoteAssignments({
             )}
           </tbody>
         </table>
-      </div>
+      </TableColumns>
 
       <Modal
         open={Boolean(conflictWarn)}
@@ -1510,7 +1782,7 @@ function MountDutyToggles({
     onChange(next);
   }
   return (
-    <div className="inline-flex gap-0.5">
+    <div className="assignment-duty inline-flex gap-1">
       <button
         type="button"
         title="Был на монтаже"

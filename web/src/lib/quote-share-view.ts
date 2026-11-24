@@ -9,8 +9,10 @@ import {
   parseExportTemplates,
 } from "@/lib/export/export-templates";
 import { buildExportPreviewHtml, type ExportMeta } from "@/lib/export/quote-zones";
+import { loadServerPrintBrand } from "@/lib/export/server-print-brand";
 import { getOrgSettings } from "@/lib/org-settings";
 import type { QuoteBlockInput, ZoneInput } from "@/lib/quote-calc";
+import { blockItemKind } from "@/lib/quote-defaults";
 import {
   isShareToken,
   parseShareFilters,
@@ -67,7 +69,7 @@ export async function renderPublicQuoteHtml(
     dayMode: block.dayMode,
     dayCoefOverride: block.dayCoefOverride,
     zoneId: block.zoneId,
-    itemKind: block.catalogItem?.itemKind ?? null,
+    itemKind: blockItemKind(block),
   }));
   const notes = quote.notes.map((note) => note.trim()).filter(Boolean);
   const org = await getOrgSettings();
@@ -113,6 +115,13 @@ export async function renderPublicQuoteHtml(
     share.filters,
     zones.map((zone) => zone.id),
   );
-  const html = await buildExportPreviewHtml(meta, zones, blocks, filters, origin);
+  const html = await buildExportPreviewHtml(
+    meta,
+    zones,
+    blocks,
+    filters,
+    origin,
+    await loadServerPrintBrand(),
+  );
   return { html };
 }

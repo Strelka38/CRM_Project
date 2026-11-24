@@ -50,7 +50,7 @@ export function toPublicBrand(
     crmLogoCustom: Boolean(crmLogo),
     crmLogoUrl,
     iconCustom: Boolean(icon),
-    iconUrl: icon ? `/api/brand/file/icon?v=${rev}` : crmLogoUrl,
+    iconUrl: `/favicon.ico?v=${rev}`,
     kpName,
     kpSite,
     kpLogoCustom,

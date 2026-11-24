@@ -40,3 +40,7 @@ export { NavLink } from "./NavLink";
 export { PriceInput } from "./PriceInput";
 export { AutoTextarea } from "./AutoTextarea";
 export { SortableTh, useTableSort } from "./SortableTh";
+export { RowCheckbox } from "./RowCheckbox";
+export { useShiftRange } from "./useShiftRange";
+export { TableColumns } from "./TableColumns";
+export { MonthStepper } from "./MonthStepper";

@@ -25,6 +25,8 @@ export type DrawerItem = {
   basePrice: number;
   estimatedValue?: number | null;
   costPrice?: number | null;
+  montageCost?: number | null;
+  formsMontageTotal?: boolean | null;
   stockQty: number;
   available?: number;
   reserved?: number;
@@ -50,6 +52,8 @@ export type DrawerItemPatch = {
   basePrice?: number;
   estimatedValue?: number | null;
   costPrice?: number | null;
+  montageCost?: number | null;
+  formsMontageTotal?: boolean | null;
   stockQty?: number;
   width?: number | null;
   height?: number | null;
@@ -85,6 +89,8 @@ type Draft = {
   basePrice: string;
   estimatedValue: string;
   costPrice: string;
+  montageCost: string;
+  formsMontageTotal: boolean;
   stockQty: string;
   width: string;
   height: string;
@@ -104,6 +110,11 @@ function toDraft(item: DrawerItem): Draft {
     estimatedValue:
       item.estimatedValue != null ? String(item.estimatedValue) : "",
     costPrice: item.costPrice != null ? String(item.costPrice) : "",
+    montageCost:
+      item.montageCost != null && item.montageCost !== 0
+        ? String(item.montageCost)
+        : "",
+    formsMontageTotal: Boolean(item.formsMontageTotal),
     stockQty: String(item.stockQty ?? 0),
     width: item.width != null ? String(item.width) : "",
     height: item.height != null ? String(item.height) : "",
@@ -175,6 +186,8 @@ export function ItemDrawer({
       basePrice: Math.max(0, Number(draft.basePrice) || 0),
       estimatedValue: parseOptionalNumber(draft.estimatedValue),
       costPrice: parseOptionalNumber(draft.costPrice),
+      montageCost: Math.max(0, Number(draft.montageCost) || 0),
+      formsMontageTotal: draft.formsMontageTotal,
       ...(lockStock
         ? {}
         : { stockQty: Math.max(0, Math.round(Number(draft.stockQty) || 0)) }),
@@ -440,6 +453,12 @@ export function ItemDrawer({
                   value={draft.costPrice}
                   onChange={(v) => setField("costPrice", v)}
                 />
+                <Field
+                  label="Стоимость монтажа"
+                  type="number"
+                  value={draft.montageCost}
+                  onChange={(v) => setField("montageCost", v)}
+                />
                 {lockStock ? (
                   <Stat label="На складе" value={String(item.stockQty)} />
                 ) : (
@@ -481,6 +500,25 @@ export function ItemDrawer({
                   onChange={(v) => setField("weight", v)}
                 />
               </div>
+              <label className="flex items-start gap-3 rounded-lg border border-[var(--line)] px-3 py-2">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={draft.formsMontageTotal}
+                  onChange={(e) =>
+                    setField("formsMontageTotal", e.target.checked)
+                  }
+                />
+                <span>
+                  <span className="block font-medium">
+                    Формирует сумму монтажа
+                  </span>
+                  <span className="text-caption text-[var(--muted)]">
+                    Вся рассчитанная стоимость позиции входит в бюджет монтажа.
+                    Стоимость монтажа прибора при этом не прибавляется.
+                  </span>
+                </span>
+              </label>
               <label className="block">
                 <span className="mb-1 block text-caption uppercase text-[var(--muted)]">
                   Комментарий
@@ -526,6 +564,15 @@ export function ItemDrawer({
                     label="Оценка"
                     value={formatMoney(item.estimatedValue)}
                   />
+                )}
+                {item.montageCost != null && item.montageCost > 0 && (
+                  <Stat
+                    label="Монтаж"
+                    value={formatMoney(item.montageCost)}
+                  />
+                )}
+                {item.formsMontageTotal && (
+                  <Stat label="Монтаж" value="Вся позиция" />
                 )}
                 <Stat label="Тип" value={item.itemKind} />
                 <Stat label="День" value={item.dayMode} />

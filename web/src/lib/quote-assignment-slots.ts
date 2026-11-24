@@ -1,5 +1,12 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
+import {
+  normalizeOwners,
+  roundOwnerTotals,
+  splitAmongOwners,
+  type CatalogOwnerValue,
+} from "@/lib/catalog-owner";
 import { calcBlock, blocksInActiveZones } from "@/lib/quote-calc";
+import { blockItemKind } from "@/lib/quote-defaults";
 import { normDayIndex, workingDayCount } from "@/lib/quote-assignment-days";
 
 export type AssignmentKindValue = "EVENT" | "MOUNT";
@@ -504,7 +511,62 @@ export type PersonnelBlockInput = {
   linkedSpecialtyId?: string | null;
   linkedSpecialtyName?: string | null;
   zoneId?: string | null;
+  owners?: CatalogOwnerValue[] | null;
+  /** Стоимость монтажа одного прибора из каталога. */
+  montageCost?: number | null;
+  /** Вся рассчитанная стоимость позиции входит в бюджет монтажа. */
+  formsMontageTotal?: boolean | null;
+  kitComponents?: { montageCost?: number | null; qty?: number | null }[] | null;
 };
+
+export type PersonnelBudgetSplit = {
+  total: number;
+  byCompany: Record<CatalogOwnerValue, number>;
+  untagged: number;
+};
+
+/** Клиентская сумма проданных слотов (монтаж или смены), разложенная по фирмам строки. */
+export function personnelBudgetByOwner(
+  blocks: PersonnelBlockInput[],
+  durationDays: number,
+  kind: AssignmentKindValue,
+): PersonnelBudgetSplit {
+  const rawByCompany: Partial<Record<CatalogOwnerValue, number>> = {};
+  let totalRaw = 0;
+  let untaggedRaw = 0;
+  for (const block of blocks) {
+    if (kind === "EVENT" && block.formsMontageTotal) continue;
+    if (classifyPersonnelBlock(block) !== kind) continue;
+    const calc = calcBlock(
+      {
+        type: "ITEM",
+        sortOrder: 0,
+        name: slotLabelName(block),
+        qty: block.qty ?? 0,
+        unitPrice: block.unitPrice ?? 0,
+        dayMode: block.dayMode ?? "FIXED1",
+        dayCoefOverride: block.dayCoefOverride ?? null,
+        itemKind: block.itemKind,
+      },
+      false,
+      durationDays,
+    );
+    const amount = calc.lineTotalCash;
+    if (amount <= 0) continue;
+    totalRaw += amount;
+    const owners = normalizeOwners(block.owners);
+    const split = splitAmongOwners(amount, owners);
+    const keys = Object.keys(split) as CatalogOwnerValue[];
+    if (keys.length === 0) {
+      untaggedRaw += amount;
+      continue;
+    }
+    for (const key of keys) {
+      rawByCompany[key] = (rawByCompany[key] ?? 0) + (split[key] ?? 0);
+    }
+  }
+  return roundOwnerTotals(rawByCompany, untaggedRaw, totalRaw);
+}
 
 export type SpecialtyLinkRow = {
   id: string;
@@ -557,30 +619,88 @@ export function collectPersonnelSlotRequests(
   return out;
 }
 
+function soldLineCash(block: PersonnelBlockInput, durationDays: number): number {
+  const calc = calcBlock(
+    {
+      type: "ITEM",
+      sortOrder: 0,
+      name: slotLabelName(block),
+      qty: block.qty ?? 0,
+      unitPrice: block.unitPrice ?? 0,
+      dayMode: block.dayMode ?? "FIXED1",
+      dayCoefOverride: block.dayCoefOverride ?? null,
+      itemKind: block.itemKind,
+    },
+    false,
+    durationDays,
+  );
+  return calc.lineTotalCash;
+}
+
+/** Монтаж прибора: стоимость монтажа × количество, без коэффициента дней. */
+function deviceMontageAmount(block: PersonnelBlockInput): number {
+  const qty = Math.max(0, Number(block.qty) || 0);
+  if (qty <= 0) return 0;
+  let unit = Math.max(0, Number(block.montageCost) || 0);
+  if (unit <= 0) {
+    for (const part of block.kitComponents ?? []) {
+      const cost = Math.max(0, Number(part.montageCost) || 0);
+      if (cost <= 0) continue;
+      const partQty =
+        part.qty == null ? 1 : Math.max(0, Number(part.qty) || 0);
+      unit += cost * partQty;
+    }
+  }
+  return unit * qty;
+}
+
+/**
+ * Бюджет монтажа сметы: проданные монтажники и пусконаладка,
+ * плюс стоимость монтажа приборов, плюс полная стоимость позиций
+ * с признаком «формирует сумму монтажа». Одна строка считается один раз.
+ */
+export function montageQuoteBudget(
+  blocks: PersonnelBlockInput[],
+  durationDays: number,
+): PersonnelBudgetSplit {
+  const rawByCompany: Partial<Record<CatalogOwnerValue, number>> = {};
+  let totalRaw = 0;
+  let untaggedRaw = 0;
+  const add = (
+    amount: number,
+    owners: CatalogOwnerValue[] | null | undefined,
+  ) => {
+    if (amount <= 0) return;
+    totalRaw += amount;
+    const split = splitAmongOwners(amount, normalizeOwners(owners));
+    const keys = Object.keys(split) as CatalogOwnerValue[];
+    if (keys.length === 0) {
+      untaggedRaw += amount;
+      return;
+    }
+    for (const key of keys) {
+      rawByCompany[key] = (rawByCompany[key] ?? 0) + (split[key] ?? 0);
+    }
+  };
+
+  for (const block of blocks) {
+    const fullLine =
+      Boolean(block.formsMontageTotal) ||
+      classifyPersonnelBlock(block) === "MOUNT";
+    if (fullLine) {
+      add(soldLineCash(block, durationDays), block.owners);
+      continue;
+    }
+    add(deviceMontageAmount(block), block.owners);
+  }
+  return roundOwnerTotals(rawByCompany, untaggedRaw, totalRaw);
+}
+
 export function montageBudgetFromBlocks(
   blocks: PersonnelBlockInput[],
   durationDays: number,
 ): number {
-  let total = 0;
-  for (const block of blocks) {
-    if (classifyPersonnelBlock(block) !== "MOUNT") continue;
-    const calc = calcBlock(
-      {
-        type: "ITEM",
-        sortOrder: 0,
-        name: slotLabelName(block),
-        qty: block.qty ?? 0,
-        unitPrice: block.unitPrice ?? 0,
-        dayMode: block.dayMode ?? "FIXED1",
-        dayCoefOverride: block.dayCoefOverride ?? null,
-        itemKind: block.itemKind,
-      },
-      false,
-      durationDays,
-    );
-    total += calc.lineTotalCash;
-  }
-  return Math.round(total);
+  return montageQuoteBudget(blocks, durationDays).total;
 }
 
 export function recommendedMountQty(blocks: PersonnelBlockInput[]): number {
@@ -703,7 +823,7 @@ export async function syncQuoteAssignmentSlots(
         unitPrice: b.unitPrice,
         dayMode: b.dayMode,
         dayCoefOverride: b.dayCoefOverride,
-        itemKind: b.catalogItem?.itemKind ?? null,
+        itemKind: blockItemKind(b),
         catalogName: b.catalogItem?.name ?? null,
         catalogItemId: b.catalogItem?.id ?? null,
         zoneId: b.zoneId,
@@ -848,7 +968,7 @@ async function loadQuoteDesiredSlots(
         name: b.name,
         title: b.title,
         qty: b.qty,
-        itemKind: b.catalogItem?.itemKind ?? null,
+        itemKind: blockItemKind(b),
         catalogName: b.catalogItem?.name ?? null,
         catalogItemId: b.catalogItem?.id ?? null,
         zoneId: b.zoneId,

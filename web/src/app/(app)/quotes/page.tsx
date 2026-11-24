@@ -3,20 +3,24 @@
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DataCards,
   EmptyState,
   PageHeader,
+  RowCheckbox,
   SortableTh,
   StatusBadge,
+  TableColumns,
   TableSkeleton,
+  useShiftRange,
   useTableSort,
   type LifecycleStatus,
   LIFECYCLE_LABELS,
   lifecycleLabel,
 } from "@/components/ui";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useRememberedState } from "@/lib/use-view-memory";
 import { QuoteImportModal } from "@/components/QuoteImportModal";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { CreateFromTemplateModal } from "@/components/QuoteTemplateActions";
@@ -71,6 +75,76 @@ function formatQuoteDates(date: string, durationDays: number) {
   return `${formatRuDate(start)} — ${formatRuDate(endDateFromDuration(start, days))}`;
 }
 
+const QUOTE_SEARCH_FIELDS = [
+  { value: "name", label: "Название", placeholder: "Название или номер" },
+  { value: "client", label: "Клиент", placeholder: "Клиент" },
+  { value: "venue", label: "Площадка", placeholder: "Площадка" },
+  { value: "manager", label: "Менеджер", placeholder: "Менеджер" },
+] as const;
+
+type QuoteSearchField = (typeof QUOTE_SEARCH_FIELDS)[number]["value"];
+
+function isQuoteSearchField(value: string): value is QuoteSearchField {
+  return QUOTE_SEARCH_FIELDS.some((item) => item.value === value);
+}
+
+function QuoteListSearch({
+  field,
+  query,
+  onField,
+  onQuery,
+  onCommit,
+}: {
+  field: QuoteSearchField;
+  query: string;
+  onField: (field: QuoteSearchField) => void;
+  onQuery: (query: string) => void;
+  onCommit: () => void;
+}) {
+  const placeholder =
+    QUOTE_SEARCH_FIELDS.find((item) => item.value === field)?.placeholder ??
+    "Поиск";
+  return (
+    <div className="w-full min-w-0 text-sm">
+      <span className="text-[var(--muted)]">Поиск</span>
+      <div className="mt-1 flex gap-1.5">
+        <div className="w-[8.75rem] shrink-0">
+          <select
+            className="field"
+            aria-label="Поле поиска"
+            value={field}
+            onChange={(e) => {
+              if (isQuoteSearchField(e.target.value)) onField(e.target.value);
+            }}
+          >
+            {QUOTE_SEARCH_FIELDS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="min-w-0 flex-1">
+          <input
+            type="search"
+            className="field"
+            placeholder={placeholder}
+            aria-label={placeholder}
+            value={query}
+            onChange={(e) => onQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                onCommit();
+              }
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function quoteSortValue(q: QuoteRow, key: string) {
   switch (key) {
     case "number": {
@@ -101,6 +175,7 @@ function quoteSortValue(q: QuoteRow, key: string) {
 export default function QuotesPage() {
   const router = useRouter();
   const { data: session } = useSession();
+  const applyRange = useShiftRange();
   const isManager = roleIsManager(session?.user?.role);
   const isBrigadier = session?.user?.role === "BRIGADIER";
   const [quotes, setQuotes] = useState<QuoteRow[]>([]);
@@ -114,8 +189,14 @@ export default function QuotesPage() {
   const [fromTemplateOpen, setFromTemplateOpen] = useState(false);
   const [managers, setManagers] = useState<ManagerOption[]>([]);
   const [defaultOwnerId, setDefaultOwnerId] = useState("");
-  const [periodDate, setPeriodDate] = useState("");
-  const [periodDays, setPeriodDays] = useState(1);
+  const [periodDate, setPeriodDate] = useRememberedState("quotes.periodDate", "");
+  const [periodDays, setPeriodDays] = useRememberedState("quotes.periodDays", 1);
+  const [searchField, setSearchField] = useRememberedState<QuoteSearchField>(
+    "quotes.searchField",
+    "name",
+  );
+  const [searchInput, setSearchInput] = useRememberedState("quotes.searchInput", "");
+  const [searchQuery, setSearchQuery] = useRememberedState("quotes.searchQuery", "");
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvMessage, setCsvMessage] = useState("");
   const [importNotice, setImportNotice] = useState("");
@@ -126,10 +207,23 @@ export default function QuotesPage() {
     source: "excel",
     cashless: true,
   });
+  const searchRef = useRef({ field: searchField, query: searchQuery });
+  searchRef.current = { field: searchField, query: searchQuery };
+  const requestSeq = useRef(0);
 
-  async function load() {
+  const load = useCallback(async () => {
+    const { field, query } = searchRef.current;
+    const seq = ++requestSeq.current;
     try {
-      const res = await fetch("/api/quotes");
+      const params = new URLSearchParams();
+      const trimmed = query.trim();
+      if (trimmed) {
+        params.set("search", trimmed);
+        params.set("by", field);
+      }
+      const qs = params.toString();
+      const res = await fetch(qs ? `/api/quotes?${qs}` : "/api/quotes");
+      if (seq !== requestSeq.current) return;
       if (res.status === 401) {
         router.push("/login?callbackUrl=/quotes");
         return;
@@ -143,13 +237,34 @@ export default function QuotesPage() {
       setQuotes(data);
       setError("");
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
-  }
+  }, [router]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setSearchQuery(searchInput.trim()),
+      250,
+    );
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const listQueryKey = searchQuery
+    ? `${searchField}\n${searchQuery}`
+    : "";
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load, listQueryKey]);
+
+  function onSearchField(next: QuoteSearchField) {
+    setSearchField(next);
+    setSearchQuery(searchInput.trim());
+  }
+
+  function commitSearch() {
+    setSearchQuery(searchInput.trim());
+  }
 
   useEffect(() => {
     if (!isManager) return;
@@ -251,13 +366,15 @@ export default function QuotesPage() {
     }
   }
 
-  function toggleQuote(id: string) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function toggleQuote(id: string, shiftKey = false) {
+    setSelectedIds((prev) =>
+      applyRange(
+        filteredQuotes.map((quote) => quote.id),
+        prev,
+        id,
+        shiftKey,
+      ),
+    );
   }
 
   const periodFiltered = useMemo(() => {
@@ -289,6 +406,7 @@ export default function QuotesPage() {
   const { sorted: filteredQuotes, sort, onSort } = useTableSort(
     periodFiltered,
     quoteSortValue,
+    "quotes.sort",
   );
 
   const allVisibleSelected =
@@ -445,16 +563,25 @@ export default function QuotesPage() {
       <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)]">
         <DirectoryMobileBar
           filter={
-            <DateRangePicker
-              date={periodDate}
-              durationDays={periodDays}
-              onChange={(date, days) => {
-                setPeriodDate(date);
-                setPeriodDays(days);
-              }}
-              label="Поиск по датам"
-              emptyLabel="Все даты"
-            />
+            <div className="flex flex-col gap-2">
+              <DateRangePicker
+                date={periodDate}
+                durationDays={periodDays}
+                onChange={(date, days) => {
+                  setPeriodDate(date);
+                  setPeriodDays(days);
+                }}
+                label="Поиск по датам"
+                emptyLabel="Все даты"
+              />
+              <QuoteListSearch
+                field={searchField}
+                query={searchInput}
+                onField={onSearchField}
+                onQuery={setSearchInput}
+                onCommit={commitSearch}
+              />
+            </div>
           }
           primary={
             isManager
@@ -551,6 +678,15 @@ export default function QuotesPage() {
               emptyLabel="Все даты"
             />
           </div>
+          <div className="min-w-[20rem] max-w-xl flex-[1.6]">
+            <QuoteListSearch
+              field={searchField}
+              query={searchInput}
+              onField={onSearchField}
+              onQuery={setSearchInput}
+              onCommit={commitSearch}
+            />
+          </div>
           <div className="ml-auto flex items-center gap-1">
             {isManager ? (
               <DirectorySelectionActions
@@ -620,22 +756,34 @@ export default function QuotesPage() {
 
         {loading ? (
           <TableSkeleton rows={6} cols={8} />
-        ) : quotes.length === 0 ? (
-          <EmptyState
-            title={isManager ? "Пока нет смет" : "Пока нет мероприятий"}
-            description={
-              isManager
-                ? "Создайте первую смету — она появится в списке и календаре"
-                : isBrigadier
-                  ? "Когда менеджер создаст мероприятие, оно появится здесь"
-                  : "Когда вас назначат на мероприятие, оно появится здесь"
-            }
-          />
         ) : filteredQuotes.length === 0 ? (
-          <EmptyState
-            title={isManager ? "Нет смет за период" : "Нет мероприятий за период"}
-            description="Измените даты или очистите фильтр, чтобы увидеть весь список"
-          />
+          quotes.length === 0 && searchQuery.length === 0 ? (
+            <EmptyState
+              title={isManager ? "Пока нет смет" : "Пока нет мероприятий"}
+              description={
+                isManager
+                  ? "Создайте первую смету — она появится в списке и календаре"
+                  : isBrigadier
+                    ? "Когда менеджер создаст мероприятие, оно появится здесь"
+                    : "Когда вас назначат на мероприятие, оно появится здесь"
+              }
+            />
+          ) : (
+            <EmptyState
+              title={
+                searchQuery
+                  ? "Ничего не найдено"
+                  : isManager
+                    ? "Нет смет за период"
+                    : "Нет мероприятий за период"
+              }
+              description={
+                searchQuery
+                  ? "Измените запрос, поле поиска или даты"
+                  : "Измените даты или очистите фильтр, чтобы увидеть весь список"
+              }
+            />
+          )
         ) : (
           <>
             <div className="p-3 md:hidden">
@@ -668,7 +816,7 @@ export default function QuotesPage() {
                 onToggleSelect={isManager ? toggleQuote : undefined}
               />
             </div>
-            <div className="data-table-shell hidden overflow-x-auto md:block">
+            <TableColumns tableId="quotes" className="data-table-shell hidden overflow-x-auto md:block">
               <table className="data-table w-full text-left text-sm">
             <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
               <tr>
@@ -754,16 +902,14 @@ export default function QuotesPage() {
                 >
                   {isManager ? (
                     <td className="px-4 py-3">
-                      <input
-                        type="checkbox"
+                      <RowCheckbox
                         checked={selectedIds.has(q.id)}
-                        aria-label={`Выбрать смету № ${q.proposalNumber}`}
-                        className="size-4 accent-[var(--accent)]"
-                        onChange={() => toggleQuote(q.id)}
+                        label={`Выбрать смету № ${q.proposalNumber}`}
+                        onToggle={(shiftKey) => toggleQuote(q.id, shiftKey)}
                       />
                     </td>
                   ) : null}
-                  <td className="px-4 py-3 whitespace-nowrap tabular-nums">
+                  <td data-col="number" className="px-4 py-3 whitespace-nowrap tabular-nums">
                     <Link
                       href={`/quotes/${q.id}`}
                       className="font-medium text-[var(--accent-deep)] hover:text-[var(--accent)] hover:underline"
@@ -771,7 +917,7 @@ export default function QuotesPage() {
                       № {q.proposalNumber}
                     </Link>
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-col="event" className="px-4 py-3">
                     <Link
                       href={`/quotes/${q.id}`}
                       className="text-[var(--ink)] hover:text-[var(--accent)] hover:underline"
@@ -779,22 +925,22 @@ export default function QuotesPage() {
                       {q.eventName || "—"}
                     </Link>
                   </td>
-                  <td className="px-4 py-3 text-[var(--muted)]">
+                  <td data-col="date" className="px-4 py-3 text-[var(--muted)]">
                     {formatQuoteDates(q.date, q.durationDays)}
                   </td>
-                  <td className="px-4 py-3 text-[var(--muted)]">
+                  <td data-col="created" className="px-4 py-3 text-[var(--muted)]">
                     {formatIsoRuDate(q.createdAt)}
                   </td>
-                  <td className="px-4 py-3">
+                  <td data-col="lifecycle" className="px-4 py-3">
                     {isLifecycle(q.lifecycle) ? (
                       <StatusBadge status={q.lifecycle} />
                     ) : (
                       q.lifecycle
                     )}
                   </td>
-                  <td className="px-4 py-3">{q.client || "—"}</td>
-                  <td className="px-4 py-3">{q.owner.name}</td>
-                  <td className="px-4 py-3 text-left">{q._count.blocks}</td>
+                  <td data-col="client" className="px-4 py-3">{q.client || "—"}</td>
+                  <td data-col="owner" className="px-4 py-3">{q.owner.name}</td>
+                  <td data-col="blocks" className="px-4 py-3 text-left">{q._count.blocks}</td>
                   <td className="px-4 py-3 text-left">
                     <DirectoryCardLink href={`/quotes/${q.id}`} />
                   </td>
@@ -802,7 +948,7 @@ export default function QuotesPage() {
               ))}
             </tbody>
               </table>
-            </div>
+            </TableColumns>
           </>
         )}
       </section>

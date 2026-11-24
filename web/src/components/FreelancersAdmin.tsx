@@ -2,7 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { DataCards, SortableTh, useTableSort } from "@/components/ui";
+import { useRememberedState } from "@/lib/use-view-memory";
+import {
+  DataCards,
+  RowCheckbox,
+  SortableTh,
+  TableColumns,
+  useShiftRange,
+  useTableSort,
+} from "@/components/ui";
 import {
   DirectoryAddButton,
   DirectoryCardLink,
@@ -50,7 +58,7 @@ export function FreelancersAdmin() {
   const [name, setName] = useState("");
   const [comment, setComment] = useState("");
   const [error, setError] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useRememberedState("freelancers.q", "");
   const [showCreate, setShowCreate] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -58,7 +66,12 @@ export function FreelancersAdmin() {
   const [csvMessage, setCsvMessage] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const csvImportRef = useRef<HTMLInputElement>(null);
-  const { sorted, sort, onSort } = useTableSort(rows, freelancerSortValue);
+  const { sorted, sort, onSort } = useTableSort(
+    rows,
+    freelancerSortValue,
+    "freelancers.sort",
+  );
+  const applyRange = useShiftRange();
 
   async function load(search = q) {
     const params = new URLSearchParams();
@@ -79,12 +92,7 @@ export function FreelancersAdmin() {
   }
 
   useEffect(() => {
-    void load("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    const t = setTimeout(() => void load(q), 250);
+    const t = setTimeout(() => void load(q), q.trim() ? 250 : 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
@@ -130,13 +138,15 @@ export function FreelancersAdmin() {
     setSelected(all ? new Set() : new Set(ids));
   }
 
-  function toggleOne(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function toggleOne(id: string, shiftKey = false) {
+    setSelected((prev) =>
+      applyRange(
+        sorted.map((row) => row.id),
+        prev,
+        id,
+        shiftKey,
+      ),
+    );
   }
 
   async function bulk(action: "delete" | "copy") {
@@ -357,7 +367,10 @@ export function FreelancersAdmin() {
           />
         </div>
 
-        <div className="data-table-shell hidden overflow-x-auto md:block">
+        <TableColumns
+          tableId="freelancers"
+          className="data-table-shell hidden overflow-x-auto md:block"
+        >
           <table className="data-table w-full text-left text-sm">
             <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
               <tr>
@@ -417,14 +430,13 @@ export function FreelancersAdmin() {
                   }`}
                 >
                   <td className="px-3 py-2 text-left">
-                    <input
-                      type="checkbox"
+                    <RowCheckbox
                       checked={selected.has(r.id)}
-                      onChange={() => toggleOne(r.id)}
-                      aria-label={`Выбрать ${r.name}`}
+                      label={`Выбрать ${r.name}`}
+                      onToggle={(shiftKey) => toggleOne(r.id, shiftKey)}
                     />
                   </td>
-                  <td className="px-3 py-2 text-left">
+                  <td data-col="name" className="px-3 py-2 text-left">
                     {r.name}
                     {r.comment ? (
                       <span className="mt-0.5 block text-xs text-[var(--muted)]">
@@ -437,16 +449,16 @@ export function FreelancersAdmin() {
                       </span>
                     ) : null}
                   </td>
-                  <td className="px-3 py-2 text-left tabular-nums">
+                  <td data-col="shifts" className="px-3 py-2 text-left tabular-nums">
                     {r.assignmentCount}
                   </td>
-                  <td className="px-3 py-2 text-left tabular-nums">
+                  <td data-col="quotes" className="px-3 py-2 text-left tabular-nums">
                     {r.eventCount}
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
+                  <td data-col="pay" className="px-3 py-2 text-right tabular-nums">
                     {r.totalPay > 0 ? formatMoney(r.totalPay) : "—"}
                   </td>
-                  <td className="px-3 py-2 text-left">
+                  <td data-col="status" className="px-3 py-2 text-left">
                     <button
                       type="button"
                       onClick={() =>
@@ -478,7 +490,7 @@ export function FreelancersAdmin() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableColumns>
       </section>
 
       <ConfirmDialog

@@ -121,6 +121,13 @@ enum EquipmentRepairStatus {
 enum PayoutKind {
   STAFF_MONTH
   FREELANCER_EVENT
+  EVENT_EXPENSE
+}
+
+enum ExpensePayeeKind {
+  NONE
+  RENTAL
+  COMPENSATION
 }
 
 model User {
@@ -145,13 +152,37 @@ model User {
   /// IANA, по умолчанию Иркутск (UTC+8)
   timezone      String           @default("Asia/Irkutsk")
   weatherPlace  WeatherPlace     @default(IRKUTSK)
-  /// Раздел «Оплаты»: ЗП за прошлый месяц и выплаты фрилансерам
+  /// Раздел «Оплаты». Включает только суперадмин, в «Личных доступах».
   canAccessPayments Boolean      @default(false)
+  /// Раздел «Калькуляции» лично, помимо роли. Включает только суперадмин.
+  canAccessCalculations Boolean  @default(false)
+  /// Установщик. Личные доступы (оплаты и калькуляции) видит только он.
+  superAdmin        Boolean          @default(false)
+  /// Фирмы персонального доступа. Пусто — все. Калькуляции менеджеров этих фирм и их оплаты.
+  financeScopeOwners CatalogOwner[] @default([])
+  /// В «Оплатах»: смены сотрудников (оклад, смены, монтаж, аренда).
+  payScopeStaff Boolean          @default(true)
+  /// В «Оплатах»: агентские менеджеров.
+  payScopeManagers Boolean       @default(true)
+  /// Письмо со ссылкой подтверждения почты принято. Пусто — ещё не подтверждена.
+  emailVerifiedAt     DateTime?
+  emailConfirmHash    String       @default("")
+  emailConfirmExpires DateTime?
+  /// Telegram user id после привязки через бота. Пусто — не привязан.
+  telegramId          String?      @unique
+  telegramUsername    String       @default("")
+  telegramLinkHash    String       @default("")
+  telegramLinkExpires DateTime?
+  /// Предлагать установку CRM на главный экран телефона
+  homeScreenAuto      Boolean      @default(true)
+  /// Пуш-уведомления на устройства, где сотрудник их включил
+  webPushEnabled      Boolean      @default(false)
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
   quotes             Quote[]
   quoteTemplates     QuoteTemplate[]
   notifications      Notification[]
+  pushSubscriptions  PushSubscription[]
   specialties        UserSpecialty[]
   assignments        QuoteAssignment[]
   quoteComments      QuoteComment[]
@@ -168,6 +199,13 @@ model User {
   specRevisionsCreated        SpecRevision[]            @relation("SpecRevisionCreatedBy")
   payouts                     Payout[]                  @relation("UserPayouts")
   payoutsMarked               Payout[]                  @relation("PayoutPaidBy")
+  expensePayees               QuoteExtraExpense[]       @relation("ExpensePayee")
+  timesheetCloses             TimesheetMonthClose[]
+  timesheetAdvances           TimesheetAdvance[]
+  ownerTimesheets             QuoteOwnerTimesheet[]
+
+  @@index([emailConfirmHash])
+  @@index([telegramLinkHash])
 }
 
 model Specialty {
@@ -229,6 +267,16 @@ model QuoteAssignment {
   bonus        Float     @default(0)
   /// Монтажные по факту (в калькуляции, на сотрудника)
   montageAmount Float    @default(0)
+  /// Пояснение менеджера — сотрудник видит его напротив мероприятия в зарплате.
+  employeeNote  String   @default("")
+  /// Что сотрудник написал в табеле о смене.
+  employeeReport String  @default("")
+  /// Сколько сотрудник просит за монтаж. В калькуляции это заявка, не факт.
+  montageRequest Float   @default(0)
+  /// Когда сотрудник открыл мероприятие в табеле.
+  timesheetSeenAt DateTime?
+  /// Отпечаток ТЗ, которое сотрудник уже открывал. Пусто — изменения ещё не с чем сравнить.
+  briefSeenHash String @default("")
   /// Фрилансер: строка без User, ФИО вручную
   isFreelancer   Boolean        @default(false)
   freelancerName String         @default("")
@@ -286,6 +334,10 @@ model CatalogItem {
   estimatedValue   Float?
   /// Себестоимость единицы (закуп Zoom / лицензии). Null = не задана.
   costPrice        Float?
+  /// Стоимость монтажа одного прибора. В бюджет монтажа сметы входит сумма × количество.
+  montageCost      Float           @default(0)
+  /// Вся рассчитанная стоимость позиции входит в бюджет монтажа.
+  formsMontageTotal Boolean        @default(false)
   stockQty         Int             @default(0)
   width            Float?
   height           Float?
@@ -514,6 +566,47 @@ model FreelancerSpecialty {
   @@index([specialtyId])
 }
 
+/// Закрытый табель сотрудника за месяц: выплата, долг, аванс, премия.
+model TimesheetMonthClose {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// YYYY-MM
+  periodYm       String
+  paidAmount     Float     @default(0)
+  /// Устарело: больше не пишется и не входит в «К выдаче».
+  debtAmount     Float     @default(0)
+  /// Итог ЗП на момент «Закрыть месяц». null — старое закрытие, в перенос не входит.
+  importedSalary Float?
+  advanceAmount  Float     @default(0)
+  bonusAmount    Float     @default(0)
+  taskPayAmount  Float     @default(0)
+  /// Штрафы за месяц. Минус к табелю.
+  penaltyAmount  Float     @default(0)
+  /// Комментарий менеджера к месяцу. Сотрудник его не пишет.
+  managerNote    String    @default("")
+  closedAt       DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([userId, periodYm])
+  @@index([userId])
+}
+
+/// Выданный аванс. Минус к табелю, отдельной строкой в списке смен.
+model TimesheetAdvance {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// ADVANCE | BONUS | PENALTY
+  kind      String   @default("ADVANCE")
+  amount    Float
+  issuedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  @@index([userId, issuedAt])
+}
+
 /// Отметка выплаты: оклад штата за месяц или оплата фрилансеру с мероприятия.
 model Payout {
   id           String     @id @default(cuid())
@@ -532,6 +625,8 @@ model Payout {
   paid         Boolean    @default(false)
   paidAt       DateTime?
   paidById     String?
+  /// Списана из истории: не показывать и не возвращать в очередь.
+  voided       Boolean    @default(false)
   paidBy       User?      @relation("PayoutPaidBy", fields: [paidById], references: [id], onDelete: SetNull)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
@@ -698,6 +793,7 @@ model Quote {
   attachments     QuoteAttachment[]
   calcShares         QuoteCalcShare[]
   extraExpenses      QuoteExtraExpense[]
+  ownerTimesheets    QuoteOwnerTimesheet[]
   calcLineOverrides  QuoteCalcLineOverride[]
   snapshots          QuoteSnapshot[]
   auditEvents        QuoteAuditEvent[]
@@ -778,11 +874,32 @@ model QuoteExtraExpense {
   amountShowMaster Float  @default(0)
   amountDiakom     Float  @default(0)
   amountNeEvent    Float  @default(0)
+  /// Кому вернуть: подрядчик, аренда своего оборудования или компенсация.
+  payeeKind ExpensePayeeKind @default(NONE)
+  userId    String?
+  user      User?            @relation("ExpensePayee", fields: [userId], references: [id], onDelete: SetNull)
   sortOrder Int           @default(0)
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
 
   @@index([quoteId])
+  @@index([userId])
+}
+
+/// Комментарий менеджера в своём табеле по мероприятию, которое он ведёт.
+model QuoteOwnerTimesheet {
+  quoteId   String
+  userId    String
+  note      String   @default("")
+  /// Отпечаток ТЗ мероприятия, которое менеджер уже открывал в своём табеле.
+  briefSeenHash String @default("")
+  quote     Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([quoteId, userId])
+  @@index([userId])
 }
 
 model QuoteZone {
@@ -958,6 +1075,8 @@ model QuoteBlock {
   catalogItem      CatalogItem? @relation(fields: [catalogItemId], references: [id], onDelete: SetNull)
   kitId            String?
   kit              Kit?         @relation(fields: [kitId], references: [id], onDelete: SetNull)
+  /// Своя строка без каталога. У каталожной вид берётся из CatalogItem.
+  itemKind         ItemKind?
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
@@ -965,6 +1084,20 @@ model QuoteBlock {
   @@index([zoneId])
   @@index([catalogItemId])
   @@index([kitId])
+}
+
+/// Web Push подписка браузера (одно устройство — одна строка).
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model Notification {
@@ -1051,7 +1184,43 @@ model CalendarEntryAssignee {
   entry   CalendarEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
   userId  String
   user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Сколько менеджер поставил к выплате за эту задачу.
+  payoutAmount Float @default(0)
+  /// Аренда своего оборудования по этой задаче. Не пожелание и не выплата.
+  rentalAmount Float @default(0)
+  /// Что сдаёт сотрудник в аренду. Пусто — без пояснения.
+  rentalComment String @default("")
+  /// Расход сотрудника по этой задаче.
+  expenseAmount Float @default(0)
+  /// На что этот расход. Пусто — без пояснения.
+  expenseComment String @default("")
+  /// Комментарий сотрудника в табеле.
+  employeeReport String @default("")
+  /// Пожелание по оплате. В сумму выплаты само не входит.
+  payoutWish Float @default(0)
+  timesheetSeenAt DateTime?
+  /// Отпечаток текста задачи, который сотрудник уже открывал в табеле.
+  briefSeenHash String @default("")
 
   @@unique([entryId, userId])
   @@index([userId])
+}
+
+/// Отдельная строка расхода в табеле: сумма, на что и когда внесли.
+model TimesheetExpenseEntry {
+  id             String   @id @default(cuid())
+  userId         String
+  /// Смена или мероприятие менеджера. Пусто у задачи и свободного расхода.
+  quoteId        String   @default("")
+  /// Назначение на задачу. Пусто у смены и свободного расхода.
+  taskAssigneeId String   @default("")
+  amount         Float    @default(0)
+  comment        String   @default("")
+  /// EXPENSE — компенсация по мероприятию, RENTAL — своё оборудование,
+  /// FREE — свободный расход без привязки к мероприятию.
+  kind           String   @default("EXPENSE")
+  createdAt      DateTime @default(now())
+
+  @@index([userId, quoteId])
+  @@index([userId, taskAssigneeId])
 }

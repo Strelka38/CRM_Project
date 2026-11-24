@@ -16,12 +16,13 @@ assert.equal(navGateForPath("/catalog/print-qr"), "database");
 assert.equal(navGateForPath("/equipment/x"), "database");
 assert.equal(navGateForPath("/statistics"), "stats");
 assert.equal(navGateForPath("/roster"), "roster");
-assert.equal(navGateForPath("/unpaid"), "manager");
+assert.equal(navGateForPath("/unpaid"), null);
 assert.equal(navGateForPath("/settings/access"), "admin");
 assert.equal(navGateForPath("/settings/brand"), "admin");
 assert.equal(navGateForPath("/settings/system"), "admin");
 assert.equal(navGateForPath("/settings/proposal"), "admin");
 assert.equal(navGateForPath("/settings/warehouse"), "admin");
+assert.equal(navGateForPath("/settings/channels"), "admin");
 assert.equal(navGateForPath("/login"), null);
 assert.equal(navGateForPath("/api/payouts"), null);
 
@@ -105,6 +106,7 @@ assert.deepEqual(
     "/settings/system",
     "/settings/proposal",
     "/settings/warehouse",
+    "/settings/channels",
     "/backup",
   ],
 );

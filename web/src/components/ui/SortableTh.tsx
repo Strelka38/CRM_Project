@@ -1,7 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
+import {
+  hasViewMemory,
+  readViewMemory,
+  writeViewMemory,
+} from "@/lib/view-memory";
 import {
   nextSortState,
   sortRows,
@@ -12,14 +17,23 @@ import {
 export function useTableSort<T>(
   rows: T[],
   getValue: (row: T, key: string) => unknown,
+  memoryKey?: string,
 ) {
   const [sort, setSort] = useState<SortState | null>(null);
+  useLayoutEffect(() => {
+    if (!memoryKey || !hasViewMemory(memoryKey)) return;
+    setSort(readViewMemory<SortState | null>(memoryKey) ?? null);
+  }, [memoryKey]);
   const sorted = useMemo(
     () => sortRows(rows, sort, getValue),
     [rows, sort, getValue],
   );
   function onSort(key: string) {
-    setSort((prev) => nextSortState(prev, key));
+    setSort((prev) => {
+      const next = nextSortState(prev, key);
+      if (memoryKey) writeViewMemory(memoryKey, next);
+      return next;
+    });
   }
   return { sorted, sort, onSort };
 }
@@ -66,6 +80,8 @@ export function SortableTh({
   const ariaSort = !active ? "none" : dir === "asc" ? "ascending" : "descending";
   return (
     <th
+      data-col={sortKey}
+      data-label={label}
       className={cn(
         align === "right" && "text-right",
         align === "center" && "text-center",

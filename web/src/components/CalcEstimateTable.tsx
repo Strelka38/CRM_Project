@@ -14,6 +14,7 @@ import {
   IconSave,
 } from "@/components/DirectoryToolbar";
 import { Button } from "@/components/ui";
+import { TableColumns } from "@/components/ui";
 import { cn } from "@/lib/cn";
 
 export type CalcEstimateBlock = {
@@ -144,7 +145,7 @@ export function CalcEstimateTable({
           В смете нет позиций
         </p>
       ) : (
-        <div className="data-table-shell">
+        <TableColumns tableId="calc.estimate" className="data-table-shell">
           <table className="data-table data-table--editable quote-estimate-table w-full min-w-[1020px] table-fixed text-xs">
             <colgroup>
               <col />
@@ -159,15 +160,15 @@ export function CalcEstimateTable({
             </colgroup>
             <thead>
               <tr>
-                <th className="px-1.5 py-1.5 text-left">Тип / название</th>
-                <th className="px-1.5 py-1.5">Кол-во</th>
-                <th className="px-1.5 py-1.5">Цена</th>
-                <th className="px-1.5 py-1.5">День</th>
-                <th className="px-1.5 py-1.5">Коэф</th>
-                <th className="px-1.5 py-1.5 text-right">Сумма</th>
-                <th className="calc-split px-1.5 py-1.5 text-left">Владельцы</th>
-                <th className="px-1.5 py-1.5 text-right">Клиенту</th>
-                <th className="px-1.5 py-1.5 text-right">Закуп</th>
+                <th data-col="name" data-label="Тип / название" className="px-1.5 py-1.5 text-left">Тип / название</th>
+                <th data-col="qty" data-label="Кол-во" className="px-1.5 py-1.5">Кол-во</th>
+                <th data-col="price" data-label="Цена" className="px-1.5 py-1.5">Цена</th>
+                <th data-col="day" data-label="День" className="px-1.5 py-1.5">День</th>
+                <th data-col="coef" data-label="Коэф" className="px-1.5 py-1.5">Коэф</th>
+                <th data-col="sum" data-label="Сумма" className="px-1.5 py-1.5 text-right">Сумма</th>
+                <th data-col="owners" data-label="Владельцы" className="calc-split px-1.5 py-1.5 text-left">Владельцы</th>
+                <th data-col="client" data-label="Клиенту" className="px-1.5 py-1.5 text-right">Клиенту</th>
+                <th data-col="cost" data-label="Закуп" className="px-1.5 py-1.5 text-right">Закуп</th>
               </tr>
             </thead>
             <tbody>
@@ -242,7 +243,7 @@ export function CalcEstimateTable({
                       block.isKit && "bg-[var(--selected)]/40",
                     )}
                   >
-                    <td className="min-w-0 overflow-hidden py-1 pl-3 pr-1.5">
+                    <td data-col="name" className="min-w-0 overflow-hidden py-1 pl-3 pr-1.5">
                       <div className="flex min-w-0 flex-col gap-0.5">
                         {block.isKit ? (
                           <span className="w-fit rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-caption font-medium uppercase tracking-wide text-[var(--accent)]">
@@ -254,21 +255,21 @@ export function CalcEstimateTable({
                         </div>
                       </div>
                     </td>
-                    <td className="px-1.5 py-1 text-center tabular-nums">
+                    <td data-col="qty" className="px-1.5 py-1 text-center tabular-nums">
                       {block.qty ?? "—"}
                     </td>
-                    <td className="px-1.5 py-1 text-right tabular-nums whitespace-nowrap">
+                    <td data-col="price" className="px-1.5 py-1 text-right tabular-nums whitespace-nowrap">
                       {block.unitPrice != null
                         ? formatMoney(block.unitPrice)
                         : "—"}
                     </td>
-                    <td className="px-1.5 py-1 text-center whitespace-nowrap">
+                    <td data-col="day" className="px-1.5 py-1 text-center whitespace-nowrap">
                       {dayModeLabel(block.dayMode)}
                     </td>
-                    <td className="px-1.5 py-1 text-center tabular-nums">
+                    <td data-col="coef" className="px-1.5 py-1 text-center tabular-nums">
                       {formatNumber(block.dayCoef || 0)}
                     </td>
-                    <td className="px-1.5 py-1 text-right font-medium tabular-nums whitespace-nowrap">
+                    <td data-col="sum" className="px-1.5 py-1 text-right font-medium tabular-nums whitespace-nowrap">
                       {formatMoney(block.lineTotal)}
                     </td>
                     {line ? (
@@ -282,13 +283,13 @@ export function CalcEstimateTable({
                       />
                     ) : (
                       <>
-                        <td className="calc-split px-1.5 py-1 text-[var(--muted)]">
+                        <td data-col="owners" className="calc-split px-1.5 py-1 text-[var(--muted)]">
                           —
                         </td>
-                        <td className="px-1.5 py-1 text-right tabular-nums whitespace-nowrap text-[var(--muted)]">
+                        <td data-col="client" className="px-1.5 py-1 text-right tabular-nums whitespace-nowrap text-[var(--muted)]">
                           {formatMoney(block.lineTotal)}
                         </td>
-                        <td className="px-1.5 py-1 text-right text-[var(--muted)]">
+                        <td data-col="cost" className="px-1.5 py-1 text-right text-[var(--muted)]">
                           —
                         </td>
                       </>
@@ -298,7 +299,7 @@ export function CalcEstimateTable({
               })}
             </tbody>
           </table>
-        </div>
+        </TableColumns>
       )}
       <div className="flex justify-end">
         <Button
@@ -344,7 +345,7 @@ function LineCalcCells({
 
   return (
     <>
-      <td className="calc-split px-1.5 py-1">
+      <td data-col="owners" className="calc-split px-1.5 py-1">
         <div className="flex min-w-0 flex-wrap items-center gap-1">
           <div className="inline-flex shrink-0 rounded border border-[var(--line)] p-px text-caption leading-none">
             <button
@@ -398,7 +399,7 @@ function LineCalcCells({
               <p
                 className={cn(
                   "col-span-3 text-caption leading-none",
-                  amountDiff === 0 ? "text-[var(--muted)]" : "text-amber-500",
+                  amountDiff === 0 ? "text-[var(--muted)]" : "text-warning",
                 )}
               >
                 {formatMoney(amountSum)} из {formatMoney(line.lineTotal)}
@@ -416,10 +417,10 @@ function LineCalcCells({
           )}
         </div>
       </td>
-      <td className="px-1.5 py-1 text-right tabular-nums whitespace-nowrap">
+      <td data-col="client" className="px-1.5 py-1 text-right tabular-nums whitespace-nowrap">
         {formatMoney(line.lineTotal)}
       </td>
-      <td className="px-1.5 py-1 text-right">
+      <td data-col="cost" className="px-1.5 py-1 text-right">
         <input
           type="number"
           min={0}

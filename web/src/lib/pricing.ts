@@ -11,10 +11,18 @@ import type {
 /** Стандартный % начисления безнала (цена = наличные / (1 − %/100)). */
 export const DEFAULT_CASHLESS_PERCENT = 10;
 
-/** Excel CEILING.MATH(n, 10) for positive numbers */
+/** Excel CEILING.MATH(n, significance) for positive numbers */
 export function ceilingMath(value: number, significance = 10): number {
   if (significance === 0) return value;
   return Math.ceil(value / significance - Number.EPSILON) * significance;
+}
+
+/** Итог безнала вверх до копейки: 1 000 444,444… → 1 000 444,45. */
+export function ceilToKopeck(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const sign = value < 0 ? -1 : 1;
+  const kopecks = Math.ceil(Math.abs(value) * 100 - 1e-8);
+  return (sign * kopecks) / 100;
 }
 
 export function normalizeCashlessPercent(
@@ -28,8 +36,8 @@ export function normalizeCashlessPercent(
 }
 
 /**
- * Безнал: CEILING.MATH(D + (cashless * ((D/keep) - D)), 10)
- * keep = 1 − percent/100 (при 10% → 0.9, наценка ~11.11% с округлением вверх до 10)
+ * Безнал = нал / (1 − %/100), без округления цены до 10 ₽.
+ * Копейку вверх ставит итог документа (ceilToKopeck), как в Голове.
  */
 export function cashlessUnitPrice(
   basePrice: number,
@@ -37,12 +45,12 @@ export function cashlessUnitPrice(
   override: number | null | undefined,
   cashlessPercent: number = DEFAULT_CASHLESS_PERCENT,
 ): number {
-  if (cashless && override != null) return override;
-  const flag = cashless ? 1 : 0;
+  if (!cashless) return basePrice;
+  if (override != null) return override;
   const percent = normalizeCashlessPercent(cashlessPercent);
   const keep = (100 - percent) / 100;
-  if (keep <= 0) return ceilingMath(basePrice, 10);
-  return ceilingMath(basePrice + flag * (basePrice / keep - basePrice), 10);
+  if (keep <= 0) return basePrice;
+  return basePrice / keep;
 }
 
 export function dayCoefficient(mode: DayMode, days: number): number {

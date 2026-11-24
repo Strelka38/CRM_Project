@@ -24,7 +24,6 @@ import {
 import {
   canSeeAllEvents,
   requireManager,
-  requireSection,
   requireSession,
 } from "@/lib/session";
 import { notifyManagersOfNewEvent } from "@/lib/notifications";
@@ -77,7 +76,7 @@ export async function GET(req: NextRequest) {
   try {
     const session = await requireSession();
     const unpaid = req.nextUrl.searchParams.get("unpaid") === "1";
-    if (unpaid) await requireSection("section.unpaid");
+    if (unpaid) await requireManager();
     const employeeScope =
       !canSeeAllEvents(session.user.role, session.permissions)
         ? { assignments: { some: { userId: session.user.id } } }

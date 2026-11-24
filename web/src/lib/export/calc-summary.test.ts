@@ -139,6 +139,8 @@ const events: SummaryEvent[] = [
         cogs: 10000,
         agency: 2000,
         agencyCost: 2000,
+        // Маржа уже без закупа: 120000 − 12000 сотрудники − 2000 агентские.
+        net: 106000,
       },
       {
         company: "DIAKOM",
@@ -146,6 +148,7 @@ const events: SummaryEvent[] = [
         cogs: 0,
         agency: 1500,
         agencyCost: 0,
+        net: 77000,
       },
       {
         company: "NE_EVENT",
@@ -153,6 +156,8 @@ const events: SummaryEvent[] = [
         cogs: 5000,
         agency: 2040,
         agencyCost: 2040,
+        // 85000 − 400 доп. − 11500 сотрудники − 2040 агентские. Закуп 5000 не вычитаем второй раз.
+        net: 71060,
       },
     ],
     extraByCompany: { NE_EVENT: 400, SHOW_MASTER: 0, DIAKOM: 0 },
@@ -172,6 +177,7 @@ const events: SummaryEvent[] = [
         cogs: 0,
         agency: 1000,
         agencyCost: 1000,
+        net: 49000,
       },
     ],
     extraByCompany: {},
@@ -184,7 +190,7 @@ assert.equal(ne.sheetName, "NE");
 assert.equal(ne.titleFirm, "NeEvent");
 assert.equal(ne.rows.length, 2);
 assert.equal(ne.rows[0].title, "№138 Елочка");
-assert.equal(ne.rows[0].firmRevenue.NE_EVENT, 82960);
+assert.equal(ne.rows[0].firmRevenue.NE_EVENT, 71060);
 assert.equal(ne.rows[0].firmRevenue.DIAKOM, 80000);
 assert.equal(ne.rows[0].firmRevenue.SHOW_MASTER, 120000);
 assert.equal(ne.rows[0].expenses, 5400);
@@ -196,7 +202,9 @@ assert.equal(ne.rows[1].firmRevenue.NE_EVENT, 49000);
 
 const shm = buildSummarySheet(events, "SHOW_MASTER");
 assert.ok(shm.personColumns.some((p) => p.freelancer));
-assert.equal(shm.rows[0].firmRevenue.SHOW_MASTER, 118000);
+assert.equal(shm.rows[0].firmRevenue.SHOW_MASTER, 106000);
+assert.equal(shm.rows[0].firmRevenue.NE_EVENT, 85000);
+assert.equal(shm.rows[0].firmRevenue.DIAKOM, 80000);
 assert.equal(shm.rows[0].personAmounts[sidorov!.key], 12000);
 assert.ok(!shm.personColumns.some((p) => p.key === "st:u1"));
 
@@ -208,27 +216,127 @@ async function main() {
     String(neSheet.getCell("A1").value),
     "Сводная таблица доходность (NeEvent)",
   );
-  assert.equal(neSheet.getCell("G1").value, "NE");
-  assert.equal(neSheet.getCell("H1").value, "ДК");
-  assert.equal(neSheet.getCell("I1").value, "ШМ");
-  assert.equal(neSheet.getCell("A3").value, "Название мероприятия (аренда)");
-  assert.equal(neSheet.getCell("A5").value, "№138 Елочка");
-  assert.equal(neSheet.getCell("C5").value, "Стрельченко");
-  assert.equal(neSheet.getCell("G5").value, 82960);
-  assert.equal(neSheet.getCell("J3").value, "Иванов");
-  assert.equal(neSheet.getCell("J5").value, 11500);
-  assert.equal(neSheet.getCell("A7").value, "Итого");
-  assert.equal(
-    (neSheet.getCell("G7").value as ExcelJS.CellFormulaValue).formula,
-    "SUM(G5:G6)",
-  );
+  assert.equal(neSheet.getCell("B1").value, "от");
+  assert.equal(neSheet.getCell("D1").value, "до");
+  assert.equal(neSheet.getCell("A2").value, "Название мероприятия (аренда)");
+  assert.equal(neSheet.getCell("B2").value, "дата");
+  assert.equal(neSheet.getCell("C2").value, "Менеджер");
+  assert.equal(neSheet.getCell("D2").value, "NE");
+  assert.equal(neSheet.getCell("E2").value, "ДК");
+  assert.equal(neSheet.getCell("F2").value, "ШМ");
+  assert.equal(neSheet.getCell("G2").value, "Иванов");
+  assert.equal(neSheet.getCell("H2").value, "Расходы");
+  assert.equal(neSheet.getCell("I2").value, "Агентские НЕЕ");
+  assert.equal(neSheet.getCell("A3").value, "№138 Елочка");
+  assert.equal(neSheet.getCell("C3").value, "Стрельченко");
+  assert.equal(neSheet.getCell("D3").value, 71060);
+  assert.equal(neSheet.getCell("E3").value, 80000);
+  assert.equal(neSheet.getCell("F3").value, 120000);
+  assert.equal(neSheet.getCell("G3").value, 11500);
+  assert.equal(neSheet.getCell("H3").value, 5400);
+  assert.equal(neSheet.getCell("I3").value, 2040);
+  assert.equal(neSheet.getCell("J3").value, 1500);
+  assert.equal(neSheet.getCell("K3").value, 2000);
+  assert.equal(neSheet.getCell("A4").value, null);
+  assert.equal(neSheet.getCell("A5").value, "Название мероприятия (аренда)");
+  assert.equal(neSheet.getCell("G5").value, "Расходы");
+  assert.equal(neSheet.getCell("A6").value, "№139 Форум");
+  assert.equal(neSheet.getCell("D6").value, 49000);
+  assert.equal(neSheet.getCell("G4").value, null);
+  assert.notEqual(neSheet.getCell("D2").value, "нетто");
+  assert.equal(neSheet.getCell("A7").value, null);
 
   const shmSheet = wb.getWorksheet("ШМ")!;
   assert.equal(
     String(shmSheet.getCell("A1").value),
     "Сводная таблица доходность (Шоу-Мастер)",
   );
-  assert.equal(shmSheet.getCell("J3").value, "Сидоров");
+  assert.equal(shmSheet.getCell("D2").value, "NE");
+  assert.equal(shmSheet.getCell("E2").value, "ДК");
+  assert.equal(shmSheet.getCell("F2").value, "ШМ");
+  assert.equal(shmSheet.getCell("G2").value, "Сидоров");
+  assert.equal(shmSheet.getCell("H2").value, "Расходы");
+  assert.equal(shmSheet.getCell("F3").value, 106000);
+  assert.equal(shmSheet.getCell("D3").value, 85000);
+  assert.equal(shmSheet.getCell("G3").value, 12000);
+  assert.equal(shmSheet.getCell("A5").value, "Название мероприятия (аренда)");
+  assert.equal(shmSheet.getCell("G5").value, "Расходы");
+
+  const dkSheet = wb.getWorksheet("ДК")!;
+  assert.equal(dkSheet.getCell("E2").value, "ДК");
+  assert.equal(dkSheet.getCell("G2").value, "Петрова");
+  assert.equal(dkSheet.getCell("E3").value, 77000);
+  assert.equal(dkSheet.getCell("D3").value, 85000);
+  assert.equal(dkSheet.getCell("F3").value, 120000);
+
+  const mayak = summaryEventFromCalcRow({
+    id: "q81",
+    proposalNumber: "81",
+    eventName: "НЕС_Лор_Маяк",
+    date: "03.10.2026",
+    eventDate: "2026-10-03",
+    owner: { name: "Стрельченко Артем Романович" },
+    breakdown: [
+      {
+        company: "NE_EVENT",
+        revenue: 63075,
+        cogs: 0,
+        agency: 0,
+        agencyCost: 0,
+        net: 46075,
+      },
+      {
+        company: "DIAKOM",
+        revenue: 5000,
+        cogs: 0,
+        agency: 2425,
+        agencyCost: 0,
+        net: 0,
+      },
+      {
+        company: "SHOW_MASTER",
+        revenue: 0,
+        cogs: 0,
+        agency: 0,
+        agencyCost: 0,
+        net: 0,
+      },
+    ],
+    extraByCompany: { NE_EVENT: 10000 },
+    people: [
+      {
+        key: "st:popov",
+        name: "Попов Николай",
+        freelancer: false,
+        amounts: { NE_EVENT: 7000, DIAKOM: 0, SHOW_MASTER: 0 },
+      },
+    ],
+  });
+  const mayakWb = await buildCalcSummaryWorkbook([mayak]);
+  const mayakNe = mayakWb.getWorksheet("NE")!;
+  assert.equal(mayakNe.getCell("D2").value, "NE");
+  assert.equal(mayakNe.getCell("E2").value, "ДК");
+  assert.equal(mayakNe.getCell("F2").value, "ШМ");
+  assert.equal(mayakNe.getCell("G2").value, "Попов Николай");
+  assert.equal(mayakNe.getCell("H2").value, "Расходы");
+  assert.equal(mayakNe.getCell("J2").value, "Агентские ДК");
+  assert.equal(mayakNe.getCell("D3").value, 46075);
+  assert.equal(mayakNe.getCell("E3").value, 5000);
+  assert.equal(mayakNe.getCell("F3").value, 0);
+  assert.equal(mayakNe.getCell("G3").value, 7000);
+  assert.equal(mayakNe.getCell("H3").value, 10000);
+  assert.equal(mayakNe.getCell("J3").value, 2425);
+  assert.equal(mayakNe.getCell("A4").value, null);
+  const mayakDk = mayakWb.getWorksheet("ДК")!;
+  assert.equal(mayakDk.getCell("E2").value, "ДК");
+  assert.equal(mayakDk.getCell("G2").value, "Расходы");
+  assert.equal(mayakDk.getCell("E3").value, 0);
+  assert.equal(mayakDk.getCell("D3").value, 63075);
+  const mayakShm = mayakWb.getWorksheet("ШМ")!;
+  assert.equal(mayakShm.getCell("F2").value, "ШМ");
+  assert.equal(mayakShm.getCell("D2").value, "NE");
+  assert.equal(mayakShm.getCell("E2").value, "ДК");
+  assert.equal(mayakShm.getCell("G2").value, "Расходы");
 
   console.log("calc-summary tests ok");
 }

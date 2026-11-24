@@ -1,0 +1,4 @@
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "emailVerifiedAt" TIMESTAMP(3);
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "emailConfirmHash" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "emailConfirmExpires" TIMESTAMP(3);
+CREATE INDEX IF NOT EXISTS "User_emailConfirmHash_idx" ON "User"("emailConfirmHash");

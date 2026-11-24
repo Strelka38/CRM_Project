@@ -1,9 +1,12 @@
-export function formatMoney(value: number): string {
+export function formatMoney(value: number, fractionDigits = 0): string {
+  const digits = fractionDigits > 0 ? fractionDigits : 0;
+  const shown = digits === 0 ? Math.round(value) : value;
   return new Intl.NumberFormat("ru-RU", {
     style: "currency",
     currency: "RUB",
-    maximumFractionDigits: 0,
-  }).format(Math.round(value));
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(shown);
 }
 
 export function formatNumber(value: number): string {

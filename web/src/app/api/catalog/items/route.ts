@@ -123,6 +123,8 @@ const createSchema = z.object({
   comment: z.string().nullable().optional(),
   estimatedValue: z.number().nullable().optional(),
   costPrice: z.number().nullable().optional(),
+  montageCost: z.number().nonnegative().optional(),
+  formsMontageTotal: z.boolean().optional(),
   width: z.number().nullable().optional(),
   height: z.number().nullable().optional(),
   depth: z.number().nullable().optional(),

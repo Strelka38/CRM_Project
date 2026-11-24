@@ -28,3 +28,15 @@ export function calcAssignmentPay(a: AssignmentPayInput): number {
     calcAssignmentBasePay(a) + Math.max(0, Number(a.bonus) || 0)
   );
 }
+
+/**
+ * Итог «Моя ЗП»: оклад + estimatedSalary.
+ * estimatedSalary — это confirmedTotal страницы зарплаты
+ * (смены, монтаж, агентские и то, что та страница уже кладёт в итог).
+ */
+export function payrollGrandTotal(
+  monthlySalary: number,
+  estimatedSalary: number,
+): number {
+  return (Number(monthlySalary) || 0) + (Number(estimatedSalary) || 0);
+}

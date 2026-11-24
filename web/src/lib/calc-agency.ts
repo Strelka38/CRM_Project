@@ -33,7 +33,7 @@ export type CompanyProfitRow = {
 };
 
 export type CompanyAgencyRow = CompanyProfitRow & {
-  /** База для %: выручка − расходы − ЗП − монтажные */
+  /** Выручка − расходы − ЗП − монтажные. База процента только для фирм менеджера. */
   agencyBase: number;
   /** Полная сумма агентских (всегда начисляется менеджеру) */
   agency: number;
@@ -64,10 +64,17 @@ export type ManagerAgencySummary = {
 };
 
 /**
- * Агентские = max(0, выручка − расходы на сотрудников − прочие расходы − монтажные) × %.
- * Если менеджер — сотрудник фирмы: агентские минусуются из нетто этой фирмы.
- * С остальных фирм: сумма идёт менеджеру в ЗП, но в расходах калькуляции фирмы не отражается.
+ * Процент не задан или 0 — агентские 0.
+ * Фирма менеджера: max(0, выручка − расходы − ЗП − монтажные) × %.
+ * Чужая фирма: max(0, выручка) × %. Расходы чужой фирмы базу не уменьшают.
+ * Списываются только агентские фирмы, к которой относится менеджер.
+ * Агентские фирмы A не входят в базу и нетто фирмы B.
  */
+function resolveAgencyPercent(value?: number | null): number {
+  if (value == null || Number.isNaN(Number(value))) return 0;
+  return Math.min(100, Math.max(0, Number(value)));
+}
+
 export function applyManagerAgency(
   breakdown: CompanyProfitRow[],
   managerOwners: CatalogOwnerValue[] | null | undefined,
@@ -79,15 +86,18 @@ export function applyManagerAgency(
 } {
   const owners = normalizeOwners(managerOwners);
   const ownerSet = new Set(owners);
-  const percent = normalizeAgencyPercent(agencyPercent);
+  const percent = resolveAgencyPercent(agencyPercent);
   const rate = percent / 100;
 
   const enriched: CompanyAgencyRow[] = breakdown.map((row) => {
     const agencyBase = Math.round(
       row.revenue - row.expenses - row.laborCost - row.montageCost,
     );
-    const agency = Math.round(Math.max(0, agencyBase) * rate);
-    const deductedFromFirm = ownerSet.has(row.company) && agency > 0;
+    const belongs = ownerSet.has(row.company);
+    const agency = Math.round(
+      Math.max(0, belongs ? agencyBase : row.revenue) * rate,
+    );
+    const deductedFromFirm = belongs && agency > 0;
     const agencyCost = deductedFromFirm ? agency : 0;
     return {
       ...row,

@@ -30,6 +30,8 @@ export const CATALOG_CSV_HEADERS = [
   "Активна",
   "В каталоге",
   "Порядок",
+  "Стоимость монтажа",
+  "Формирует сумму монтажа",
 ] as const;
 
 export type CatalogCsvRow = {
@@ -55,6 +57,8 @@ export type CatalogCsvRow = {
   active: boolean;
   showInCatalog: boolean;
   sortOrder: number;
+  montageCost: number;
+  formsMontageTotal: boolean;
 };
 
 const ITEM_KINDS = new Set<string>([
@@ -211,6 +215,8 @@ export function catalogItemToCsvCells(item: {
   active: boolean;
   showInCatalog?: boolean;
   sortOrder: number;
+  montageCost?: number | null;
+  formsMontageTotal?: boolean | null;
   category: { path: string };
 }): string[] {
   return [
@@ -236,6 +242,8 @@ export function catalogItemToCsvCells(item: {
     item.active ? "1" : "0",
     item.showInCatalog !== false ? "1" : "0",
     String(item.sortOrder ?? 0),
+    item.montageCost ? String(item.montageCost) : "",
+    item.formsMontageTotal ? "1" : "0",
   ];
 }
 
@@ -331,6 +339,14 @@ export function parseCatalogCsv(text: string): {
       sortOrder: Math.max(
         0,
         Math.floor(num(cell(map, line, "Порядок", "sortOrder")) ?? 0),
+      ),
+      montageCost: Math.max(
+        0,
+        num(cell(map, line, "Стоимость монтажа", "montageCost")) ?? 0,
+      ),
+      formsMontageTotal: bool(
+        cell(map, line, "Формирует сумму монтажа", "formsMontageTotal"),
+        false,
       ),
     });
   }

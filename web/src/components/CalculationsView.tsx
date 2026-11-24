@@ -2,15 +2,23 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useRememberedState } from "@/lib/use-view-memory";
+import { formatIsoRuDate } from "@/lib/dates";
 import { formatMoney } from "@/lib/format";
-import { LIST_PERIODS, type ListPeriod } from "@/lib/period";
+import {
+  LIST_PERIODS,
+  parseYearMonth,
+  toYearMonthParam,
+  type ListPeriod,
+  type YearMonth,
+} from "@/lib/period";
 import type { CatalogOwnerValue } from "@/lib/catalog-owner";
 import { dateSortValue } from "@/lib/table-sort";
 import {
   summaryEventFromCalcRow,
   type SummaryPerson,
 } from "@/lib/export/calc-summary";
-import { Card, EmptyState, SortableTh, StatusBadge, useTableSort, type LifecycleStatus, lifecycleLabel } from "@/components/ui";
+import { Card, EmptyState, MonthStepper, RowCheckbox, SortableTh, StatusBadge, TableColumns, useShiftRange, useTableSort, type LifecycleStatus, lifecycleLabel } from "@/components/ui";
 import {
   DirectoryCardLink,
   DirectoryCsvMenu,
@@ -38,6 +46,7 @@ type Row = {
   eventName: string;
   date: string;
   eventDate?: string | null;
+  createdAt?: string | null;
   client: string;
   lifecycle: string;
   paid: boolean;
@@ -65,6 +74,8 @@ function calcSortValue(r: Row, key: string) {
       return r.eventName;
     case "date":
       return dateSortValue(r.eventDate || r.date);
+    case "created":
+      return dateSortValue(r.createdAt);
     case "manager":
       return r.owner.name;
     case "lifecycle":
@@ -82,10 +93,25 @@ function calcSortValue(r: Row, key: string) {
   }
 }
 
-export function CalculationsView() {
-  const [mine, setMine] = useState(true);
-  const [lifecycle, setLifecycle] = useState("settlement");
-  const [period, setPeriod] = useState<ListPeriod>("month");
+export function CalculationsView({
+  initialManagerId = "mine",
+}: {
+  /** Пусто — все менеджеры в доступе. «mine» — только свои. */
+  initialManagerId?: string;
+} = {}) {
+  const [managerId, setManagerId] = useRememberedState(
+    "calc.manager",
+    initialManagerId,
+  );
+  const [managers, setManagers] = useState<{ id: string; name: string }[]>([]);
+  const [lifecycle, setLifecycle] = useRememberedState(
+    "calc.lifecycle",
+    "settlement",
+  );
+  const [period, setPeriod] = useRememberedState<ListPeriod>("calc.period", "month");
+  const [ym, setYm] = useRememberedState<YearMonth>("calc.ym", () =>
+    parseYearMonth(null),
+  );
   const [periodLabel, setPeriodLabel] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [totals, setTotals] = useState({
@@ -106,9 +132,11 @@ export function CalculationsView() {
       setLoading(true);
       setError("");
       const params = new URLSearchParams();
-      if (mine) params.set("mine", "1");
+      if (managerId === "mine") params.set("mine", "1");
+      else if (managerId) params.set("manager", managerId);
       if (lifecycle) params.set("lifecycle", lifecycle);
       params.set("period", period);
+      if (period === "month") params.set("ym", toYearMonthParam(ym));
       const res = await fetch(`/api/calculations?${params}`);
       if (cancelled) return;
       if (!res.ok) {
@@ -129,29 +157,39 @@ export function CalculationsView() {
         },
       );
       setPeriodLabel(data.period?.label ?? "");
+      setManagers(
+        Array.isArray(data.managers)
+          ? data.managers.filter(
+              (m: { id?: string; name?: string }) => m?.id && m?.name?.trim(),
+            )
+          : [],
+      );
       setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [mine, lifecycle, period]);
+  }, [managerId, lifecycle, period, ym]);
 
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
-  const { sorted, sort, onSort } = useTableSort(rows, calcSortValue);
+  const { sorted, sort, onSort } = useTableSort(rows, calcSortValue, "calc.sort");
+  const applyRange = useShiftRange();
 
   function toggleAll() {
     setExportHint("");
     setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)));
   }
 
-  function toggleOne(id: string) {
+  function toggleOne(id: string, shiftKey = false) {
     setExportHint("");
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    setSelected((prev) =>
+      applyRange(
+        sorted.map((row) => row.id),
+        prev,
+        id,
+        shiftKey,
+      ),
+    );
   }
 
   async function exportExcel() {
@@ -224,15 +262,21 @@ export function CalculationsView() {
             ))}
           </select>
         </label>
+        {period === "month" ? <MonthStepper value={ym} onChange={setYm} /> : null}
         <label className="block text-sm">
-          <span className="text-xs text-[var(--muted)]">Проекты</span>
+          <span className="text-xs text-[var(--muted)]">Менеджер</span>
           <select
-            className="field mt-1 min-w-[10rem]"
-            value={mine ? "mine" : "all"}
-            onChange={(e) => setMine(e.target.value === "mine")}
+            className="field mt-1 min-w-[16rem]"
+            value={managerId}
+            onChange={(e) => setManagerId(e.target.value)}
           >
+            <option value="">Все</option>
             <option value="mine">Мои</option>
-            <option value="all">Все менеджеры</option>
+            {managers.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
           </select>
         </label>
         <label className="block text-sm">
@@ -306,7 +350,7 @@ export function CalculationsView() {
               description="Под выбранные период и фильтры сметы не найдены"
             />
           ) : (
-            <div className="data-table-shell overflow-x-auto">
+            <TableColumns tableId="calculations" className="data-table-shell overflow-x-auto">
               <table className="data-table data-table--editable w-full min-w-[960px] text-left text-sm">
                 <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
                   <tr>
@@ -335,6 +379,13 @@ export function CalculationsView() {
                     <SortableTh
                       label="Дата"
                       sortKey="date"
+                      state={sort}
+                      onSort={onSort}
+                      className="px-4 py-3"
+                    />
+                    <SortableTh
+                      label="Создан"
+                      sortKey="created"
                       state={sort}
                       onSort={onSort}
                       className="px-4 py-3"
@@ -393,14 +444,13 @@ export function CalculationsView() {
                       }`}
                     >
                       <td className="px-3 py-2 text-left">
-                        <input
-                          type="checkbox"
+                        <RowCheckbox
                           checked={selected.has(r.id)}
-                          onChange={() => toggleOne(r.id)}
-                          aria-label={`Выбрать №${r.proposalNumber}`}
+                          label={`Выбрать №${r.proposalNumber}`}
+                          onToggle={(shiftKey) => toggleOne(r.id, shiftKey)}
                         />
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap tabular-nums">
+                      <td data-col="number" className="px-4 py-3 whitespace-nowrap tabular-nums">
                         <Link
                           href={`/calculations/${r.id}`}
                           className="font-medium text-[var(--accent-deep)] hover:underline"
@@ -408,7 +458,7 @@ export function CalculationsView() {
                           № {r.proposalNumber}
                         </Link>
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-col="event" className="px-4 py-3">
                         <Link
                           href={`/calculations/${r.id}`}
                           className="text-[var(--ink)] hover:text-[var(--accent)] hover:underline"
@@ -423,22 +473,25 @@ export function CalculationsView() {
                             : ""}
                         </div>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
+                      <td data-col="date" className="px-4 py-3 whitespace-nowrap">
                         {r.date || "—"}
                       </td>
-                      <td className="px-4 py-3">{r.owner.name}</td>
-                      <td className="px-4 py-3">
+                      <td data-col="created" className="px-4 py-3 whitespace-nowrap tabular-nums">
+                        {formatIsoRuDate(r.createdAt)}
+                      </td>
+                      <td data-col="manager" className="px-4 py-3">{r.owner.name}</td>
+                      <td data-col="lifecycle" className="px-4 py-3">
                         <StatusBadge
                           status={r.lifecycle as LifecycleStatus}
                         />
                       </td>
-                      <td className="px-4 py-3 text-left tabular-nums">
+                      <td data-col="revenue" className="px-4 py-3 text-left tabular-nums">
                         {formatMoney(r.payable)}
                       </td>
-                      <td className="px-4 py-3 text-left tabular-nums">
+                      <td data-col="expenses" className="px-4 py-3 text-left tabular-nums">
                         {formatMoney(r.expensesTotal)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-col="shares" className="px-4 py-3">
                         <div className="flex flex-wrap gap-1">
                           {r.breakdown.length === 0 ? (
                             <span className="text-xs text-[var(--muted)]">
@@ -457,7 +510,7 @@ export function CalculationsView() {
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-left tabular-nums font-medium">
+                      <td data-col="net" className="px-4 py-3 text-left tabular-nums font-medium">
                         {formatMoney(r.netTotal)}
                       </td>
                       <td className="px-3 py-2 text-left">
@@ -467,7 +520,7 @@ export function CalculationsView() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableColumns>
           )}
         </Card>
       )}

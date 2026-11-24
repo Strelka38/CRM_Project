@@ -6,7 +6,11 @@ import {
   rentabilityTone,
 } from "./rentability";
 import { emptyAmounts, computeQuoteCalculation } from "./quote-calculation";
-import { buildFreelancerExpenseInputs, buildLaborAndMontageBreakdown } from "./calc-labor";
+import {
+  buildFreelancerExpenseInputs,
+  buildLaborAndMontageBreakdown,
+  staffAssignmentTotal,
+} from "./calc-labor";
 import type { AssignmentLike } from "./quote-assignments";
 
 assert.equal(isCostAwareKind("SERVICE"), true);
@@ -218,11 +222,27 @@ const montageDelta = buildLaborAndMontageBreakdown({
   revenueByCompany: { NE_EVENT: 1200 },
   expensesByCompany: { NE_EVENT: 0 },
   montageBudget: 10000,
+  montageBudgetByCompany: { NE_EVENT: 10000 },
 });
 assert.equal(montageDelta.montageBudget, 10000);
 assert.equal(montageDelta.montageActual, 12000);
 assert.equal(montageDelta.montageOverage, 2000);
+assert.equal(montageDelta.montageSplit.overage.byCompany.NE_EVENT, 2000);
+assert.equal(montageDelta.montageSplit.actual.byCompany.NE_EVENT, 12000);
 assert.equal(montageDelta.laborTotal, 0);
+assert.equal(montageDelta.shiftSplit.actual.total, 0);
+
+const freelanceShift = buildLaborAndMontageBreakdown({
+  assignments: [freelancer],
+  revenueByCompany: { NE_EVENT: 1200 },
+  expensesByCompany: { NE_EVENT: 5500 },
+  shiftBudget: 4000,
+  shiftBudgetByCompany: { NE_EVENT: 4000 },
+});
+assert.equal(freelanceShift.shiftSplit.actual.total, 4000);
+assert.equal(freelanceShift.shiftSplit.actual.byCompany.NE_EVENT, 4000);
+assert.equal(freelanceShift.laborTotal, 0);
+assert.equal(freelanceShift.shiftSplit.overage.total, 0);
 assert.equal(montageDelta.montageTotal, 12000);
 const neMount = montageDelta.breakdown.find((b) => b.company === "NE_EVENT");
 assert.ok(neMount);
@@ -317,5 +337,88 @@ assert.equal(rentabilityTone(Number.POSITIVE_INFINITY), "green");
 assert.equal(formatRentability(Number.POSITIVE_INFINITY), "∞");
 assert.equal(rentabilityRatio(0, 0), null);
 assert.equal(rentabilityTone(null), "muted");
+
+const hdl = computeQuoteCalculation({
+  cashless: true,
+  cashlessPercent: 10,
+  durationDays: 1,
+  discountPercent: 0,
+  lines: [
+    {
+      block: {
+        id: "hdl",
+        type: "ITEM" as const,
+        sortOrder: 0,
+        zoneId: "street",
+        name: "RCF HDL10A",
+        qty: 12,
+        unitPrice: 3000,
+        dayMode: "FIXED1",
+        dayCoefOverride: 1.5,
+        itemKind: "EQUIPMENT",
+      },
+      catalogOwners: ["SHOW_MASTER" as const],
+      unitCost: null,
+    },
+  ],
+  expenses: [],
+  sharesCustom: false,
+  zones: [
+    {
+      id: "street",
+      pricing: { discountEquipment: 20 },
+    },
+  ],
+});
+assert.equal(Math.round(hdl.payable), 48000);
+
+const receivedCash = computeQuoteCalculation({
+  cashless: false,
+  cashlessPercent: 10,
+  durationDays: 1,
+  discountPercent: 0,
+  lines: [
+    {
+      block: {
+        id: "pair",
+        type: "ITEM" as const,
+        sortOrder: 0,
+        name: "Прибор",
+        qty: 2,
+        unitPrice: 3000,
+        dayMode: "FIXED1",
+        itemKind: "EQUIPMENT",
+      },
+      catalogOwners: ["SHOW_MASTER" as const],
+      unitCost: null,
+    },
+  ],
+  expenses: [],
+  sharesCustom: false,
+});
+assert.equal(Math.round(receivedCash.payable), 6000);
+
+const staffRows = [
+  { basePay: 20000, bonus: 0, montageAmount: 4500 },
+  { basePay: 14000, bonus: 0, montageAmount: 12000 },
+  { basePay: 3500, bonus: 0, montageAmount: 12000 },
+  { basePay: 14000, bonus: 500, montageAmount: 0 },
+];
+assert.equal(staffAssignmentTotal(staffRows[0]), 24500);
+assert.equal(staffAssignmentTotal(staffRows[1]), 26000);
+assert.equal(staffAssignmentTotal(staffRows[2]), 15500);
+assert.equal(staffAssignmentTotal(staffRows[3]), 14500);
+const samePerson = [
+  { basePay: 14000, bonus: 0, montageAmount: 12000 },
+  { basePay: 3500, bonus: 0, montageAmount: 0 },
+];
+assert.equal(
+  samePerson.reduce((s, row) => s + staffAssignmentTotal(row), 0),
+  29500,
+);
+assert.equal(
+  staffRows.reduce((s, row) => s + staffAssignmentTotal(row), 0),
+  24500 + 26000 + 15500 + 14500,
+);
 
 console.log("calc-margin.test.ts: ok");

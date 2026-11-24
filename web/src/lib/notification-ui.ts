@@ -31,6 +31,29 @@ export function emitNotificationsChanged() {
   window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
 }
 
+/** Absolute-in-app path opened from a push tap. */
+export function notificationPath(n: {
+  type: NotificationType;
+  quoteId?: string | null;
+  calendarEntryId?: string | null;
+  quote?: { id: string } | null;
+  calendarEntry?: { id: string } | null;
+}): string {
+  const entryId = n.calendarEntryId || n.calendarEntry?.id || "";
+  const quoteId = n.quoteId || n.quote?.id || "";
+  if (n.type === "TASK_OPEN" && entryId) return `/calendar?entry=${entryId}`;
+  if (
+    quoteId &&
+    (n.type === "EVENT_ASSIGNED" ||
+      n.type === "CHAT_MESSAGE" ||
+      n.type === "MOUNT_CONFIRMED")
+  ) {
+    return `/calendar?quote=${quoteId}`;
+  }
+  if (quoteId) return `/quotes/${quoteId}?tab=main`;
+  return "/notifications";
+}
+
 export function notificationHref(n: AppNotification): string | null {
   if (n.type === "TASK_OPEN" && n.calendarEntry) {
     return `/calendar?entry=${n.calendarEntry.id}`;

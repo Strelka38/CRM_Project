@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { formatUnitId } from "@/lib/equipment-id";
 import { downloadQrPng } from "@/lib/download-qr";
+import { TableColumns } from "@/components/ui";
 import {
   CATALOG_OWNERS,
   type CatalogOwnerValue,
@@ -445,15 +446,15 @@ export function EquipmentCard({
               Единиц пока нет. Нажмите «+ Единица».
             </p>
           ) : (
-            <div className="data-table-shell overflow-x-auto">
+            <TableColumns tableId="equipment.units" className="data-table-shell overflow-x-auto">
               <table className="data-table w-full text-left text-sm">
                 <thead className="bg-[var(--panel-muted)] text-xs uppercase text-[var(--muted)]">
                   <tr>
-                    <th className="px-3 py-2 font-medium">ID единицы</th>
-                    <th className="px-3 py-2 font-medium">№</th>
-                    <th className="px-3 py-2 font-medium">Метка</th>
-                    <th className="px-3 py-2 font-medium">Склад</th>
-                    <th className="px-3 py-2 font-medium">QR-ссылка</th>
+                    <th data-col="id" data-label="ID единицы" className="px-3 py-2 font-medium">ID единицы</th>
+                    <th data-col="num" data-label="№" className="px-3 py-2 font-medium">№</th>
+                    <th data-col="label" data-label="Метка" className="px-3 py-2 font-medium">Метка</th>
+                    <th data-col="stock" data-label="Склад" className="px-3 py-2 font-medium">Склад</th>
+                    <th data-col="qr" data-label="QR-ссылка" className="px-3 py-2 font-medium">QR-ссылка</th>
                     <th className="px-3 py-2 font-medium" />
                     <th className="px-3 py-2 font-medium" />
                     <th className="px-3 py-2 font-medium" />
@@ -469,7 +470,7 @@ export function EquipmentCard({
                         key={u.id}
                         className={writtenOff ? "opacity-60" : undefined}
                       >
-                        <td className="px-3 py-2 font-medium tabular-nums">
+                        <td data-col="id" className="px-3 py-2 font-medium tabular-nums">
                           {unitId}
                           {u.inRepair ? (
                             <span className="ml-2 text-xs font-normal text-[var(--warning)]">
@@ -484,8 +485,8 @@ export function EquipmentCard({
                             </span>
                           ) : null}
                         </td>
-                        <td className="px-3 py-2 tabular-nums">{u.unitNumber}</td>
-                        <td className="px-3 py-2">
+                        <td data-col="num" className="px-3 py-2 tabular-nums">{u.unitNumber}</td>
+                        <td data-col="label" className="px-3 py-2">
                           {editable && onSaveLabel && !writtenOff ? (
                             <input
                               className="field py-1 text-sm"
@@ -505,7 +506,7 @@ export function EquipmentCard({
                             </span>
                           )}
                         </td>
-                        <td className="px-3 py-2">
+                        <td data-col="stock" className="px-3 py-2">
                           {editable && onSaveOwner && !writtenOff ? (
                             <select
                               className="field py-1 text-sm"
@@ -537,7 +538,7 @@ export function EquipmentCard({
                             </span>
                           )}
                         </td>
-                        <td className="px-3 py-2">
+                        <td data-col="qr" className="px-3 py-2">
                           {writtenOff ? (
                             <span className="text-xs text-[var(--muted)]">
                               {u.writeOffComment || "Списано"}
@@ -626,7 +627,7 @@ export function EquipmentCard({
                   })}
                 </tbody>
               </table>
-            </div>
+            </TableColumns>
           )}
         </section>
       ) : null}

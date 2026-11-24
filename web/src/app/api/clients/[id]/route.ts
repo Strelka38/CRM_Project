@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { calcAssignmentPay } from "@/lib/payroll";
 import { isStatsLifecycle } from "@/lib/lifecycle";
 import { calcByZones } from "@/lib/quote-calc";
+import { blockItemKind } from "@/lib/quote-defaults";
 import { upsertFlatContact } from "@/lib/client-contacts";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { requireDatabaseAccess } from "@/lib/session";
@@ -98,7 +99,7 @@ export async function GET(
     const projects = quotes.map((q) => {
       const blockInputs = q.blocks.map((b) => ({
         ...b,
-        itemKind: b.catalogItem?.itemKind ?? null,
+        itemKind: blockItemKind(b),
       }));
       const totals = calcByZones(
         q.zones,

@@ -11,6 +11,8 @@ import {
   serializeCalendarEntry,
 } from "@/lib/calendar-entries";
 import { clearOpenTaskNotifications } from "@/lib/notifications";
+import { notifyTelegramTaskAssigned } from "@/lib/telegram-notify";
+import { keepAssigneeTimesheet } from "@/lib/task-timesheet";
 import { requireSession } from "@/lib/session";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -193,13 +195,19 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
 
     await prisma.$transaction(async (tx) => {
       if (body.assigneeIds && (existing.kind === "TASK" || existing.kind === "DAY_OFF")) {
+        const prev = await tx.calendarEntryAssignee.findMany({ where: { entryId: id } });
+        const byUser = new Map(prev.map((row) => [row.userId, row]));
+        const unique = [...new Set(body.assigneeIds)];
         await tx.calendarEntryAssignee.deleteMany({ where: { entryId: id } });
-        await tx.calendarEntryAssignee.createMany({
-          data: [...new Set(body.assigneeIds)].map((userId) => ({
-            entryId: id,
-            userId,
-          })),
-        });
+        if (unique.length > 0) {
+          await tx.calendarEntryAssignee.createMany({
+            data: unique.map((userId) => ({
+              entryId: id,
+              userId,
+              ...keepAssigneeTimesheet(byUser.get(userId)),
+            })),
+          });
+        }
       }
       if (body.lines && existing.kind === "RENTAL") {
         await tx.calendarEntryLine.deleteMany({ where: { entryId: id } });
@@ -241,6 +249,17 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
       where: { id },
       include: CALENDAR_ENTRY_INCLUDE,
     });
+    if (existing.kind === "TASK" && body.assigneeIds && entry) {
+      const prev = new Set(existing.assignees.map((row) => row.userId));
+      const added = [...new Set(body.assigneeIds)].filter((userId) => !prev.has(userId));
+      await notifyTelegramTaskAssigned({
+        userIds: added,
+        title: entry.title,
+        date: entry.date,
+        note: entry.note,
+        exceptUserId: session.user.id,
+      });
+    }
     return NextResponse.json(serializeCalendarEntry(entry!));
   } catch (e) {
     if (e instanceof Response) return e;

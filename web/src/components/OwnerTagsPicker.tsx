@@ -5,12 +5,7 @@ import {
   normalizeOwners,
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
-
-const CALENDAR_TAG_COLOR: Record<CatalogOwnerValue, string> = {
-  SHOW_MASTER: "var(--cal-shm)",
-  DIAKOM: "var(--cal-dk)",
-  NE_EVENT: "var(--cal-ne)",
-};
+import { OWNER_FILL } from "@/lib/event-color";
 
 type Props = {
   value: CatalogOwnerValue[];
@@ -64,16 +59,16 @@ export function OwnerTagsPicker({
               onClick={() => toggle(o.value)}
               className={`rounded border px-1.5 py-0.5 text-caption font-medium uppercase tracking-wide transition-colors disabled:cursor-default disabled:opacity-60 ${
                 tinted
-                  ? "text-white"
+                  ? "text-[var(--accent-ink)]"
                   : active
                     ? "border-[var(--solid)] bg-[var(--solid)] text-[var(--on-solid)]"
-                    : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink)] hover:bg-white/10"
+                    : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink)] hover:bg-[var(--header-hover)]"
               }`}
               style={
                 tinted
                   ? {
-                      background: CALENDAR_TAG_COLOR[o.value],
-                      borderColor: CALENDAR_TAG_COLOR[o.value],
+                      background: OWNER_FILL[o.value],
+                      borderColor: OWNER_FILL[o.value],
                     }
                   : undefined
               }

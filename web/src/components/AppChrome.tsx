@@ -9,13 +9,10 @@ import { useBrand } from "@/lib/use-brand";
 import { DatabaseMenu } from "@/components/DatabaseMenu";
 import { SettingsMenu } from "@/components/SettingsMenu";
 import { WarehouseMenu } from "@/components/WarehouseMenu";
+import { HomeScreenPrompt } from "@/components/HomeScreenPrompt";
 import { LayoutDensityToggle } from "@/components/LayoutDensityToggle";
-import {
-  NotificationsBell,
-  useUnreadNotifications,
-} from "@/components/NotificationsBell";
+import { TimesheetButton } from "@/components/TimesheetButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { WhatsNewNote } from "@/components/WhatsNewNote";
 import { NavLink } from "@/components/ui/NavLink";
 import { Button } from "@/components/ui/Button";
 
@@ -90,6 +87,11 @@ function AppNav({
               Мероприятия
             </NavLink>
           ) : null}
+          {has("/timesheet") ? (
+            <NavLink href="/timesheet" className={horizontal ? "whitespace-nowrap" : undefined}>
+              Табель
+            </NavLink>
+          ) : null}
           {has("/payroll") ? (
             <NavLink href="/payroll" className={horizontal ? "whitespace-nowrap" : undefined}>
               Моя ЗП
@@ -113,12 +115,7 @@ function AppNav({
               Статистика
             </NavLink>
           ) : null}
-          {has("/unpaid") ? (
-            <NavLink href="/unpaid" className={horizontal ? "whitespace-nowrap" : undefined}>
-              Неоплаченные
-            </NavLink>
-          ) : null}
-          {has("/calculations") && variant === "top" ? (
+          {has("/calculations") ? (
             <NavLink
               href="/calculations"
               className={horizontal ? "whitespace-nowrap" : undefined}
@@ -165,7 +162,7 @@ function DesktopChromeTools({
   return (
     <div className="flex items-center gap-1">
       <ThemeToggle />
-      <NotificationsBell />
+      <TimesheetButton />
       {userName ? (
         <Link
           href="/profile"
@@ -195,7 +192,7 @@ function DrawerChromeTools({
     <div className="mt-auto flex flex-col gap-1 border-t border-[var(--header-line)] pt-3">
       <div className="flex items-center gap-1">
         <ThemeToggle />
-        <NotificationsBell placement="sidebar" />
+        <TimesheetButton placement="sidebar" />
       </div>
       {userName ? (
         <Link
@@ -249,24 +246,6 @@ function IconCalendar({ className }: { className?: string }) {
   );
 }
 
-function IconBell({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className ?? "h-6 w-6"}
-      aria-hidden
-    >
-      <path d="M6 8a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9" />
-      <path d="M10 21a2 2 0 0 0 4 0" />
-    </svg>
-  );
-}
-
 function IconWallet({ className }: { className?: string }) {
   return (
     <svg
@@ -299,7 +278,6 @@ export function AppChrome({
   const brand = useBrand();
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const unread = useUnreadNotifications();
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -394,9 +372,9 @@ export function AppChrome({
       </div>
 
       <main id="main-content" className="app-main">
-        <WhatsNewNote />
         {children}
       </main>
+      <HomeScreenPrompt />
 
       <nav className="app-bottombar" aria-label="Нижнее меню">
         <Link
@@ -408,23 +386,7 @@ export function AppChrome({
           <IconCalendar />
         </Link>
 
-        <Link
-          href="/notifications"
-          className={`app-bottombar-btn${pathname.startsWith("/notifications") ? " is-active" : ""}`}
-          aria-label={
-            unread > 0 ? `Уведомления, непрочитанных: ${unread}` : "Уведомления"
-          }
-          title="Уведомления"
-        >
-          <span className="relative flex">
-            <IconBell />
-            {unread > 0 ? (
-              <span className="absolute -right-1.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-caption font-bold leading-none text-white shadow-sm">
-                {unread > 99 ? "99+" : unread}
-              </span>
-            ) : null}
-          </span>
-        </Link>
+        <TimesheetButton placement="bottom" />
 
         <Link
           href="/payroll"

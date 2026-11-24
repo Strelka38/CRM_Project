@@ -9,6 +9,8 @@ import {
   groupDesiredQty,
   isFilledSlot,
   montageBudgetFromBlocks,
+  montageQuoteBudget,
+  personnelBudgetByOwner,
   normalizeSpecialtyName,
   pickZoneForNewSlot,
   planSlotSync,
@@ -339,6 +341,140 @@ const blocks = [
 ];
 assert.equal(recommendedMountQty(blocks), 2);
 assert.equal(montageBudgetFromBlocks(blocks, 1), 10000);
+
+const soldByFirm = personnelBudgetByOwner(
+  [
+    {
+      type: "ITEM",
+      name: "Монтажник",
+      itemKind: "PERSONNEL",
+      qty: 2,
+      unitPrice: 5000,
+      dayMode: "FIXED1",
+      owners: ["SHOW_MASTER", "DIAKOM"],
+    },
+    {
+      type: "ITEM",
+      name: "Пусконаладка",
+      itemKind: "SERVICE",
+      qty: 1,
+      unitPrice: 4000,
+      dayMode: "FIXED1",
+      owners: ["NE_EVENT"],
+    },
+    {
+      type: "ITEM",
+      name: "Звукорежиссёр",
+      itemKind: "PERSONNEL",
+      qty: 1,
+      unitPrice: 9000,
+      dayMode: "FIXED1",
+      owners: ["DIAKOM"],
+    },
+  ],
+  1,
+  "MOUNT",
+);
+assert.equal(soldByFirm.total, 14000);
+assert.equal(soldByFirm.byCompany.SHOW_MASTER, 5000);
+assert.equal(soldByFirm.byCompany.DIAKOM, 5000);
+assert.equal(soldByFirm.byCompany.NE_EVENT, 4000);
+const shiftBudget = personnelBudgetByOwner(
+  [
+    {
+      type: "ITEM",
+      name: "Звукорежиссёр",
+      itemKind: "PERSONNEL",
+      qty: 1,
+      unitPrice: 9000,
+      dayMode: "FIXED1",
+      owners: ["DIAKOM"],
+    },
+  ],
+  1,
+  "EVENT",
+);
+assert.equal(shiftBudget.total, 9000);
+assert.equal(shiftBudget.byCompany.DIAKOM, 9000);
+
+const quoteMontage = montageQuoteBudget(
+  [
+    {
+      type: "ITEM",
+      name: "Монтажник",
+      itemKind: "PERSONNEL",
+      qty: 1,
+      unitPrice: 5000,
+      dayMode: "FIXED1",
+      owners: ["SHOW_MASTER"],
+    },
+    {
+      type: "ITEM",
+      name: "Линейный массив",
+      itemKind: "EQUIPMENT",
+      qty: 2,
+      unitPrice: 10000,
+      dayMode: "FULL_DAYS",
+      montageCost: 1500,
+      owners: ["DIAKOM"],
+    },
+    {
+      type: "ITEM",
+      name: "Монтаж сцены",
+      itemKind: "SERVICE",
+      qty: 1,
+      unitPrice: 8000,
+      dayMode: "FIXED1",
+      formsMontageTotal: true,
+      montageCost: 500,
+      owners: ["NE_EVENT"],
+    },
+    {
+      type: "ITEM",
+      name: "Звукорежиссёр",
+      itemKind: "PERSONNEL",
+      qty: 1,
+      unitPrice: 9000,
+      dayMode: "FIXED1",
+      formsMontageTotal: true,
+      owners: ["SHOW_MASTER"],
+    },
+    {
+      type: "KIT_HEADER",
+      name: "Комплект света",
+      qty: 2,
+      unitPrice: 0,
+      dayMode: "FIXED1",
+      owners: ["NE_EVENT"],
+      kitComponents: [
+        { montageCost: 400, qty: 3 },
+        { montageCost: 100, qty: 1 },
+      ],
+    },
+  ],
+  3,
+);
+assert.equal(quoteMontage.total, 27600);
+assert.equal(quoteMontage.byCompany.SHOW_MASTER, 14000);
+assert.equal(quoteMontage.byCompany.DIAKOM, 3000);
+assert.equal(quoteMontage.byCompany.NE_EVENT, 10600);
+const flaggedShift = personnelBudgetByOwner(
+  [
+    {
+      type: "ITEM",
+      name: "Звукорежиссёр",
+      itemKind: "PERSONNEL",
+      qty: 1,
+      unitPrice: 9000,
+      dayMode: "FIXED1",
+      formsMontageTotal: true,
+      owners: ["DIAKOM"],
+    },
+  ],
+  1,
+  "EVENT",
+);
+assert.equal(flaggedShift.total, 0);
 
 const zonedDesired = groupDesiredQty([
   { specialtyId: specSound, kind: "EVENT", qty: 1, zoneId: "z1" },

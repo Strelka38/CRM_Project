@@ -11,6 +11,7 @@ import {
 } from "@/lib/calendar-entries";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { requireSession } from "@/lib/session";
+import { notifyTelegramTaskAssigned } from "@/lib/telegram-notify";
 
 let ensureOnce: Promise<void> | null = null;
 
@@ -187,6 +188,16 @@ export async function POST(req: NextRequest) {
       },
       include: CALENDAR_ENTRY_INCLUDE,
     });
+
+    if (body.kind === "TASK") {
+      await notifyTelegramTaskAssigned({
+        userIds: assigneeIds,
+        title: entry.title,
+        date: entry.date,
+        note: entry.note,
+        exceptUserId: session.user.id,
+      });
+    }
 
     return NextResponse.json(serializeCalendarEntry(entry), { status: 201 });
   } catch (e) {

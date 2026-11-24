@@ -12,6 +12,7 @@ export default async function UserEditPage({
   return (
     <EmployeeEditor
       userId={id}
+      selfView={session.user.id === id}
       isManager
       isAdmin={isAdmin(session.user.role)}
       canEditAgency={isManager(session.user.role)}

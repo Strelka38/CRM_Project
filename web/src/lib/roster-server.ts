@@ -1,5 +1,6 @@
 import type { CatalogOwner, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { keepAssigneeTimesheet } from "@/lib/task-timesheet";
 import { dayOffsOverlappingQuote } from "@/lib/day-off-conflicts";
 import { notifyEmployeeOfAssignment } from "@/lib/notifications";
 import { addDays, formatDateKey, parseEventDate, startOfDay } from "@/lib/dates";
@@ -471,10 +472,16 @@ async function entryAssigneeIds(entryId: string): Promise<string[]> {
 
 async function setEntryAssignees(entryId: string, userIds: string[]) {
   const unique = [...new Set(userIds.filter(Boolean))];
+  const prev = await prisma.calendarEntryAssignee.findMany({ where: { entryId } });
+  const byUser = new Map(prev.map((row) => [row.userId, row]));
   await prisma.calendarEntryAssignee.deleteMany({ where: { entryId } });
   if (unique.length === 0) return;
   await prisma.calendarEntryAssignee.createMany({
-    data: unique.map((userId) => ({ entryId, userId })),
+    data: unique.map((userId) => ({
+      entryId,
+      userId,
+      ...keepAssigneeTimesheet(byUser.get(userId)),
+    })),
   });
 }
 

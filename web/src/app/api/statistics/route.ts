@@ -12,9 +12,12 @@ import { calcAssignmentPay } from "@/lib/payroll";
 import {
   formatPeriodLabel,
   getPeriodRange,
+  getYearMonthRange,
   parseStatsPeriod,
+  parseYearMonth,
 } from "@/lib/period";
 import { calcByZones, blocksInActiveZones } from "@/lib/quote-calc";
+import { blockItemKind } from "@/lib/quote-defaults";
 import { buildFreelancerExpenseInputs } from "@/lib/calc-labor";
 import {
   amountsFromOverride,
@@ -32,7 +35,10 @@ export async function GET(req: NextRequest) {
 
     const period = parseStatsPeriod(req.nextUrl.searchParams.get("period"));
     const userId = req.nextUrl.searchParams.get("userId") || "";
-    const { from, to } = getPeriodRange(period);
+    const { from, to } =
+      period === "month"
+        ? getYearMonthRange(parseYearMonth(req.nextUrl.searchParams.get("ym")))
+        : getPeriodRange(period);
 
     const dateFilter = { eventDate: { gte: from, lt: to } };
 
@@ -168,7 +174,7 @@ export async function GET(req: NextRequest) {
     const projects = quotes.map((q) => {
       const blockInputs = q.blocks.map((b) => ({
         ...b,
-        itemKind: b.catalogItem?.itemKind ?? null,
+        itemKind: blockItemKind(b),
       }));
       const totals = calcByZones(
         q.zones,
@@ -207,6 +213,8 @@ export async function GET(req: NextRequest) {
         q.calcLineOverrides,
       );
       const companyCalc = computeQuoteCalculation({
+        cashless: q.cashless,
+        cashlessPercent: q.cashlessPercent,
         durationDays: q.durationDays,
         discountPercent: q.discountPercent,
         lines,

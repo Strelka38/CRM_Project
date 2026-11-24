@@ -17,11 +17,13 @@ import { CalendarEntryModal } from "@/components/CalendarEntryModal";
 import { useLayoutDensity } from "@/components/LayoutDensityProvider";
 import { ProjectModal } from "@/components/ProjectModal";
 import { Button, Modal, SideDrawer } from "@/components/ui";
+import { useRememberedState } from "@/lib/use-view-memory";
 import { cn } from "@/lib/cn";
 import {
   CATALOG_OWNERS,
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
+import { OWNER_FILL } from "@/lib/event-color";
 import {
   addDays,
   formatDateKey,
@@ -175,12 +177,6 @@ function densityForLaneZoom(base: Density, zoom: number): Density {
 }
 
 const KIND_ORDER: RosterKind[] = ["EVENT", "RENTAL", "TASK"];
-
-const OWNER_CHIP_COLORS: Record<CatalogOwnerValue, string> = {
-  SHOW_MASTER: "#0f69b1",
-  DIAKOM: "#009ee3",
-  NE_EVENT: "#4371ea",
-};
 
 type ScheduleConflict = {
   quoteId: string;
@@ -555,13 +551,17 @@ export function RosterView() {
   const [items, setItems] = useState<RosterItem[]>([]);
   const [people, setPeople] = useState<RosterPerson[]>([]);
   const [freelancers, setFreelancers] = useState<RosterPerson[]>([]);
-  const [peopleKind, setPeopleKind] = useState<"staff" | "freelancer">("staff");
-  const [kinds, setKinds] = useState<Record<RosterKind, boolean>>({
-    EVENT: true,
-    RENTAL: true,
-    TASK: true,
-  });
-  const [ownerFilter, setOwnerFilter] = useState<Record<CatalogOwnerValue, boolean>>({
+  const [peopleKind, setPeopleKind] = useRememberedState<"staff" | "freelancer">(
+    "roster.peopleKind",
+    "staff",
+  );
+  const [kinds, setKinds] = useRememberedState<Record<RosterKind, boolean>>(
+    "roster.kinds",
+    { EVENT: true, RENTAL: true, TASK: true },
+  );
+  const [ownerFilter, setOwnerFilter] = useRememberedState<
+    Record<CatalogOwnerValue, boolean>
+  >("roster.owners", {
     SHOW_MASTER: true,
     DIAKOM: true,
     NE_EVENT: true,
@@ -1593,7 +1593,7 @@ export function RosterView() {
           <FilterChip
             key={owner.value}
             label={owner.short}
-            color={OWNER_CHIP_COLORS[owner.value]}
+            color={OWNER_FILL[owner.value]}
             active={ownerFilter[owner.value]}
             title={`Мероприятия менеджеров ${owner.label}`}
             onToggle={() =>
@@ -1644,7 +1644,7 @@ export function RosterView() {
                     key={`wd-${formatDateKey(day)}`}
                     className={cn(
                       "py-1.5 text-center text-caption font-medium uppercase tracking-wider",
-                      weekend ? "text-rose-400" : "text-[var(--muted)]",
+                      weekend ? "text-weekend" : "text-[var(--muted)]",
                     )}
                   >
                     {wd}
@@ -1693,7 +1693,7 @@ export function RosterView() {
                         !isSelected &&
                           !isToday &&
                           weekend &&
-                          "text-rose-400",
+                          "text-weekend",
                         !isSelected &&
                           !isToday &&
                           !weekend &&
@@ -1852,7 +1852,7 @@ export function RosterView() {
                             ? "var(--muted)"
                             : seg.item.vacant
                               ? seg.item.color
-                              : "#fff",
+                              : "var(--accent-ink)",
                           borderRadius: softMark
                             ? "0"
                             : `${radiusLeft} ${radiusRight} ${radiusRight} ${radiusLeft}`,

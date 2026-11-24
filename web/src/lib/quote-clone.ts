@@ -1,11 +1,11 @@
-import type { BlockType, DayMode } from "@prisma/client";
+import type { BlockType, DayMode, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { parseEventDate } from "@/lib/dates";
 import { nextProposalNumber } from "@/lib/proposal-number";
 import { toPrismaDayMode } from "@/lib/quote-calc";
 import { DEFAULT_QUOTE_NOTES } from "@/lib/commercial-terms";
 import { DEFAULT_CASHLESS_PERCENT } from "@/lib/pricing";
-import { defaultQuoteZones } from "@/lib/quote-defaults";
+import { defaultQuoteZones, parseItemKind } from "@/lib/quote-defaults";
 import {
   defaultDemountDate,
   defaultMountDate,
@@ -69,6 +69,7 @@ export function extractStructure(quote: {
     catalogItemId?: string | null;
     kitId?: string | null;
     zoneId?: string | null;
+    itemKind?: string | null;
   }>;
 }): QuoteStructurePayload {
   const zones = [...quote.zones]
@@ -91,6 +92,7 @@ export function extractStructure(quote: {
     dayCoefOverride: b.dayCoefOverride ?? null,
     catalogItemId: b.catalogItemId ?? null,
     kitId: b.kitId ?? null,
+    itemKind: b.itemKind ?? null,
     zoneIndex: zoneIndexById.get(b.zoneId || "") ?? 0,
   }));
   return { zones, blocks };
@@ -151,6 +153,7 @@ export async function createQuoteFromStructure(
           id: zoneIds[i],
           name: z.name,
           sortOrder: z.sortOrder ?? i,
+          ...(z.pricing ? { pricing: z.pricing as Prisma.InputJsonValue } : {}),
         })),
       },
       blocks: {
@@ -172,6 +175,7 @@ export async function createQuoteFromStructure(
             dayCoefOverride: b.dayCoefOverride ?? null,
             catalogItemId: b.catalogItemId ?? null,
             kitId: b.kitId ?? null,
+            itemKind: parseItemKind(b.itemKind),
           };
         }),
       },

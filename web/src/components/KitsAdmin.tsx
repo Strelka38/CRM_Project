@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { DataCards, SortableTh, useTableSort } from "@/components/ui";
+import {
+  DataCards,
+  RowCheckbox,
+  SortableTh,
+  TableColumns,
+  useShiftRange,
+  useTableSort,
+} from "@/components/ui";
 import {
   DirectoryAddButton,
   DirectoryCsvMenu,
@@ -95,6 +102,7 @@ export function KitsAdmin() {
     );
   });
   const { sorted, sort, onSort } = useTableSort(filtered, kitSortValue);
+  const applyRange = useShiftRange();
 
   function toggleAll() {
     const ids = filtered.map((k) => k.id);
@@ -102,13 +110,15 @@ export function KitsAdmin() {
     setSelected(all ? new Set() : new Set(ids));
   }
 
-  function toggleOne(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function toggleOne(id: string, shiftKey = false) {
+    setSelected((prev) =>
+      applyRange(
+        sorted.map((row) => row.id),
+        prev,
+        id,
+        shiftKey,
+      ),
+    );
   }
 
   async function bulk(action: "delete" | "copy") {
@@ -316,7 +326,10 @@ export function KitsAdmin() {
           />
         </div>
 
-        <div className="data-table-shell hidden overflow-x-auto md:block">
+        <TableColumns
+          tableId="kits"
+          className="data-table-shell hidden overflow-x-auto md:block"
+        >
           <table className="data-table w-full text-left text-sm">
             <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
               <tr>
@@ -368,14 +381,13 @@ export function KitsAdmin() {
                   }`}
                 >
                   <td className="px-3 py-2 text-left">
-                    <input
-                      type="checkbox"
+                    <RowCheckbox
                       checked={selected.has(kit.id)}
-                      onChange={() => toggleOne(kit.id)}
-                      aria-label={`Выбрать ${kit.name}`}
+                      label={`Выбрать ${kit.name}`}
+                      onToggle={(shiftKey) => toggleOne(kit.id, shiftKey)}
                     />
                   </td>
-                  <td className="px-3 py-2 text-left">
+                  <td data-col="name" className="px-3 py-2 text-left">
                     <button
                       type="button"
                       className="text-left font-medium text-[var(--ink)] hover:underline"
@@ -394,13 +406,13 @@ export function KitsAdmin() {
                       {kit.components.length > 3 ? "…" : ""}
                     </p>
                   </td>
-                  <td className="px-3 py-2 text-left text-[var(--muted)]">
+                  <td data-col="category" className="px-3 py-2 text-left text-[var(--muted)]">
                     {kit.category?.path || "—"}
                   </td>
-                  <td className="px-3 py-2 text-left tabular-nums">
+                  <td data-col="parts" className="px-3 py-2 text-left tabular-nums">
                     {kit.components.length}
                   </td>
-                  <td className="px-3 py-2 text-left tabular-nums">
+                  <td data-col="price" className="px-3 py-2 text-left tabular-nums">
                     {formatMoney(kit.computedPrice)}
                   </td>
                   <td className="px-3 py-2 text-left">
@@ -425,7 +437,7 @@ export function KitsAdmin() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableColumns>
       </section>
 
       <KitEditorModal

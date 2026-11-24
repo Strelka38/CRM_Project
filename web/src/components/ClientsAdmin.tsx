@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { DataCards, SortableTh, useTableSort } from "@/components/ui";
+import {
+  DataCards,
+  RowCheckbox,
+  SortableTh,
+  TableColumns,
+  useShiftRange,
+  useTableSort,
+} from "@/components/ui";
 import {
   DirectoryAddButton,
   DirectoryCardLink,
@@ -17,6 +24,7 @@ import {
 } from "@/components/DirectoryToolbar";
 import { LegalCardImport } from "@/components/LegalCardImport";
 import { cn } from "@/lib/cn";
+import { useRememberedState } from "@/lib/use-view-memory";
 
 type ClientRow = {
   id: string;
@@ -60,7 +68,7 @@ export function ClientsAdmin() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useRememberedState("clients.q", "");
   const [showCreate, setShowCreate] = useState(false);
   const [showCardImport, setShowCardImport] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -69,7 +77,8 @@ export function ClientsAdmin() {
   const [csvMessage, setCsvMessage] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const csvImportRef = useRef<HTMLInputElement>(null);
-  const { sorted, sort, onSort } = useTableSort(clients, clientSortValue);
+  const { sorted, sort, onSort } = useTableSort(clients, clientSortValue, "clients.sort");
+  const applyRange = useShiftRange();
 
   async function load(search = q) {
     const params = new URLSearchParams();
@@ -90,12 +99,7 @@ export function ClientsAdmin() {
   }
 
   useEffect(() => {
-    void load("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    const t = setTimeout(() => void load(q), 250);
+    const t = setTimeout(() => void load(q), q.trim() ? 250 : 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
@@ -138,13 +142,15 @@ export function ClientsAdmin() {
     setSelected(all ? new Set() : new Set(ids));
   }
 
-  function toggleOne(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function toggleOne(id: string, shiftKey = false) {
+    setSelected((prev) =>
+      applyRange(
+        sorted.map((row) => row.id),
+        prev,
+        id,
+        shiftKey,
+      ),
+    );
   }
 
   async function bulk(action: "delete" | "copy") {
@@ -452,7 +458,10 @@ export function ClientsAdmin() {
           />
         </div>
 
-        <div className="data-table-shell hidden overflow-x-auto md:block">
+        <TableColumns
+          tableId="clients"
+          className="data-table-shell hidden overflow-x-auto md:block"
+        >
           <table className="data-table w-full text-left text-sm">
             <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
               <tr>
@@ -511,14 +520,13 @@ export function ClientsAdmin() {
                   }`}
                 >
                   <td className="px-3 py-2 text-left">
-                    <input
-                      type="checkbox"
+                    <RowCheckbox
                       checked={selected.has(c.id)}
-                      onChange={() => toggleOne(c.id)}
-                      aria-label={`Выбрать ${c.companyName}`}
+                      label={`Выбрать ${c.companyName}`}
+                      onToggle={(shiftKey) => toggleOne(c.id, shiftKey)}
                     />
                   </td>
-                  <td className="px-3 py-2 text-left">
+                  <td data-col="company" className="px-3 py-2 text-left">
                     {c.companyName}
                     {legalHint(c) ? (
                       <span className="mt-0.5 block text-xs text-[var(--muted)]">
@@ -526,12 +534,12 @@ export function ClientsAdmin() {
                       </span>
                     ) : null}
                   </td>
-                  <td className="px-3 py-2 text-left">{c.contactName || "—"}</td>
-                  <td className="px-3 py-2 text-left">{c.phone || "—"}</td>
-                  <td className="px-3 py-2 text-left tabular-nums">
+                  <td data-col="contact" className="px-3 py-2 text-left">{c.contactName || "—"}</td>
+                  <td data-col="phone" className="px-3 py-2 text-left">{c.phone || "—"}</td>
+                  <td data-col="quotes" className="px-3 py-2 text-left tabular-nums">
                     {c._count?.quotes ?? 0}
                   </td>
-                  <td className="px-3 py-2 text-left">
+                  <td data-col="status" className="px-3 py-2 text-left">
                     <button
                       type="button"
                       onClick={() => void patchClient(c.id, { active: !c.active })}
@@ -559,7 +567,7 @@ export function ClientsAdmin() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableColumns>
       </section>
 
       <ConfirmDialog

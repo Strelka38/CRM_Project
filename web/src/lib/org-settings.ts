@@ -7,7 +7,6 @@ export type { CurrencyId, DeficitScope };
 
 const KEY = {
   currency: "org.currency",
-  showWhatsNew: "org.showWhatsNew",
   deficitScope: "org.deficitScope",
   specPrint: "org.specPrint",
   kpDefaultTemplateId: "org.kpDefaultTemplateId",
@@ -15,7 +14,6 @@ const KEY = {
 
 export type OrgSettings = {
   currency: CurrencyId;
-  showWhatsNew: boolean;
   deficitScope: DeficitScope;
   specPrint: SpecPrintSettings;
   kpDefaultTemplateId: string;
@@ -23,7 +21,6 @@ export type OrgSettings = {
 
 const DEFAULTS: OrgSettings = {
   currency: "RUB",
-  showWhatsNew: true,
   deficitScope: "period",
   specPrint: parseSpecPrint(null),
   kpDefaultTemplateId: "standard",
@@ -52,7 +49,6 @@ export function parseOrgSettings(
   }
   return {
     currency: currencyOf(map.get(KEY.currency)),
-    showWhatsNew: map.get(KEY.showWhatsNew) !== "0",
     deficitScope: scopeOf(map.get(KEY.deficitScope)),
     specPrint,
     kpDefaultTemplateId: map.get(KEY.kpDefaultTemplateId)?.trim() || "standard",
@@ -83,9 +79,6 @@ async function put(key: string, value: string) {
 
 export async function saveOrgSettings(patch: Partial<OrgSettings>): Promise<OrgSettings> {
   if (patch.currency) await put(KEY.currency, currencyOf(patch.currency));
-  if (typeof patch.showWhatsNew === "boolean") {
-    await put(KEY.showWhatsNew, patch.showWhatsNew ? "1" : "0");
-  }
   if (patch.deficitScope) await put(KEY.deficitScope, scopeOf(patch.deficitScope));
   if (patch.specPrint) await put(KEY.specPrint, JSON.stringify(parseSpecPrint(patch.specPrint)));
   if (typeof patch.kpDefaultTemplateId === "string") {

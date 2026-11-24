@@ -27,8 +27,8 @@ export function rentabilityTone(ratio: number | null): RentabilityTone {
 
 export function rentabilityClass(ratio: number | null): string {
   const tone = rentabilityTone(ratio);
-  if (tone === "green") return "text-emerald-500 dark:text-emerald-400";
-  if (tone === "blue") return "text-sky-500 dark:text-sky-400";
+  if (tone === "green") return "text-success";
+  if (tone === "blue") return "text-accent";
   if (tone === "red") return "text-[var(--danger)]";
   return "text-[var(--muted)]";
 }

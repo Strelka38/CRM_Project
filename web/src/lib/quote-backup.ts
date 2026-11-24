@@ -26,6 +26,7 @@ import {
 } from "@/lib/database-backup-format";
 import { parseLifecycleStatus } from "@/lib/lifecycle";
 import { DEFAULT_CASHLESS_PERCENT } from "@/lib/pricing";
+import { parseItemKind } from "@/lib/quote-defaults";
 import { parseZonePricing } from "@/lib/zone-pricing";
 import {
   defaultDemountDate,
@@ -113,6 +114,121 @@ function pickEnum<T extends string>(
 function ownersOf(v: unknown): CatalogOwner[] {
   if (!Array.isArray(v)) return [];
   return v.filter((x): x is CatalogOwner => isCatalogOwnerValue(x));
+}
+
+export type StaffFioUser = {
+  id: string;
+  name?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  patronymic?: string | null;
+};
+
+/** Фамилия Имя Отчество. Поле name — запасной вариант, если части не заполнены. */
+export function personFio(user: {
+  name?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  patronymic?: string | null;
+}): string {
+  const parts = [user.lastName, user.firstName, user.patronymic]
+    .map((part) => String(part || "").trim())
+    .filter(Boolean);
+  if (parts.length) return parts.join(" ");
+  return String(user.name || "").trim().replace(/\s+/g, " ");
+}
+
+export function fioMatchKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/\s+/g, " ");
+}
+
+/** Ключ → id. null значит, что на одно ФИО нашлось несколько разных людей. */
+export function indexUsersByFio(
+  users: StaffFioUser[],
+): Map<string, string | null> {
+  const map = new Map<string, string | null>();
+  function add(raw: string, id: string) {
+    const key = fioMatchKey(raw);
+    if (!key) return;
+    const prev = map.get(key);
+    if (prev === undefined) map.set(key, id);
+    else if (prev !== id) map.set(key, null);
+  }
+  for (const user of users) {
+    add(personFio(user), user.id);
+    add(String(user.name || ""), user.id);
+  }
+  return map;
+}
+
+export function resolveImportedStaff(input: {
+  mappedUserId: string | null;
+  userName: string;
+  freelancerName: string;
+  isFreelancer: boolean;
+  rateOverride: number | null;
+  owners: CatalogOwner[];
+  userOwners: CatalogOwner[];
+  usersByFio: Map<string, string | null>;
+}): {
+  userId: string | null;
+  isFreelancer: boolean;
+  freelancerName: string;
+  rateOverride: number | null;
+  owners: CatalogOwner[];
+} {
+  const fio = input.userName.trim().replace(/\s+/g, " ");
+  const key = fioMatchKey(fio);
+  const hit = key ? input.usersByFio.get(key) : undefined;
+  if (hit) {
+    return {
+      userId: hit,
+      isFreelancer: false,
+      freelancerName: "",
+      rateOverride: input.rateOverride,
+      owners: input.owners,
+    };
+  }
+  if (fio) {
+    const owners = input.owners.length ? input.owners : input.userOwners;
+    return {
+      userId: null,
+      isFreelancer: true,
+      freelancerName: fio,
+      rateOverride: 0,
+      owners,
+    };
+  }
+  if (input.mappedUserId) {
+    return {
+      userId: input.mappedUserId,
+      isFreelancer: false,
+      freelancerName: "",
+      rateOverride: input.rateOverride,
+      owners: input.owners,
+    };
+  }
+  const freelanceName = input.freelancerName.trim().replace(/\s+/g, " ");
+  if (input.isFreelancer || freelanceName) {
+    return {
+      userId: null,
+      isFreelancer: true,
+      freelancerName: freelanceName,
+      rateOverride: input.rateOverride,
+      owners: input.owners.length ? input.owners : input.userOwners,
+    };
+  }
+  return {
+    userId: null,
+    isFreelancer: false,
+    freelancerName: "",
+    rateOverride: input.rateOverride,
+    owners: input.owners,
+  };
 }
 
 function notesOf(v: unknown): string[] {
@@ -285,7 +401,21 @@ export async function collectQuoteTables(): Promise<QuotePackTables> {
     prisma.quote.findMany({ orderBy: { createdAt: "asc" } }),
     prisma.quoteZone.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.quoteBlock.findMany({ orderBy: { sortOrder: "asc" } }),
-    prisma.quoteAssignment.findMany({ orderBy: { createdAt: "asc" } }),
+    prisma.quoteAssignment.findMany({
+      orderBy: { createdAt: "asc" },
+      include: {
+        user: {
+          select: {
+            name: true,
+            firstName: true,
+            lastName: true,
+            patronymic: true,
+            owners: true,
+          },
+        },
+        specialty: { select: { name: true } },
+      },
+    }),
     prisma.quoteCalcShare.findMany(),
     prisma.quoteCalcLineOverride.findMany(),
     prisma.quoteExtraExpense.findMany({ orderBy: { sortOrder: "asc" } }),
@@ -298,12 +428,22 @@ export async function collectQuoteTables(): Promise<QuotePackTables> {
     prisma.specRevision.findMany({ orderBy: { createdAt: "asc" } }),
   ]);
 
+  const quoteAssignmentsNamed = quoteAssignments.map((row) => {
+    const { user, specialty, ...rest } = row;
+    return {
+      ...rest,
+      userName: user ? personFio(user) : "",
+      userOwners: user?.owners ?? [],
+      specialtyName: specialty?.name ?? "",
+    };
+  });
+
   return JSON.parse(
     JSON.stringify({
       quotes,
       quoteZones,
       quoteBlocks,
-      quoteAssignments,
+      quoteAssignments: quoteAssignmentsNamed,
       quoteCalcShares,
       quoteCalcLineOverrides,
       quoteExtraExpenses,
@@ -515,6 +655,9 @@ async function importQuoteBlocks(
       dayCoefOverride: optNum(rec.dayCoefOverride),
       catalogItemId: catalogDump ? mapped(itemIds, catalogDump) : null,
       kitId: kitDump ? mapped(kitIds, kitDump) : null,
+      itemKind: parseItemKind(
+        typeof rec.itemKind === "string" ? rec.itemKind : null,
+      ),
       createdAt: asDate(rec.createdAt),
     });
   }
@@ -532,11 +675,32 @@ async function importQuoteAssignments(
   counts: DatabaseBackupCounts,
   warnings: string[],
 ) {
+  const [people, specialties] = await Promise.all([
+    tx.user.findMany({
+      select: {
+        id: true,
+        name: true,
+        firstName: true,
+        lastName: true,
+        patronymic: true,
+      },
+    }),
+    tx.specialty.findMany({ select: { id: true, name: true } }),
+  ]);
+  const usersByFio = indexUsersByFio(people);
+  const specialtyByName = new Map<string, string>();
+  for (const specialty of specialties) {
+    const key = fioMatchKey(specialty.name);
+    if (key && !specialtyByName.has(key)) specialtyByName.set(key, specialty.id);
+  }
   const rows: Prisma.QuoteAssignmentCreateManyInput[] = [];
   for (const rec of rowsOf(raw)) {
     const id = requireId(rec);
     const quoteId = mapped(quoteIds, str(rec.quoteId));
-    const specialtyId = mapped(specialtyIds, str(rec.specialtyId));
+    let specialtyId = mapped(specialtyIds, str(rec.specialtyId));
+    if (!specialtyId) {
+      specialtyId = specialtyByName.get(fioMatchKey(str(rec.specialtyName))) ?? null;
+    }
     if (!id || !quoteId) {
       warnings.push("Пропущен запрос на персонал без сметы");
       continue;
@@ -545,19 +709,30 @@ async function importQuoteAssignments(
       warnings.push(`Назначение ${id}: специальность не найдена`);
       continue;
     }
+    const person = resolveImportedStaff({
+      mappedUserId: mapped(userIds, str(rec.userId)),
+      userName: str(rec.userName),
+      freelancerName: str(rec.freelancerName),
+      isFreelancer: bool(rec.isFreelancer, false),
+      rateOverride: optNum(rec.rateOverride),
+      owners: ownersOf(rec.owners),
+      userOwners: ownersOf(rec.userOwners),
+      usersByFio,
+    });
     rows.push({
       id,
       quoteId,
-      userId: mapped(userIds, str(rec.userId)),
+      userId: person.userId,
       specialtyId,
       payMode: pickEnum(rec.payMode, PAY_MODES, "SHIFT"),
       hours: optNum(rec.hours),
-      rateOverride: optNum(rec.rateOverride),
+      rateOverride: person.rateOverride,
       bonus: num(rec.bonus, 0),
       montageAmount: num(rec.montageAmount, 0),
-      isFreelancer: bool(rec.isFreelancer, false),
-      freelancerName: str(rec.freelancerName),
-      owners: ownersOf(rec.owners),
+      employeeNote: str(rec.employeeNote).slice(0, 500),
+      isFreelancer: person.isFreelancer,
+      freelancerName: person.freelancerName,
+      owners: person.owners,
       kind: pickEnum(rec.kind, ASSIGNMENT_KINDS, "EVENT"),
       zoneId: mapped(zoneIds, str(rec.zoneId)),
       dayIndex: rec.dayIndex == null ? null : int(rec.dayIndex, 1),
@@ -633,10 +808,13 @@ async function importQuoteCalcLineOverrides(
   }
 }
 
+const EXPENSE_PAYEE_KINDS = ["NONE", "RENTAL", "COMPENSATION"] as const;
+
 async function importQuoteExtraExpenses(
   tx: Prisma.TransactionClient,
   raw: unknown[],
   quoteIds: IdMap,
+  userIds: IdMap,
   counts: DatabaseBackupCounts,
   warnings: string[],
 ) {
@@ -659,6 +837,8 @@ async function importQuoteExtraExpenses(
         amountShowMaster: num(rec.amountShowMaster, 0),
         amountDiakom: num(rec.amountDiakom, 0),
         amountNeEvent: num(rec.amountNeEvent, 0),
+        payeeKind: pickEnum(rec.payeeKind, EXPENSE_PAYEE_KINDS, "NONE"),
+        userId: mapped(userIds, str(rec.userId)),
         sortOrder: int(rec.sortOrder, 0),
         createdAt: asDate(rec.createdAt),
       },
@@ -858,6 +1038,7 @@ export async function applyQuoteTables(
     tx,
     rowsOf(tables.quoteExtraExpenses),
     quoteIds,
+    ctx.userIds,
     counts,
     warnings,
   );

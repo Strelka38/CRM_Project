@@ -184,7 +184,7 @@ export function SpecCards({
             className={cn(
               "rounded-sm border bg-[var(--panel)]",
               shortfall > 0
-                ? "border-amber-500/40 bg-amber-500/5"
+                ? "border-warning/40 bg-warning/5"
                 : "border-[var(--line)]",
               line.hidden && "opacity-40",
             )}
@@ -198,7 +198,7 @@ export function SpecCards({
               >
                 <span className="flex min-w-0 items-baseline gap-1">
                   {line.kitName ? (
-                    <span className="shrink-0 text-[9px] font-medium uppercase tracking-wide text-[var(--accent)]">
+                    <span className="shrink-0 text-caption font-medium uppercase tracking-wide text-accent">
                       компл.
                     </span>
                   ) : null}
@@ -206,7 +206,7 @@ export function SpecCards({
                     {displayName(line)}
                   </span>
                 </span>
-                <span className="block truncate tabular-nums text-[10px] text-[var(--muted)]">
+                <span className="block truncate tabular-nums text-caption text-[var(--muted)]">
                   {line.qty} шт
                   {line.ownerLabel ? ` · ${line.ownerLabel}` : ""}
                   {line.comment ? ` · ${line.comment}` : ""}
@@ -217,7 +217,7 @@ export function SpecCards({
               ) : null}
             </div>
             {shortfall > 0 ? (
-              <p className="border-t border-amber-500/30 px-1.5 py-0.5 text-[10px] text-amber-600 dark:text-amber-400">
+              <p className="border-t border-warning/30 px-1.5 py-0.5 text-caption text-warning">
                 Не хватает {shortfall} — нужна субаренда
               </p>
             ) : null}
@@ -354,7 +354,7 @@ function SpecLineSheet({
         </label>
 
         {shortfall > 0 ? (
-          <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-600 dark:text-amber-400">
+          <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
             На складе не хватает {shortfall}. Спека сохранится — нехватку
             закрывают субарендой.
           </p>

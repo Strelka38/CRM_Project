@@ -1,0 +1,1 @@
+ALTER TABLE "TimesheetMonthClose" ADD COLUMN IF NOT EXISTS "importedSalary" DOUBLE PRECISION;

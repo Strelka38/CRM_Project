@@ -1,6 +1,9 @@
 import { cache } from "react";
 import { auth } from "./auth";
 import { prisma } from "./db";
+import { readUserFinanceGrant } from "./finance-grant";
+import { isSuperAdmin } from "./super-admin";
+import type { CatalogOwnerValue } from "./catalog-owner";
 import { getRolePermissionOverrides } from "./role-permissions";
 import {
   roleHasPermission,
@@ -120,6 +123,12 @@ export async function requireAdmin() {
   return denyIf(session, isAdmin(session.user.role));
 }
 
+/** Личные доступы. Обычный админ сюда не проходит. */
+export async function requireSuperAdmin() {
+  const session = await requireSession();
+  return denyIf(session, await isSuperAdmin(session.user.id));
+}
+
 /** Spec edit: manager or brigadier. */
 export async function requireSpecEditor() {
   const session = await requireSession();
@@ -194,15 +203,36 @@ export async function requireSection(id: PermissionId) {
   );
 }
 
-/** Раздел «Оплаты»: флаг в карточке пользователя, включает админ. */
+/** Раздел «Оплаты»: личный флаг, включает суперадмин. */
 export async function requirePaymentsAccess() {
   const session = await requireSession();
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: { canAccessPayments: true },
-  });
-  if (!user?.canAccessPayments) {
+  const grant = await readUserFinanceGrant(session.user.id);
+  if (!grant?.canAccessPayments) {
     throw jsonError("Forbidden", 403);
   }
   return session;
+}
+
+/**
+ * Калькуляции: роль (менеджер) или личный флаг админа.
+ * firmScope null — без сужения. Личный флаг сужает и менеджера до выбранных фирм.
+ */
+export async function requireCalculationsAccess(): Promise<{
+  session: Awaited<ReturnType<typeof requireSession>>;
+  firmScope: CatalogOwnerValue[] | null;
+}> {
+  const session = await requireSession();
+  const roleOk = roleHasPermission(
+    session.user.role,
+    "section.calculations",
+    session.permissions,
+  );
+  const personal = await readUserFinanceGrant(session.user.id);
+  if (!roleOk && !personal?.canAccessCalculations) {
+    throw jsonError("Forbidden", 403);
+  }
+  if (personal?.canAccessCalculations) {
+    return { session, firmScope: personal.owners };
+  }
+  return { session, firmScope: null };
 }

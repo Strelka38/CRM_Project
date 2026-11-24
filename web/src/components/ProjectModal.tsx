@@ -12,6 +12,7 @@ import {
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { DuplicateQuoteModal } from "@/components/QuoteTemplateActions";
+import { SpecPdfPreview } from "@/components/SpecPdfPreview";
 import { SideDrawer } from "@/components/ui/SideDrawer";
 import { AutoTextarea, PeekHeader, lifecycleLabel } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -73,6 +74,7 @@ type Project = {
   canManageAssignments?: boolean;
   canEditBrief?: boolean;
   canEditSchedule?: boolean;
+  canEditSpec?: boolean;
   canManageAttachments?: boolean;
 };
 
@@ -328,6 +330,7 @@ export function ProjectModal({
   const [briefError, setBriefError] = useState("");
   const [scheduleError, setScheduleError] = useState("");
   const [scheduleSaving, setScheduleSaving] = useState(false);
+  const [specPreview, setSpecPreview] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const chatImageRef = useRef<HTMLInputElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -387,6 +390,10 @@ export function ProjectModal({
     if (!open || !quoteId) return;
     void load();
   }, [load, open, quoteId]);
+
+  useEffect(() => {
+    if (!open) setSpecPreview(false);
+  }, [open]);
 
   useEffect(() => {
     setEditing(false);
@@ -1097,12 +1104,22 @@ export function ProjectModal({
                       </Link>
                     </>
                   )}
-                  <Link
-                    href={`/quotes/${project.id}/spec`}
-                    className="rounded-md bg-[var(--accent)] px-3 py-2 text-sm text-white"
-                  >
-                    Спецификация
-                  </Link>
+                  {project.canEditSpec ? (
+                    <Link
+                      href={`/quotes/${project.id}/spec`}
+                      className="rounded-md bg-[var(--accent)] px-3 py-2 text-sm text-white"
+                    >
+                      Спецификация
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      className="rounded-md bg-[var(--accent)] px-3 py-2 text-sm text-white"
+                      onClick={() => setSpecPreview(true)}
+                    >
+                      Спецификация
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1246,6 +1263,14 @@ export function ProjectModal({
           )}
         </div>
       </SideDrawer>
+
+      {specPreview && quoteId ? (
+        <SpecPdfPreview
+          quoteId={quoteId}
+          mode="modal"
+          onClose={() => setSpecPreview(false)}
+        />
+      ) : null}
 
       {preview && (
         <div

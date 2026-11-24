@@ -14,20 +14,28 @@ export const EVENT_COLOR_IDS = [
 
 export type EventColorId = (typeof EVENT_COLOR_IDS)[number];
 
+export const OWNER_FILL: Record<CatalogOwnerValue, string> = {
+  SHOW_MASTER: "var(--cal-shm)",
+  DIAKOM: "var(--cal-dk)",
+  NE_EVENT: "var(--cal-ne)",
+};
+
+const ON_FILL = "var(--accent-ink)";
+
 export const EVENT_COLOR_PRESETS: Record<
   EventColorId,
   { label: string; fill: string; ink: string }
 > = {
-  violet: { label: "Фиолетовый", fill: "var(--cal-ne)", ink: "#fff" },
-  blue: { label: "Голубой", fill: "var(--cal-dk)", ink: "var(--accent-ink)" },
-  yellow: { label: "Жёлтый", fill: "var(--cal-shm)", ink: "#fff" },
+  violet: { label: "Фиолетовый", fill: "var(--cal-ne)", ink: ON_FILL },
+  blue: { label: "Голубой", fill: "var(--cal-dk)", ink: ON_FILL },
+  yellow: { label: "Жёлтый", fill: "var(--cal-shm)", ink: ON_FILL },
   green: {
     label: "Зелёный",
     fill: "var(--cal-green)",
-    ink: "#fff",
+    ink: ON_FILL,
   },
-  rose: { label: "Розовый", fill: "var(--cal-rose)", ink: "#fff" },
-  teal: { label: "Бирюзовый", fill: "var(--cal-teal)", ink: "#fff" },
+  rose: { label: "Розовый", fill: "var(--cal-rose)", ink: ON_FILL },
+  teal: { label: "Бирюзовый", fill: "var(--cal-teal)", ink: ON_FILL },
 };
 
 export function isEventColorId(value: string): value is EventColorId {
@@ -52,7 +60,7 @@ export function resolveEventColor(
   const explicit =
     eventColor && isEventColorId(eventColor) ? eventColor : null;
   const id = explicit ?? defaultEventColorId(owners);
-  if (!id) return { id: null, fill: "", ink: "#fff" };
+  if (!id) return { id: null, fill: "", ink: ON_FILL };
   const preset = EVENT_COLOR_PRESETS[id];
   return { id, fill: preset.fill, ink: preset.ink };
 }

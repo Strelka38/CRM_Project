@@ -2,8 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRememberedState } from "@/lib/use-view-memory";
 import { formatMoney } from "@/lib/format";
-import { STATS_PERIODS, type StatsPeriod } from "@/lib/period";
+import {
+  STATS_PERIODS,
+  parseYearMonth,
+  toYearMonthParam,
+  type StatsPeriod,
+  type YearMonth,
+} from "@/lib/period";
 import {
   CompaniesProfitChart,
   EmployeeDetailChart,
@@ -12,7 +19,7 @@ import {
   ProfitStructureChart,
   ProjectsBarChart,
 } from "@/components/StatisticsCharts";
-import { Card, EmptyState, PageHeader, SortableTh, StatusBadge, lifecycleLabel, useTableSort } from "@/components/ui";
+import { Card, EmptyState, MonthStepper, PageHeader, RowCheckbox, SortableTh, StatusBadge, TableColumns, lifecycleLabel, useShiftRange, useTableSort } from "@/components/ui";
 import type { LifecycleStatus } from "@/components/ui";
 import {
   DirectoryCardLink,
@@ -200,9 +207,15 @@ function payrollRowSortValue(r: PayrollRow, key: string) {
 }
 
 export function StatisticsView() {
-  const [period, setPeriod] = useState<StatsPeriod>("month");
-  const [profitMode, setProfitMode] = useState<ProfitMode>("overall");
-  const [userId, setUserId] = useState("");
+  const [period, setPeriod] = useRememberedState<StatsPeriod>("stats.period", "month");
+  const [ym, setYm] = useRememberedState<YearMonth>("stats.ym", () =>
+    parseYearMonth(null),
+  );
+  const [profitMode, setProfitMode] = useRememberedState<ProfitMode>(
+    "stats.profitMode",
+    "overall",
+  );
+  const [userId, setUserId] = useRememberedState("stats.userId", "");
   const [data, setData] = useState<StatsData | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -219,6 +232,7 @@ export function StatisticsView() {
       setLoading(true);
       setError("");
       const params = new URLSearchParams({ period });
+      if (period === "month") params.set("ym", toYearMonthParam(ym));
       if (userId && !data?.hidePay) params.set("userId", userId);
       const res = await fetch(`/api/statistics?${params}`);
       if (cancelled) return;
@@ -236,32 +250,35 @@ export function StatisticsView() {
     return () => {
       cancelled = true;
     };
-  }, [period, userId, data?.hidePay]);
+  }, [period, ym, userId, data?.hidePay]);
 
   const projects = data?.profitability?.projects ?? [];
   const { sorted: sortedProjects, sort: projectSort, onSort: onProjectSort } =
-    useTableSort(projects, projectSortValue);
+    useTableSort(projects, projectSortValue, "stats.projects");
   const allProjectsSelected =
     projects.length > 0 && projects.every((p) => selectedProjects.has(p.id));
   const payrollRows = data?.payroll.rows ?? [];
   const payrollPeople = data?.payroll.byEmployee ?? [];
   const { sorted: sortedPayrollPeople, sort: payrollPeopleSort, onSort: onPayrollPeopleSort } =
-    useTableSort(payrollPeople, payrollPersonSortValue);
+    useTableSort(payrollPeople, payrollPersonSortValue, "stats.payrollPeople");
   const { sorted: sortedPayrollRows, sort: payrollRowSort, onSort: onPayrollRowSort } =
-    useTableSort(payrollRows, payrollRowSortValue);
+    useTableSort(payrollRows, payrollRowSortValue, "stats.payrollRows");
   const payrollKeys = userId
-    ? payrollRows.map((r) => r.id)
-    : payrollPeople.map((e) => e.userId);
+    ? sortedPayrollRows.map((r) => r.id)
+    : sortedPayrollPeople.map((e) => e.userId);
   const allPayrollSelected =
     payrollKeys.length > 0 && payrollKeys.every((id) => selectedPayroll.has(id));
+  const applyRange = useShiftRange();
 
-  function toggleProject(id: string) {
-    setSelectedProjects((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function toggleProject(id: string, shiftKey = false) {
+    setSelectedProjects((prev) =>
+      applyRange(
+        sortedProjects.map((row) => row.id),
+        prev,
+        id,
+        shiftKey,
+      ),
+    );
   }
 
   function toggleAllProjects() {
@@ -270,13 +287,10 @@ export function StatisticsView() {
     );
   }
 
-  function togglePayroll(id: string) {
-    setSelectedPayroll((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function togglePayroll(id: string, shiftKey = false) {
+    setSelectedPayroll((prev) =>
+      applyRange(payrollKeys, prev, id, shiftKey),
+    );
   }
 
   function toggleAllPayroll() {
@@ -440,6 +454,9 @@ export function StatisticsView() {
                 ))}
               </select>
             </label>
+            {period === "month" ? (
+              <MonthStepper value={ym} onChange={setYm} />
+            ) : null}
             {data && !data.hidePay && (
               <div className="block text-sm">
                 <span className="text-xs text-[var(--muted)]">Доходность</span>
@@ -542,7 +559,7 @@ export function StatisticsView() {
                       description="За выбранный период нет подтверждённых или завершённых проектов"
                     />
                   ) : (
-                    <div className="data-table-shell overflow-x-auto">
+                    <TableColumns tableId="stats.projects" className="data-table-shell overflow-x-auto">
                       <table className="data-table data-table--editable w-full min-w-[900px] text-left text-sm">
                         <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
                           <tr>
@@ -617,14 +634,13 @@ export function StatisticsView() {
                               }`}
                             >
                               <td className="px-3 py-2 text-left">
-                                <input
-                                  type="checkbox"
+                                <RowCheckbox
                                   checked={selectedProjects.has(p.id)}
-                                  onChange={() => toggleProject(p.id)}
-                                  aria-label={`Выбрать №${p.proposalNumber}`}
+                                  label={`Выбрать №${p.proposalNumber}`}
+                                  onToggle={(shiftKey) => toggleProject(p.id, shiftKey)}
                                 />
                               </td>
-                              <td className="px-4 py-3">
+                              <td data-col="project" className="px-4 py-3">
                                 <Link
                                   href={`/quotes/${p.id}`}
                                   className="text-[var(--accent-deep)] hover:underline"
@@ -667,7 +683,7 @@ export function StatisticsView() {
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </TableColumns>
                   )}
                 </Card>
               </>
@@ -744,7 +760,7 @@ export function StatisticsView() {
                       description="За выбранный период нет подтверждённых или завершённых проектов"
                     />
                   ) : (
-                    <div className="data-table-shell overflow-x-auto">
+                    <TableColumns tableId="stats.firms" className="data-table-shell overflow-x-auto">
                       <table className="data-table data-table--editable w-full min-w-[700px] text-left text-sm">
                         <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
                           <tr>
@@ -812,11 +828,10 @@ export function StatisticsView() {
                                 }`}
                               >
                                 <td className="px-3 py-2 text-left">
-                                  <input
-                                    type="checkbox"
+                                  <RowCheckbox
                                     checked={selectedProjects.has(p.id)}
-                                    onChange={() => toggleProject(p.id)}
-                                    aria-label={`Выбрать №${p.proposalNumber}`}
+                                    label={`Выбрать №${p.proposalNumber}`}
+                                    onToggle={(shiftKey) => toggleProject(p.id, shiftKey)}
                                   />
                                 </td>
                                 <td className="px-4 py-3">
@@ -865,7 +880,7 @@ export function StatisticsView() {
                       <p className="border-t border-[var(--line)] px-4 py-2 text-caption text-[var(--muted)]">
                         В ячейках: сверху прибыль фирмы, снизу выручка.
                       </p>
-                    </div>
+                    </TableColumns>
                   )}
                 </Card>
               </>
@@ -929,7 +944,7 @@ export function StatisticsView() {
                       description="За выбранный период назначений не найдено"
                     />
                   ) : (
-                    <div className="data-table-shell overflow-x-auto">
+                    <TableColumns tableId="stats.payrollPeople" className="data-table-shell overflow-x-auto">
                       <table className="data-table data-table--editable w-full min-w-[560px] text-left text-sm">
                         <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
                           <tr>
@@ -982,11 +997,10 @@ export function StatisticsView() {
                               }`}
                             >
                               <td className="px-3 py-2 text-left">
-                                <input
-                                  type="checkbox"
+                                <RowCheckbox
                                   checked={selectedPayroll.has(e.userId)}
-                                  onChange={() => togglePayroll(e.userId)}
-                                  aria-label={`Выбрать ${e.name}`}
+                                  label={`Выбрать ${e.name}`}
+                                  onToggle={(shiftKey) => togglePayroll(e.userId, shiftKey)}
                                 />
                               </td>
                               <td className="px-4 py-3">
@@ -1011,7 +1025,7 @@ export function StatisticsView() {
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </TableColumns>
                   )}
                 </Card>
               </>
@@ -1034,7 +1048,7 @@ export function StatisticsView() {
                       description="У выбранного сотрудника нет назначений за период"
                     />
                   ) : (
-                    <div className="data-table-shell overflow-x-auto">
+                    <TableColumns tableId="stats.payrollRows" className="data-table-shell overflow-x-auto">
                       <table className="data-table data-table--editable w-full min-w-[800px] text-left text-sm">
                         <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
                           <tr>
@@ -1102,11 +1116,10 @@ export function StatisticsView() {
                               }`}
                             >
                               <td className="px-3 py-2 text-left">
-                                <input
-                                  type="checkbox"
+                                <RowCheckbox
                                   checked={selectedPayroll.has(r.id)}
-                                  onChange={() => togglePayroll(r.id)}
-                                  aria-label={`Выбрать ${r.quote.eventName}`}
+                                  label={`Выбрать ${r.quote.eventName}`}
+                                  onToggle={(shiftKey) => togglePayroll(r.id, shiftKey)}
                                 />
                               </td>
                               <td className="px-4 py-3">
@@ -1147,7 +1160,7 @@ export function StatisticsView() {
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </TableColumns>
                   )}
                 </Card>
               </>
@@ -1160,7 +1173,10 @@ export function StatisticsView() {
 }
 
 function WorkloadSection({ data }: { data: StatsData }) {
-  const [picked, setPicked] = useState<string[] | null>(null);
+  const [picked, setPicked] = useRememberedState<string[] | null>(
+    "stats.workloadPicked",
+    null,
+  );
   const people = useMemo(() => {
     const byId = new Map(
       data.payroll.byEmployee.map((e) => [e.userId, e] as const),
@@ -1190,7 +1206,7 @@ function WorkloadSection({ data }: { data: StatsData }) {
     return people.filter((e) => set.has(e.userId));
   }, [people, picked]);
   const { sorted: sortedPeople, sort: peopleSort, onSort: onPeopleSort } =
-    useTableSort(selected, payrollPersonSortValue);
+    useTableSort(selected, payrollPersonSortValue, "stats.workloadPeople");
 
   const selectedIds = useMemo(
     () => new Set(selected.map((e) => e.userId)),
@@ -1284,7 +1300,7 @@ function WorkloadSection({ data }: { data: StatsData }) {
             description="За выбранный период назначений не найдено"
           />
         ) : (
-          <div className="data-table-shell overflow-x-auto">
+          <TableColumns tableId="stats.workloadPeople" className="data-table-shell overflow-x-auto">
             <table className="data-table w-full min-w-[560px] text-left text-sm">
               <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
                 <tr>
@@ -1357,7 +1373,7 @@ function WorkloadSection({ data }: { data: StatsData }) {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableColumns>
         )}
       </Card>
 
@@ -1503,9 +1519,13 @@ function WorkloadRowsTable({
   rows: PayrollRow[];
   showPerson?: boolean;
 }) {
-  const { sorted, sort, onSort } = useTableSort(rows, payrollRowSortValue);
+  const { sorted, sort, onSort } = useTableSort(
+    rows,
+    payrollRowSortValue,
+    "stats.workloadRows",
+  );
   return (
-    <div className="data-table-shell overflow-x-auto">
+    <TableColumns tableId="stats.workloadRows" className="data-table-shell overflow-x-auto">
       <table className="data-table w-full min-w-[800px] text-left text-sm">
         <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
           <tr>
@@ -1613,7 +1633,7 @@ function WorkloadRowsTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </TableColumns>
   );
 }
 

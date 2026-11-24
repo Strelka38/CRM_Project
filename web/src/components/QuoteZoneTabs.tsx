@@ -225,7 +225,7 @@ export function QuoteZoneTabs({
         <button
           type="button"
           onClick={onAdd}
-          className="mb-0.5 ml-1 flex size-6 items-center justify-center rounded border border-[var(--line)] text-xs text-[var(--accent)] hover:bg-white/10"
+          className="mb-0.5 ml-1 flex size-6 items-center justify-center rounded border border-[var(--line)] text-xs text-[var(--accent)] hover:bg-[var(--header-hover)]"
           title="Добавить зону"
         >
           +

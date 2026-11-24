@@ -6,8 +6,6 @@ import { formatMoney } from "@/lib/format";
 import {
   LIST_PERIODS,
   formatYearMonthLabel,
-  parseYearMonth,
-  shiftYearMonth,
   toYearMonthParam,
   type ListPeriod,
   type YearMonth,
@@ -16,8 +14,10 @@ import {
   Card,
   DataCards,
   EmptyState,
+  MonthStepper,
   SortableTh,
   StatusBadge,
+  TableColumns,
   useTableSort,
   type DataCardItem,
   type LifecycleStatus,
@@ -31,6 +31,11 @@ import {
   PayrollCompositionChart,
   PayrollEventsChart,
 } from "@/components/StatisticsCharts";
+import {
+  PAYROLL_SLICE_COLOR,
+  payrollChartModel,
+} from "@/lib/payroll-charts";
+import { payrollGrandTotal } from "@/lib/payroll";
 import { dateSortValue } from "@/lib/table-sort";
 
 type Row = {
@@ -43,6 +48,7 @@ type Row = {
   shiftRate: number;
   bonus?: number;
   montageAmount?: number;
+  employeeNote?: string;
   specialty: { id: string; name: string };
   quote: {
     id: string;
@@ -108,6 +114,23 @@ function agencySortValue(r: AgencyRow, key: string) {
   }
 }
 
+type ReimbRow = {
+  id: string;
+  kind: "RENTAL" | "COMPENSATION" | string;
+  label: string;
+  amount: number;
+  name: string;
+  detached?: boolean;
+  quote: {
+    id: string;
+    eventName: string;
+    date: string;
+    lifecycle: string;
+    client?: string;
+    place?: string;
+  };
+};
+
 type PayrollData = {
   confirmed: Row[];
   pending: Row[];
@@ -121,18 +144,17 @@ type PayrollData = {
   pendingMontageTotal: number;
   confirmedAgencyTotal: number;
   pendingAgencyTotal: number;
+  confirmedRentalTotal?: number;
+  confirmedCompensationTotal?: number;
+  reimbursements?: ReimbRow[];
+  pendingReimbursements?: ReimbRow[];
+  employeeName?: string;
   monthlySalary: number;
   estimatedSalary: number;
   period: { type: ListPeriod; ym: string; label: string };
 };
 
-const SLICE_COLORS = {
-  salary: "var(--muted)",
-  shifts: "var(--accent)",
-  montage: "var(--lifecycle-completed)",
-  agency: "var(--lifecycle-confirmed)",
-  pending: "var(--lifecycle-calculated)",
-} as const;
+const SLICE_COLORS = PAYROLL_SLICE_COLOR;
 
 function currentYm(): YearMonth {
   const n = new Date();
@@ -224,6 +246,126 @@ export function PayrollView() {
   );
 }
 
+function PayrollHistory() {
+  const [items, setItems] = useState<
+    Array<{
+      id: string;
+      kind: string;
+      title: string;
+      amount: number;
+      at: string;
+      periodYm: string;
+      periodLabel: string;
+      download: boolean;
+    }>
+  >([]);
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const res = await fetch("/api/me/payroll/history");
+      if (cancelled) return;
+      if (!res.ok) {
+        setError("Историю выплат не удалось открыть");
+        return;
+      }
+      const data = (await res.json()) as { items: typeof items };
+      setItems(data.items ?? []);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function downloadMonth(item: (typeof items)[number]) {
+    setBusyId(item.id);
+    setError("");
+    try {
+      const params = new URLSearchParams({
+        period: "month",
+        ym: item.periodYm,
+        format: "xlsx",
+      });
+      const res = await fetch(`/api/me/payroll?${params}`);
+      if (!res.ok) {
+        setError("Отчёт не собрался");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `зарплата-${item.periodLabel.replace(/\s+/g, "-")}.xlsx`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  return (
+    <section className="mt-3 md:mt-6">
+      <h2 className="text-sm font-medium text-[var(--ink)]">История</h2>
+      <p className="mt-1 text-xs text-[var(--muted)]">
+        Авансы, выданная зарплата и остальные выплаты. Зарплату за месяц можно скачать отчётом.
+      </p>
+      {error ? <p className="mt-2 text-sm text-[var(--danger)]">{error}</p> : null}
+      {items.length === 0 ? (
+        <p className="mt-3 text-sm text-[var(--muted)]">Выплат пока нет</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-[var(--line)] rounded-xl border border-[var(--line)]">
+          {items.map((item) => {
+            const when = new Intl.DateTimeFormat("ru-RU", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            }).format(new Date(item.at));
+            const body = (
+              <>
+                <span>
+                  <span className="block text-sm">{item.title}</span>
+                  <span className="text-xs text-[var(--muted)]">
+                    {when}
+                    {item.kind === "STAFF_MONTH" ? ` · ${item.periodLabel}` : ""}
+                    {item.download ? " · скачать отчёт" : ""}
+                  </span>
+                </span>
+                <span
+                  className={`tabular-nums ${item.kind === "PENALTY" ? "text-[var(--danger)]" : ""}`}
+                >
+                  {item.kind === "PENALTY" ? "−" : ""}
+                  {formatMoney(item.amount)}
+                </span>
+              </>
+            );
+            if (!item.download) {
+              return (
+                <li key={item.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                  {body}
+                </li>
+              );
+            }
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-[var(--selected)] disabled:opacity-60"
+                  disabled={busyId === item.id}
+                  onClick={() => void downloadMonth(item)}
+                >
+                  {body}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function PayrollDashboard({
   data,
   period,
@@ -248,75 +390,30 @@ function PayrollDashboard({
   const assignmentsTotal = data.confirmedAssignmentsTotal ?? 0;
   const montageTotal = data.confirmedMontageTotal ?? 0;
   const agencyTotal = data.confirmedAgencyTotal ?? 0;
-  const grandTotal = (data.monthlySalary ?? 0) + (data.estimatedSalary ?? 0);
-
-  const composition = useMemo(() => {
-    return [
-      {
-        key: "salary",
-        name: "Оклад",
-        value: data.monthlySalary,
-        fill: "#8a9abc",
-        css: SLICE_COLORS.salary,
-      },
-      {
-        key: "shifts",
-        name: "Смены",
-        value: assignmentsTotal,
-        fill: "#009ee3",
-        css: SLICE_COLORS.shifts,
-      },
-      {
-        key: "montage",
-        name: "Монтаж",
-        value: montageTotal,
-        fill: "#7c9cff",
-        css: SLICE_COLORS.montage,
-      },
-      {
-        key: "agency",
-        name: "Агентские",
-        value: agencyTotal,
-        fill: "#22c55e",
-        css: SLICE_COLORS.agency,
-      },
-    ].filter((s) => s.value > 0);
-  }, [data.monthlySalary, assignmentsTotal, montageTotal, agencyTotal]);
-
-  const eventRows = useMemo(() => {
-    return [
-      ...data.confirmed.map((r) => ({
-        id: r.id,
-        name: r.quote.eventName || "Без названия",
-        amount: r.pay + (r.montageAmount ?? 0),
-        kind: "confirmed" as const,
-      })),
-      ...data.pending.map((r) => ({
-        id: r.id,
-        name: r.quote.eventName || "Без названия",
-        amount: r.pay + (r.montageAmount ?? 0),
-        kind: "pending" as const,
-      })),
-      ...(data.agencyConfirmed ?? [])
-        .filter((r) => r.agencyTotal > 0)
-        .map((r) => ({
-          id: `ag-${r.id}`,
-          name: r.quote.eventName || "Без названия",
-          amount: r.agencyTotal,
-          kind: "agency" as const,
-        })),
-      ...(data.agencyPending ?? [])
-        .filter((r) => r.agencyTotal > 0)
-        .map((r) => ({
-          id: `agp-${r.id}`,
-          name: r.quote.eventName || "Без названия",
-          amount: r.agencyTotal,
-          kind: "pending" as const,
-        })),
-    ];
-  }, [data]);
+  const grandTotal = payrollGrandTotal(data.monthlySalary ?? 0, data.estimatedSalary ?? 0);
+  const { slices: composition, eventRows } = useMemo(
+    () => payrollChartModel(data),
+    [data],
+  );
 
   const showCharts = composition.length > 0 || eventRows.length > 0;
+
+  async function exportReport() {
+    const params = new URLSearchParams({
+      period,
+      ym: toYearMonthParam(ym),
+      format: "xlsx",
+    });
+    const res = await fetch(`/api/me/payroll?${params}`);
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `зарплата-${(data.period?.label ?? "период").replace(/\s+/g, "-")}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   function exportCsv() {
     const stamp = new Date().toISOString().slice(0, 10);
@@ -401,47 +498,34 @@ function PayrollDashboard({
           >
             {LIST_PERIODS.map((p) => (
               <option key={p.value} value={p.value}>
-                {p.value === "month" ? "Месяц" : p.label}
+                {p.label}
               </option>
             ))}
           </select>
         </label>
-        {period === "month" && (
-          <div className="flex items-end gap-1">
-            <button
-              type="button"
-              className="field px-2.5"
-              aria-label="Предыдущий месяц"
-              onClick={() => onYm((v) => shiftYearMonth(v, -1))}
-            >
-              ←
-            </button>
-            <label className="block text-sm">
-              <span className="text-caption text-[var(--muted)]">Месяц</span>
-              <input
-                type="month"
-                className="field mt-1 min-w-[9rem]"
-                value={toYearMonthParam(ym)}
-                onChange={(e) => onYm(parseYearMonth(e.target.value))}
-              />
-            </label>
-            <button
-              type="button"
-              className="field px-2.5"
-              aria-label="Следующий месяц"
-              onClick={() => onYm((v) => shiftYearMonth(v, 1))}
-            >
-              →
-            </button>
-          </div>
-        )}
+        {period === "month" ? (
+          <MonthStepper
+            value={ym}
+            onChange={onYm}
+            labelClassName="text-caption text-[var(--muted)]"
+          />
+        ) : null}
         <p className="hidden pb-2 text-sm text-[var(--muted)] md:block">
           {data.period?.label ??
             (period === "month" ? formatYearMonthLabel(ym) : "")}
           {loading ? " · обновление…" : ""}
         </p>
-        <div className="ml-auto hidden pb-1 md:block">
-          <DirectoryCsvMenu onExport={exportCsv} />
+        <div className="ml-auto flex items-center gap-2 pb-1">
+          <button
+            type="button"
+            className="field px-3 text-sm"
+            onClick={() => void exportReport()}
+          >
+            Скачать отчёт
+          </button>
+          <div className="hidden md:block">
+            <DirectoryCsvMenu onExport={exportCsv} />
+          </div>
         </div>
       </div>
 
@@ -486,6 +570,24 @@ function PayrollDashboard({
             }
           />
         )}
+        {(data.confirmedRentalTotal ?? 0) > 0 && (
+          <KpiCard
+            label="Аренда"
+            value={data.confirmedRentalTotal ?? 0}
+            share={grandTotal}
+            color={SLICE_COLORS.rental}
+            hint="оборудование на мероприятиях"
+          />
+        )}
+        {(data.confirmedCompensationTotal ?? 0) > 0 && (
+          <KpiCard
+            label="Компенсация"
+            value={data.confirmedCompensationTotal ?? 0}
+            share={grandTotal}
+            color={SLICE_COLORS.compensation}
+            hint="такси, питание и прочее"
+          />
+        )}
         <KpiCard
           label="Ожидается"
           value={data.pendingTotal}
@@ -515,12 +617,24 @@ function PayrollDashboard({
         </Card>
       )}
 
-      <Section title="Начисления по сменам" rows={data.confirmed} />
+      <Section
+        title="Начисления по сменам"
+        rows={data.confirmed}
+        reimbursements={data.reimbursements ?? []}
+      />
       <Section
         title="Ожидаемые смены"
         rows={data.pending}
+        reimbursements={data.pendingReimbursements ?? []}
         className="mt-3 md:mt-6"
       />
+      {(data.reimbursements?.length ?? 0) > 0 && (
+        <ReimbSection
+          title="Аренда и компенсации"
+          rows={data.reimbursements ?? []}
+          className="mt-3 md:mt-6"
+        />
+      )}
 
       {hasAgency && (
         <>
@@ -538,6 +652,8 @@ function PayrollDashboard({
           )}
         </>
       )}
+
+      <PayrollHistory />
     </div>
   );
 }
@@ -615,10 +731,12 @@ function KpiCard({
 function Section({
   title,
   rows,
+  reimbursements = [],
   className = "",
 }: {
   title: string;
   rows: Row[];
+  reimbursements?: ReimbRow[];
   className?: string;
 }) {
   const { sorted, sort, onSort } = useTableSort(rows, payrollSortValue);
@@ -667,7 +785,10 @@ function Section({
       ) : (
         <>
           <DataCards className="p-2 md:hidden" items={cards} />
-          <div className="data-table-shell hidden overflow-x-auto md:block">
+          <TableColumns
+            tableId="payroll.assignments"
+            className="data-table-shell hidden overflow-x-auto md:block"
+          >
             <table className="data-table w-full min-w-[600px] text-sm">
             <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
               <tr>
@@ -716,9 +837,9 @@ function Section({
                 return (
                   <tr
                     key={r.id}
-                    className="border-t border-[var(--line)] hover:bg-white/[0.03]"
+                    className="border-t border-[var(--line)] hover:bg-[var(--header-hover)]"
                   >
-                    <td className="px-4 py-2.5">
+                    <td data-col="event" className="px-4 py-2.5">
                       <Link
                         href={`/quotes/${r.quote.id}`}
                         className="text-[var(--accent)] hover:underline"
@@ -733,12 +854,27 @@ function Section({
                           </span>
                         ) : null}
                       </div>
+                      {r.employeeNote ? (
+                        <p className="mt-1 max-w-md text-xs text-[var(--muted)]">
+                          {r.employeeNote}
+                        </p>
+                      ) : null}
+                      {reimbursements
+                        .filter((x) => x.quote.id === r.quote.id)
+                        .map((x) => (
+                          <p
+                            key={x.id}
+                            className="mt-0.5 text-xs font-medium text-success"
+                          >
+                            +{formatMoney(x.amount)} · {x.label}
+                          </p>
+                        ))}
                     </td>
-                    <td className="px-3 py-2.5 tabular-nums">
+                    <td data-col="date" className="px-3 py-2.5 tabular-nums">
                       {r.quote.date || "—"}
                     </td>
-                    <td className="px-3 py-2.5">{r.specialty.name}</td>
-                    <td className="px-3 py-2.5 text-[var(--muted)]">
+                    <td data-col="role" className="px-3 py-2.5">{r.specialty.name}</td>
+                    <td data-col="payMode" className="px-3 py-2.5 text-[var(--muted)]">
                       {r.rateOverride != null
                         ? `override ${formatMoney(r.rateOverride)}`
                         : r.payMode === "HOURLY"
@@ -749,7 +885,7 @@ function Section({
                       {(r.montageAmount ?? 0) > 0 &&
                         ` · монт. ${formatMoney(r.montageAmount!)}`}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-medium tabular-nums">
+                    <td data-col="amount" className="px-3 py-2.5 text-right font-medium tabular-nums">
                       {formatMoney(r.pay + (r.montageAmount ?? 0))}
                     </td>
                     <td className="px-3 py-2.5 text-left">
@@ -760,10 +896,77 @@ function Section({
               })}
             </tbody>
           </table>
-        </div>
+        </TableColumns>
         </>
       )}
     </section>
+  );
+}
+
+function ReimbSection({
+  title,
+  rows,
+  className = "",
+}: {
+  title: string;
+  rows: ReimbRow[];
+  className?: string;
+}) {
+  const rental = rows.filter((r) => r.kind === "RENTAL");
+  const compensation = rows.filter((r) => r.kind !== "RENTAL");
+  return (
+    <section
+      className={`rounded-xl border border-[var(--line)] bg-[var(--panel)] ${className}`}
+    >
+      <div className="border-b border-[var(--line)] px-4 py-3">
+        <h2 className="font-display text-base md:text-lg">{title}</h2>
+      </div>
+      <div className="divide-y divide-[var(--line)]">
+        {rental.length > 0 && (
+          <ReimbList heading="Аренда" rows={rental} />
+        )}
+        {compensation.length > 0 && (
+          <ReimbList heading="Компенсация расходов" rows={compensation} />
+        )}
+      </div>
+    </section>
+  );
+}
+
+function ReimbList({ heading, rows }: { heading: string; rows: ReimbRow[] }) {
+  return (
+    <div className="px-4 py-3">
+      <p className="text-caption uppercase tracking-wider text-[var(--muted)]">
+        {heading}
+      </p>
+      <ul className="mt-2 space-y-1.5">
+        {rows.map((r) => (
+          <li
+            key={r.id}
+            className={`flex items-baseline justify-between gap-3 text-sm ${
+              r.detached
+                ? "-mx-1 rounded-md border border-dashed border-[var(--warning)] px-2 py-1.5"
+                : ""
+            }`}
+          >
+            <span>
+              {r.detached ? (
+                <span className="text-[var(--warning)]">Вне учёта</span>
+              ) : (
+                r.quote.eventName || "Без названия"
+              )}
+              <span className="text-[var(--muted)]">
+                {" "}
+                · {r.quote.date || "—"} · {r.name}
+              </span>
+            </span>
+            <span className="font-medium tabular-nums text-success">
+              +{formatMoney(r.amount)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -826,7 +1029,10 @@ function AgencySection({
       ) : (
         <>
           <DataCards className="p-2 md:hidden" items={cards} />
-          <div className="data-table-shell hidden overflow-x-auto md:block">
+          <TableColumns
+            tableId="payroll.agency"
+            className="data-table-shell hidden overflow-x-auto md:block"
+          >
           <table className="data-table w-full min-w-[560px] text-sm">
             <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
               <tr>
@@ -868,9 +1074,9 @@ function AgencySection({
                 return (
                   <tr
                     key={r.id}
-                    className="border-t border-[var(--line)] hover:bg-white/[0.03]"
+                    className="border-t border-[var(--line)] hover:bg-[var(--header-hover)]"
                   >
-                    <td className="px-4 py-2.5">
+                    <td data-col="event" className="px-4 py-2.5">
                       <Link
                         href={`/calculations/${r.quote.id}`}
                         className="text-[var(--accent)] hover:underline"
@@ -886,16 +1092,16 @@ function AgencySection({
                         ) : null}
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 tabular-nums">
+                    <td data-col="date" className="px-3 py-2.5 tabular-nums">
                       {r.quote.date || "—"}
                     </td>
-                    <td className="px-3 py-2.5 text-[var(--muted)]">
+                    <td data-col="companies" className="px-3 py-2.5 text-[var(--muted)]">
                       {r.byCompany
                         .filter((c) => c.agency > 0)
                         .map((c) => `${c.short} ${formatMoney(c.agency)}`)
                         .join(" · ") || "—"}
                     </td>
-                    <td className="px-3 py-2.5 text-right font-medium tabular-nums">
+                    <td data-col="amount" className="px-3 py-2.5 text-right font-medium tabular-nums">
                       {formatMoney(r.agencyTotal)}
                     </td>
                     <td className="px-3 py-2.5 text-left">
@@ -906,7 +1112,7 @@ function AgencySection({
               })}
             </tbody>
           </table>
-        </div>
+        </TableColumns>
         </>
       )}
     </section>

@@ -18,6 +18,8 @@ import {
 } from "@/lib/session";
 import { isKnownTimezone } from "@/lib/timezone";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
+import { isSuperAdmin } from "@/lib/super-admin";
+import { issueEmailConfirmation, requestOrigin } from "@/lib/email-confirm";
 import { isEventColorId } from "@/lib/event-color";
 
 let ensureOnce: Promise<void> | null = null;
@@ -51,9 +53,38 @@ const userSelect = {
   timezone: true,
   weatherPlace: true,
   canAccessPayments: true,
+  canAccessCalculations: true,
+  financeScopeOwners: true,
+  payScopeStaff: true,
+  payScopeManagers: true,
+  emailVerifiedAt: true,
+  emailConfirmHash: true,
+  telegramId: true,
+  telegramUsername: true,
+  telegramLinkHash: true,
   createdAt: true,
   updatedAt: true,
 } as const;
+
+function publicUser<T extends {
+  emailConfirmHash?: string;
+  emailVerifiedAt?: Date | null;
+  telegramId?: string | null;
+  telegramLinkHash?: string;
+}>(user: T) {
+  const pending = Boolean(user.emailConfirmHash) && !user.emailVerifiedAt;
+  const linked = Boolean(user.telegramId);
+  const rest = { ...user } as T & Record<string, unknown>;
+  delete rest.emailConfirmHash;
+  delete rest.telegramId;
+  delete rest.telegramLinkHash;
+  delete rest.canAccessPayments;
+  delete rest.canAccessCalculations;
+  delete rest.financeScopeOwners;
+  delete rest.payScopeStaff;
+  delete rest.payScopeManagers;
+  return { ...rest, emailConfirmPending: pending, telegramLinked: linked };
+}
 
 const userWithSpecialtiesSelect = {
   ...userSelect,
@@ -133,7 +164,7 @@ export async function GET(
 
     const payoutHistory = dbAccess
       ? await prisma.payout.findMany({
-          where: { userId: id, paid: true },
+          where: { userId: id, paid: true, voided: false },
           orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
           take: 100,
           include: { paidBy: { select: { name: true } } },
@@ -141,7 +172,7 @@ export async function GET(
       : [];
 
     return NextResponse.json({
-      ...user,
+      ...publicUser(user),
       payrollRows,
       estimatedSalary,
       payoutHistory: payoutHistory.map((p) => ({
@@ -177,6 +208,10 @@ const patchSchema = z.object({
   timezone: z.string().min(1).optional(),
   weatherPlace: z.enum(["IRKUTSK", "IRKUTSK_OBLAST"]).optional(),
   canAccessPayments: z.boolean().optional(),
+  canAccessCalculations: z.boolean().optional(),
+  financeScopeOwners: z.array(companyEnum).max(3).optional(),
+  payScopeStaff: z.boolean().optional(),
+  payScopeManagers: z.boolean().optional(),
   eventColor: z
     .string()
     .max(32)
@@ -228,9 +263,18 @@ export async function PATCH(
     if (body.agencyPercent !== undefined && !isManager(session.user.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    if (body.canAccessPayments !== undefined && !isAdmin(session.user.role)) {
+    const touchesFinance =
+      body.canAccessPayments !== undefined ||
+      body.canAccessCalculations !== undefined ||
+      body.financeScopeOwners !== undefined ||
+      body.payScopeStaff !== undefined ||
+      body.payScopeManagers !== undefined;
+    if (touchesFinance && !isAdmin(session.user.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+    const grantEditor = touchesFinance
+      ? await isSuperAdmin(session.user.id)
+      : false;
     if (body.email !== undefined && !isAdmin(session.user.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
@@ -282,6 +326,10 @@ export async function PATCH(
       timezone?: string;
       weatherPlace?: "IRKUTSK" | "IRKUTSK_OBLAST";
       canAccessPayments?: boolean;
+      canAccessCalculations?: boolean;
+      financeScopeOwners?: CatalogOwnerValue[];
+      payScopeStaff?: boolean;
+      payScopeManagers?: boolean;
       eventColor?: string;
     } = {};
 
@@ -322,8 +370,20 @@ export async function PATCH(
     if (body.eventColor !== undefined) {
       data.eventColor = body.eventColor;
     }
-    if (isAdmin(session.user.role) && body.canAccessPayments !== undefined) {
+    if (grantEditor && body.canAccessPayments !== undefined) {
       data.canAccessPayments = body.canAccessPayments;
+    }
+    if (grantEditor && body.canAccessCalculations !== undefined) {
+      data.canAccessCalculations = body.canAccessCalculations;
+    }
+    if (grantEditor && body.financeScopeOwners !== undefined) {
+      data.financeScopeOwners = normalizeOwners(body.financeScopeOwners);
+    }
+    if (grantEditor && body.payScopeStaff !== undefined) {
+      data.payScopeStaff = body.payScopeStaff;
+    }
+    if (grantEditor && body.payScopeManagers !== undefined) {
+      data.payScopeManagers = body.payScopeManagers;
     }
     if (isAdmin(session.user.role) && body.email !== undefined) {
       const email = body.email.toLowerCase().trim();
@@ -363,7 +423,15 @@ export async function PATCH(
       data,
       select: userSelect,
     });
-    return NextResponse.json(user);
+    let emailConfirm: { status: string; error?: string } | undefined;
+    if (data.email && data.email !== existing.email.toLowerCase()) {
+      emailConfirm = await issueEmailConfirmation({
+        userId: id,
+        origin: requestOrigin(req),
+        invalidate: true,
+      });
+    }
+    return NextResponse.json({ ...publicUser(user), emailConfirm });
   } catch (e) {
     if (e instanceof Response) return e;
     if (e instanceof z.ZodError) {

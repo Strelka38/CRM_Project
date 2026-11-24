@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { DataCards, SortableTh, useTableSort } from "@/components/ui";
+import {
+  DataCards,
+  RowCheckbox,
+  SortableTh,
+  TableColumns,
+  useShiftRange,
+  useTableSort,
+} from "@/components/ui";
 import {
   DirectoryAddButton,
   DirectoryCardLink,
@@ -69,7 +76,12 @@ export function LegalEntitiesAdmin() {
   const [csvMessage, setCsvMessage] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const csvImportRef = useRef<HTMLInputElement>(null);
-  const { sorted, sort, onSort } = useTableSort(rows, legalEntitySortValue);
+  const { sorted, sort, onSort } = useTableSort(
+    rows,
+    legalEntitySortValue,
+    "legal-entities.sort",
+  );
+  const applyRange = useShiftRange();
 
   async function load() {
     const res = await fetch("/api/legal-entities?active=0");
@@ -118,13 +130,15 @@ export function LegalEntitiesAdmin() {
     setSelected(all ? new Set() : new Set(ids));
   }
 
-  function toggleOne(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function toggleOne(id: string, shiftKey = false) {
+    setSelected((prev) =>
+      applyRange(
+        sorted.map((row) => row.id),
+        prev,
+        id,
+        shiftKey,
+      ),
+    );
   }
 
   async function bulkDelete() {
@@ -313,7 +327,10 @@ export function LegalEntitiesAdmin() {
           />
         </div>
 
-        <div className="data-table-shell hidden overflow-x-auto md:block">
+        <TableColumns
+          tableId="legal-entities"
+          className="data-table-shell hidden overflow-x-auto md:block"
+        >
           <table className="data-table w-full text-left text-sm">
             <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
               <tr>
@@ -372,31 +389,30 @@ export function LegalEntitiesAdmin() {
                   }`}
                 >
                   <td className="px-3 py-2 text-left">
-                    <input
-                      type="checkbox"
+                    <RowCheckbox
                       checked={selected.has(row.id)}
-                      onChange={() => toggleOne(row.id)}
-                      aria-label={`Выбрать ${row.shortName}`}
+                      label={`Выбрать ${row.shortName}`}
+                      onToggle={(shiftKey) => toggleOne(row.id, shiftKey)}
                     />
                   </td>
-                  <td className="px-3 py-2 text-left">
+                  <td data-col="name" className="px-3 py-2 text-left">
                     {row.shortName}
                     {!row.active && (
                       <span className="ml-2 text-xs text-[var(--muted)]">выкл</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-left font-mono text-xs">{row.inn}</td>
-                  <td className="px-3 py-2 text-left">
+                  <td data-col="inn" className="px-3 py-2 text-left font-mono text-xs">{row.inn}</td>
+                  <td data-col="owner" className="px-3 py-2 text-left">
                     {row.catalogOwner
                       ? OWNER_LABEL[row.catalogOwner] || row.catalogOwner
                       : "—"}
                   </td>
-                  <td className="px-3 py-2 text-left text-xs text-[var(--muted)]">
+                  <td data-col="accounts" className="px-3 py-2 text-left text-xs text-[var(--muted)]">
                     {row.bankAccounts
                       .map((a) => a.label || a.account.slice(-4))
                       .join(", ") || "—"}
                   </td>
-                  <td className="px-3 py-2 text-left text-xs">
+                  <td data-col="stamps" className="px-3 py-2 text-left text-xs">
                     {row.sealPath ? "печать" : ""}
                     {row.sealPath && row.signaturePath ? " · " : ""}
                     {row.signaturePath ? "подпись" : ""}
@@ -416,7 +432,7 @@ export function LegalEntitiesAdmin() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableColumns>
       </section>
 
       <ConfirmDialog

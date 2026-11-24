@@ -133,7 +133,7 @@ export function CatalogPrintQrClient() {
   }
 
   if (error && units.length === 0) {
-    return <p className="p-6 text-sm text-red-700">{error}</p>;
+    return <p className="p-6 text-sm text-danger">{error}</p>;
   }
 
   const origin =

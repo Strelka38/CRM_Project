@@ -6,7 +6,8 @@ import {
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
 import { resolveLineEconomics } from "@/lib/calc-line-cost";
-import { calcBlock, type QuoteBlockInput } from "@/lib/quote-calc";
+import { DEFAULT_CASHLESS_PERCENT } from "@/lib/pricing";
+import { sheetPricedBlock, type QuoteBlockInput } from "@/lib/quote-calc";
 import {
   zoneDurationDays,
   type ZoneWorkingDays,
@@ -140,22 +141,22 @@ function effectiveOwners(line: LineOwnerInput): CatalogOwnerValue[] {
 
 /**
  * Split each line's revenue by owners (equal) or fixed amounts.
- * Always uses cash (наличные) prices — even if the quote itself is cashless.
- * Discount is applied proportionally to payable/subtotal.
- * Quote-level custom shares redistribute only SHARE-mode revenue;
+ * Client total matches the quote: cash or cashless, after the sheet kind discount.
+ * Quote-level discount is applied proportionally to payable/subtotal.
+ * Custom shares redistribute only SHARE-mode revenue;
  * AMOUNT-mode lines keep their fixed allocations.
  */
 export function computeQuoteCalculation(input: {
-  /** Ignored for pricing: calculation always uses cash totals. */
   cashless?: boolean;
+  cashlessPercent?: number;
   durationDays: number;
   discountPercent: number;
   lines: LineOwnerInput[];
   expenses: CalcExpenseInput[];
   sharesCustom: boolean;
   customShares?: CalcShareInput[];
-  /** Если зона с отдельными датами — коэффициент дней берётся от неё. */
-  zones?: ZoneWorkingDays[] | null;
+  /** Если зона с отдельными датами — коэффициент дней берётся от неё. pricing — скидки листа. */
+  zones?: Array<ZoneWorkingDays & { pricing?: unknown }> | null;
 }): QuoteCalculationResult {
   const discountRate = Math.max(0, Number(input.discountPercent) || 0) / 100;
 
@@ -179,13 +180,15 @@ export function computeQuoteCalculation(input: {
   for (const line of input.lines) {
     const { block } = line;
     if (block.type !== "ITEM" && block.type !== "KIT_HEADER") continue;
-    // Always cash: безнал → пересчёт в наличные для распределения прибыли
-    const calc = calcBlock(
+    const zone = input.zones?.find((z) => z.id === block.zoneId);
+    const calc = sheetPricedBlock(
       { ...block, type: block.type === "KIT_HEADER" ? "ITEM" : block.type },
-      false,
+      Boolean(input.cashless),
       zoneDurationDays(block.zoneId, input.durationDays, input.zones),
+      input.cashlessPercent ?? DEFAULT_CASHLESS_PERCENT,
+      zone?.pricing,
     );
-    const lineTotal = calc.lineTotalCash;
+    const lineTotal = calc.lineTotal;
     if (lineTotal <= 0) continue;
     subtotal += lineTotal;
     prepared.push({ line, lineTotal });

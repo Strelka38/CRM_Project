@@ -247,6 +247,8 @@ export async function POST(req: NextRequest) {
           cashlessOverride: src.cashlessOverride,
           estimatedValue: src.estimatedValue,
           costPrice: src.costPrice,
+          montageCost: src.montageCost,
+          formsMontageTotal: src.formsMontageTotal,
           stockQty: 0,
           width: src.width,
           height: src.height,

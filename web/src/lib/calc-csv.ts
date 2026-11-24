@@ -7,6 +7,7 @@ import {
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
 import { formatOwnersCsv, parseOwnersCsv } from "@/lib/directory-csv";
+import { staffAssignmentTotal } from "@/lib/calc-labor";
 import type { LineAmountSplit } from "@/lib/quote-calculation";
 
 export const CALC_LINE_CSV_HEADERS = [
@@ -145,7 +146,7 @@ export function calcStaffToCsvCells(row: CalcStaffCsvSource): string[] {
     String(Math.round(row.basePay)),
     String(Math.round(row.bonus)),
     String(Math.round(row.montageAmount)),
-    String(Math.round(row.basePay + row.bonus)),
+    String(staffAssignmentTotal(row)),
   ];
 }
 

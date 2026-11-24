@@ -5,6 +5,7 @@ import {
   parseOwnerCsv,
   parseOwnersCsv,
   parseOwnerToken,
+  roundOwnerTotals,
 } from "./catalog-owner";
 
 assert.equal(parseOwnerToken("ШМ"), "SHOW_MASTER");
@@ -21,5 +22,19 @@ assert.equal(formatOwnersCsv(["SHOW_MASTER", "DIAKOM"]), "ШМ;ДК");
 assert.equal(ownerShortsWithFallback("", ["SHOW_MASTER"]), "ШМ");
 assert.equal(ownerShortsWithFallback("—", ["DIAKOM"]), "ДК");
 assert.equal(ownerShortsWithFallback("NE", ["SHOW_MASTER"]), "NE");
+
+const rounded = roundOwnerTotals(
+  { SHOW_MASTER: 5000.4, DIAKOM: 5000.4, NE_EVENT: 0 },
+  0,
+  10000.8,
+);
+assert.equal(rounded.total, 10001);
+assert.equal(
+  rounded.byCompany.SHOW_MASTER +
+    rounded.byCompany.DIAKOM +
+    rounded.byCompany.NE_EVENT +
+    rounded.untagged,
+  10001,
+);
 
 console.log("catalog-owner.test.ts ok");

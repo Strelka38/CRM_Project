@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { applyManagerAgency, type ManagerAgencySummary } from "@/lib/calc-agency";
 import {
   buildFreelancerExpenseInputs,
@@ -11,8 +12,73 @@ import {
   computeQuoteCalculation,
 } from "@/lib/quote-calculation";
 
+/** Те же связи, что у калькуляции: закуп каталога, зоны, ставки смен. */
+export const quoteSettlementInclude = {
+  owner: {
+    select: {
+      id: true,
+      name: true,
+      owners: true,
+      agencyPercent: true,
+    },
+  },
+  zones: {
+    orderBy: { sortOrder: "asc" as const },
+    select: {
+      id: true,
+      active: true,
+      workingDayIndexes: true,
+      pricing: true,
+    },
+  },
+  blocks: {
+    orderBy: { sortOrder: "asc" as const },
+    include: {
+      catalogItem: {
+        select: {
+          itemKind: true,
+          owners: true,
+          costPrice: true,
+          montageCost: true,
+          formsMontageTotal: true,
+        },
+      },
+      kit: {
+        select: {
+          components: {
+            select: {
+              qty: true,
+              catalogItem: { select: { owners: true, montageCost: true } },
+            },
+          },
+        },
+      },
+    },
+  },
+  calcShares: true,
+  extraExpenses: { orderBy: { sortOrder: "asc" as const } },
+  calcLineOverrides: true,
+  assignments: {
+    include: {
+      user: {
+        select: {
+          owners: true,
+          specialties: {
+            select: {
+              specialtyId: true,
+              hourlyRate: true,
+              shiftRate: true,
+            },
+          },
+        },
+      },
+    },
+  },
+} satisfies Prisma.QuoteInclude;
+
 type SettlementQuote = {
   cashless: boolean;
+  cashlessPercent?: number;
   durationDays: number;
   discountPercent: number;
   sharesCustom: boolean;
@@ -39,6 +105,7 @@ type SettlementQuote = {
     id: string;
     active?: boolean | null;
     workingDayIndexes?: number[] | null;
+    pricing?: unknown;
   }>;
 };
 
@@ -60,7 +127,9 @@ export function computeQuoteSettlement(quote: SettlementQuote): {
   const lines = buildCalcLines(blocks, quote.calcLineOverrides);
   const freelancerExpenses = buildFreelancerExpenseInputs(quote.assignments);
   const baseCalc = computeQuoteCalculation({
-    cashless: quote.cashless,
+    // Как карточка калькуляции: маржа от наличной цены, без безналичной наценки.
+    cashless: false,
+    cashlessPercent: quote.cashlessPercent,
     durationDays: quote.durationDays,
     discountPercent: quote.discountPercent,
     lines,

@@ -10,6 +10,8 @@ import {
   requireDatabaseAccess,
   requireSession,
 } from "@/lib/session";
+import { issueEmailConfirmation, requestOrigin } from "@/lib/email-confirm";
+import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { appRoleZod } from "@/lib/zod-enums";
 
 export async function GET() {
@@ -77,6 +79,7 @@ export async function POST(req: NextRequest) {
       .join(" ");
     const name = fio || body.name || body.email;
 
+    await ensureQuoteSchemaColumns();
     const user = await prisma.user.create({
       data: {
         email: body.email.toLowerCase(),
@@ -102,7 +105,12 @@ export async function POST(req: NextRequest) {
         createdAt: true,
       },
     });
-    return NextResponse.json(user, { status: 201 });
+    const emailConfirm = await issueEmailConfirmation({
+      userId: user.id,
+      origin: requestOrigin(req),
+      invalidate: true,
+    });
+    return NextResponse.json({ ...user, emailConfirm }, { status: 201 });
   } catch (e) {
     if (e instanceof Response) return e;
     if (e instanceof z.ZodError) {

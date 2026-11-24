@@ -14,6 +14,7 @@ import {
   type RosterLifecycle,
 } from "@/lib/lifecycle";
 import { blocksInActiveZones } from "@/lib/quote-calc";
+import { blockItemKind } from "@/lib/quote-defaults";
 import { montageBudgetFromBlocks } from "@/lib/quote-assignment-slots";
 import {
   amountsFromOverride,
@@ -26,18 +27,26 @@ import {
 } from "@/lib/export/calc-summary";
 import {
   formatPeriodLabel,
-  getPeriodRange,
+  formatYearMonthLabel,
   parseListPeriod,
+  parseYearMonth,
+  resolveListPeriodRange,
 } from "@/lib/period";
-import { requireSection } from "@/lib/session";
+import { requireCalculationsAccess } from "@/lib/session";
 
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireSection("section.calculations");
+    const { session, firmScope } = await requireCalculationsAccess();
+    const firmWhere =
+      firmScope && firmScope.length
+        ? { owner: { owners: { hasSome: firmScope } } }
+        : {};
     const mine = req.nextUrl.searchParams.get("mine") === "1";
+    const managerId = req.nextUrl.searchParams.get("manager");
     const lifecycle =
       req.nextUrl.searchParams.get("lifecycle") ?? "settlement";
     const period = parseListPeriod(req.nextUrl.searchParams.get("period"));
+    const ymParam = req.nextUrl.searchParams.get("ym");
 
     const lifecycleWhere =
       lifecycle === "settlement"
@@ -48,17 +57,26 @@ export async function GET(req: NextRequest) {
             ? { lifecycle: lifecycle as RosterLifecycle }
             : { lifecycle: { in: [...STATS_LIFECYCLES] } };
 
-    const periodRange =
-      period === "all" ? null : getPeriodRange(period);
+    const periodRange = resolveListPeriodRange(period, ymParam);
     const periodLabel =
       period === "all"
         ? "Все периоды"
-        : formatPeriodLabel(period, periodRange!.from, periodRange!.to);
+        : period === "month"
+          ? formatYearMonthLabel(parseYearMonth(ymParam))
+          : formatPeriodLabel(period, periodRange!.from, periodRange!.to);
 
-    const quotes = await prisma.quote.findMany({
+    const ownerWhere = mine
+      ? { ownerId: session.user.id }
+      : managerId
+        ? { ownerId: managerId }
+        : {};
+
+    const [quotes, managerRows] = await Promise.all([
+      prisma.quote.findMany({
       where: {
         ...lifecycleWhere,
-        ...(mine ? { ownerId: session.user.id } : {}),
+        ...ownerWhere,
+        ...firmWhere,
         ...(periodRange
           ? { eventDate: { gte: periodRange.from, lt: periodRange.to } }
           : {}),
@@ -76,19 +94,28 @@ export async function GET(req: NextRequest) {
             sortOrder: true,
             active: true,
             workingDayIndexes: true,
+            pricing: true,
           },
         },
         blocks: {
           orderBy: { sortOrder: "asc" },
           include: {
             catalogItem: {
-              select: { name: true, itemKind: true, owners: true, costPrice: true },
+              select: {
+                name: true,
+                itemKind: true,
+                owners: true,
+                costPrice: true,
+                montageCost: true,
+                formsMontageTotal: true,
+              },
             },
             kit: {
               select: {
                 components: {
                   select: {
-                    catalogItem: { select: { owners: true } },
+                    qty: true,
+                    catalogItem: { select: { owners: true, montageCost: true } },
                   },
                 },
               },
@@ -120,14 +147,26 @@ export async function GET(req: NextRequest) {
           },
         },
       },
-    });
+    }),
+      prisma.quote.findMany({
+        where: { ...lifecycleWhere, ...firmWhere },
+        distinct: ["ownerId"],
+        select: { owner: { select: { id: true, name: true, owners: true } } },
+      }),
+    ]);
+
+    const managers = managerRows
+      .map((row) => row.owner)
+      .filter((owner) => owner.name.trim())
+      .sort((a, b) => a.name.localeCompare(b.name, "ru"));
 
     const rows = quotes.map((q) => {
       const activeBlocks = blocksInActiveZones(q.zones, q.blocks);
       const lines = buildCalcLines(activeBlocks, q.calcLineOverrides);
       const freelancerExpenses = buildFreelancerExpenseInputs(q.assignments);
       const baseCalc = computeQuoteCalculation({
-        cashless: q.cashless,
+        cashless: false,
+        cashlessPercent: q.cashlessPercent,
         durationDays: q.durationDays,
         discountPercent: q.discountPercent,
         lines,
@@ -164,9 +203,15 @@ export async function GET(req: NextRequest) {
             unitPrice: b.unitPrice,
             dayMode: b.dayMode,
             dayCoefOverride: b.dayCoefOverride,
-            itemKind: b.catalogItem?.itemKind ?? null,
+            itemKind: blockItemKind(b),
             catalogName: b.catalogItem?.name ?? null,
             zoneId: b.zoneId,
+            montageCost: b.catalogItem?.montageCost ?? null,
+            formsMontageTotal: b.catalogItem?.formsMontageTotal ?? false,
+            kitComponents: (b.kit?.components ?? []).map((part) => ({
+              qty: part.qty,
+              montageCost: part.catalogItem?.montageCost ?? null,
+            })),
           })),
           q.durationDays,
         ),
@@ -209,6 +254,7 @@ export async function GET(req: NextRequest) {
         eventName: q.eventName,
         date: q.date,
         eventDate: q.eventDate,
+        createdAt: q.createdAt,
         client: q.client,
         lifecycle: q.lifecycle,
         paid: q.paid,
@@ -251,6 +297,7 @@ export async function GET(req: NextRequest) {
         to: periodRange?.to.toISOString() ?? null,
       },
       rows,
+      managers,
       totals: {
         payable: rows.reduce((s, r) => s + r.payable, 0),
         expensesTotal: rows.reduce((s, r) => s + r.expensesTotal, 0),

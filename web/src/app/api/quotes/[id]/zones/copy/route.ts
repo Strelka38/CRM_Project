@@ -32,6 +32,17 @@ const blockSchema = z.object({
   dayCoefOverride: z.number().nullable().optional(),
   catalogItemId: z.string().nullable().optional(),
   kitId: z.string().nullable().optional(),
+  itemKind: z
+    .enum([
+      "EQUIPMENT",
+      "PERSONNEL",
+      "SERVICE",
+      "CONSUMABLE",
+      "COMPONENT",
+      "OTHER",
+    ])
+    .nullable()
+    .optional(),
 });
 
 const bodySchema = z.object({
@@ -100,6 +111,7 @@ export async function POST(
             dayCoefOverride: b.dayCoefOverride ?? null,
             catalogItemId: b.catalogItemId ?? null,
             kitId: b.kitId ?? null,
+            itemKind: b.itemKind ?? null,
           })),
         });
       }

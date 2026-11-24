@@ -8,7 +8,6 @@ import { DEFAULT_TIMEZONE, TIMEZONES, resolveTimezone } from "@/lib/timezone";
 type Payload = {
   masterTimezone: string;
   currency: CurrencyId;
-  showWhatsNew: boolean;
 };
 
 function zoneOptionLabel(offset: string, label: string) {
@@ -52,7 +51,6 @@ export function SystemSettingsForm() {
         setDraft({
           masterTimezone: data.masterTimezone || DEFAULT_TIMEZONE,
           currency: data.currency || "RUB",
-          showWhatsNew: data.showWhatsNew !== false,
         });
       })
       .catch(() => setError("Не удалось загрузить настройки"));
@@ -82,7 +80,6 @@ export function SystemSettingsForm() {
     setDraft({
       masterTimezone: data.masterTimezone,
       currency: data.currency,
-      showWhatsNew: data.showWhatsNew,
     });
     setSaved("Сохранено");
   }
@@ -90,7 +87,7 @@ export function SystemSettingsForm() {
   return (
     <SettingsPageShell
       title="Общие настройки"
-      lede="Часовой пояс организации, валюта документов и показ заметок об обновлениях."
+      lede="Часовой пояс организации и валюта документов."
     >
       {error ? <p className="mb-3 text-sm text-[var(--danger)]">{error}</p> : null}
       {saved ? <p className="mb-3 text-sm text-[var(--accent)]">{saved}</p> : null}
@@ -134,17 +131,6 @@ export function SystemSettingsForm() {
                     {item.label}
                   </option>
                 ))}
-              </select>
-            </label>
-            <label className="grid gap-1 text-sm sm:grid-cols-[14rem_minmax(0,1fr)] sm:items-center">
-              <span className="text-[var(--muted)]">Показывать «Что нового»</span>
-              <select
-                className="field"
-                value={draft.showWhatsNew ? "1" : "0"}
-                onChange={(e) => setDraft({ ...draft, showWhatsNew: e.target.value === "1" })}
-              >
-                <option value="1">да</option>
-                <option value="0">нет</option>
               </select>
             </label>
             <div className="flex justify-end">

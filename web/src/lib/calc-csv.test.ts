@@ -58,6 +58,8 @@ const staffCells = calcStaffToCsvCells({
 });
 assert.equal(staffCells[2], "монтаж");
 assert.equal(staffCells[7], "500");
+assert.equal(staffCells[8], "13000");
+assert.equal(staffCells[9], "23500");
 
 const staffParsed = parseCalcStaffCsv(
   toCsv([

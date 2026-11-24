@@ -7,6 +7,7 @@ import {
   type DrawerItem,
   type DrawerItemPatch,
 } from "@/components/ItemDrawer";
+import { TableColumns } from "@/components/ui";
 import { inferCatalogOwners, normalizeOwners } from "@/lib/catalog-owner";
 
 type Row = {
@@ -480,24 +481,24 @@ export function EquipmentAdmin() {
           ) : items.length === 0 ? (
             <p className="text-sm text-[var(--muted)]">Ничего не найдено</p>
           ) : (
-            <div className="data-table-shell overflow-x-auto">
+            <TableColumns tableId="equipment" className="data-table-shell overflow-x-auto">
               <table className="data-table w-full text-left text-sm">
                 <thead className="bg-[var(--panel-muted)] text-xs uppercase text-[var(--muted)]">
                   <tr>
-                    <th className="px-3 py-2 font-medium">ID</th>
-                    <th className="px-3 py-2 font-medium">Название</th>
-                    <th className="px-3 py-2 font-medium">Категория</th>
-                    <th className="px-3 py-2 font-medium">Склад</th>
-                    <th className="px-3 py-2 font-medium">Единиц</th>
+                    <th data-col="id" data-label="ID" className="px-3 py-2 font-medium">ID</th>
+                    <th data-col="name" data-label="Название" className="px-3 py-2 font-medium">Название</th>
+                    <th data-col="category" data-label="Категория" className="px-3 py-2 font-medium">Категория</th>
+                    <th data-col="stock" data-label="Склад" className="px-3 py-2 font-medium">Склад</th>
+                    <th data-col="units" data-label="Единиц" className="px-3 py-2 font-medium">Единиц</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]">
                   {items.map((row) => (
                     <tr key={row.id} className="hover:bg-[var(--panel-muted)]/60">
-                      <td className="px-3 py-2 tabular-nums text-[var(--muted)]">
+                      <td data-col="id" className="px-3 py-2 tabular-nums text-[var(--muted)]">
                         {row.equipmentCode ?? "—"}
                       </td>
-                      <td className="px-3 py-2">
+                      <td data-col="name" className="px-3 py-2">
                         <Link
                           href={`/equipment/${row.id}`}
                           className="font-medium text-[var(--ink)] hover:text-[var(--accent)]"
@@ -510,18 +511,18 @@ export function EquipmentAdmin() {
                           </span>
                         ) : null}
                       </td>
-                      <td className="px-3 py-2 text-[var(--muted)]">
+                      <td data-col="category" className="px-3 py-2 text-[var(--muted)]">
                         {row.category?.path || "—"}
                       </td>
-                      <td className="px-3 py-2 tabular-nums">{row.stockQty}</td>
-                      <td className="px-3 py-2 tabular-nums">
+                      <td data-col="stock" className="px-3 py-2 tabular-nums">{row.stockQty}</td>
+                      <td data-col="units" className="px-3 py-2 tabular-nums">
                         {row._count.equipmentUnits}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableColumns>
           )}
         </section>
       </div>

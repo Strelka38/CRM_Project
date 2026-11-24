@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import { formatRuDate, parseEventDate } from "./dates";
 import {
   cashlessUnitPrice,
+  ceilingMath,
   DEFAULT_CASHLESS_PERCENT,
   normalizeCashlessPercent,
 } from "./pricing";
@@ -11,6 +12,7 @@ import {
   defaultQuoteZones,
 } from "./quote-defaults";
 import type { CloneBlock, QuoteStructurePayload } from "./quote-structure";
+import { defaultZonePricing, type ZonePricing } from "./zone-pricing";
 
 export type ExcelQuoteMeta = {
   eventName: string;
@@ -52,7 +54,16 @@ type ParseSheetOpts = {
    * Режим «безнал» только включает начисление CRM, а не переписывает цену файла.
    */
   pricesAreCash?: boolean;
+  /**
+   * Скидку раздела не зашивать в цену строки: она уходит в настройки листа
+   * (аренда / расходники / услуги).
+   */
+  liftKindDiscount?: boolean;
 };
+
+type PriceKind = "equipment" | "service" | "consumable";
+
+type KindDiscounts = Record<PriceKind, number>;
 
 export type QuoteImportSource = "excel" | "golova";
 
@@ -70,6 +81,7 @@ type ParsedSheet = {
   meta: ExcelQuoteMeta;
   items: SheetItem[];
   hasTwoPrices: boolean;
+  kindDiscounts: KindDiscounts;
 };
 
 const SKIP_SHEET_RE = /^(смены|настройки|bnju|сводн|общая информация)/i;
@@ -255,18 +267,19 @@ export function guessCashFromCashless(
   if (keep <= 0 || !Number.isFinite(cashlessPrice) || cashlessPrice <= 0) {
     return cashlessPrice;
   }
+  const matches = (base: number) => {
+    const exact = cashlessUnitPrice(base, true, null, p);
+    if (Math.abs(exact - cashlessPrice) < 0.02) return true;
+    return ceilingMath(base / keep, 10) === cashlessPrice;
+  };
   const approx = Math.floor((cashlessPrice * keep) / 10 + 1e-9) * 10;
   for (const delta of [0, -10, 10, -20, 20, -30, 30, -40, 40, -50, 50]) {
     const candidate = approx + delta;
     if (candidate <= 0) continue;
-    if (cashlessUnitPrice(candidate, true, null, p) === cashlessPrice) {
-      return candidate;
-    }
+    if (matches(candidate)) return candidate;
   }
   const raw = Math.round(cashlessPrice * keep);
-  if (raw > 0 && cashlessUnitPrice(raw, true, null, p) === cashlessPrice) {
-    return raw;
-  }
+  if (raw > 0 && matches(raw)) return raw;
   return approx > 0 ? approx : cashlessPrice;
 }
 
@@ -441,7 +454,8 @@ function cashlessOverrideFor(
     null,
     DEFAULT_CASHLESS_PERCENT,
   );
-  if (Math.round(cashless) === Math.round(computed)) return null;
+  if (Math.abs(cashless - computed) < 0.02) return null;
+  if (Math.round(cashless) === ceilingMath(computed, 10)) return null;
   return cashless;
 }
 
@@ -547,21 +561,32 @@ function commercialCashUnit(
   adjusted: number | null,
   coef: number | null,
   discountPct: number | null,
+  /** true: цена строки остаётся базой, скидка живёт в настройках листа. */
+  preserveBase = false,
 ): { unitPrice: number; dayCoef: number | null } {
   const fileCoef = coef != null && coef > 0 ? coef : null;
-  if (adjusted != null && adjusted > 0 && fileCoef != null && fileCoef !== 1) {
-    return { unitPrice: adjusted / fileCoef, dayCoef: fileCoef };
-  }
-  if (adjusted != null && adjusted > 0 && base == null) {
-    return { unitPrice: adjusted, dayCoef: fileCoef };
-  }
   const discount =
     discountPct != null && discountPct > 0 && discountPct < 100
       ? discountPct / 100
       : 0;
+  if (preserveBase && base != null && base > 0) {
+    return { unitPrice: base, dayCoef: fileCoef };
+  }
+  if (adjusted != null && adjusted > 0 && fileCoef != null && fileCoef !== 1) {
+    const unit = adjusted / fileCoef;
+    return {
+      unitPrice: preserveBase && discount ? unit / (1 - discount) : unit,
+      dayCoef: fileCoef,
+    };
+  }
+  if (adjusted != null && adjusted > 0 && base == null) {
+    const unit =
+      preserveBase && discount ? adjusted / (1 - discount) : adjusted;
+    return { unitPrice: unit, dayCoef: fileCoef };
+  }
   if (base != null && base > 0) {
     return {
-      unitPrice: discount ? base * (1 - discount) : base,
+      unitPrice: discount && !preserveBase ? base * (1 - discount) : base,
       dayCoef: fileCoef,
     };
   }
@@ -569,6 +594,143 @@ function commercialCashUnit(
     return { unitPrice: adjusted, dayCoef: fileCoef };
   }
   return { unitPrice: 0, dayCoef: fileCoef };
+}
+
+function emptyKindDiscounts(): KindDiscounts {
+  return { equipment: 0, consumable: 0, service: 0 };
+}
+
+/** 10, «10%» и доля Excel 0.1 → 10. Ноль и пусто — нет скидки. */
+function percentFromCell(cell: ExcelJS.Cell): number | null {
+  const n = cellNumber(cell.value);
+  if (n == null || !(n > 0)) return null;
+  const fmt = String(cell.numFmt || "");
+  const text = cellText(cell.value);
+  const fraction = fmt.includes("%") || (/%/.test(text) && n <= 1);
+  const pct = fraction || (n > 0 && n < 1) ? n * 100 : n;
+  if (!(pct > 0) || pct > 100) return null;
+  return Math.round(pct * 100) / 100;
+}
+
+function priceKindFromLabel(raw: string): PriceKind | null {
+  const t = raw.replace(/\s+/g, " ").trim().replace(/:\s*$/, "");
+  if (!t || t.length > 80) return null;
+  if (/расход/i.test(t)) return "consumable";
+  if (/услуг/i.test(t)) return "service";
+  if (/аренд|оборуд/i.test(t)) return "equipment";
+  if (canonicalSectionTitle(t) && !/^услуг/i.test(t)) return "equipment";
+  return null;
+}
+
+function majorityPercent(values: number[]): number {
+  const counts = new Map<number, number>();
+  for (const value of values) {
+    if (!(value > 0) || value > 100) continue;
+    const key = Math.round(value * 100) / 100;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  let best = 0;
+  let bestCount = 0;
+  for (const [pct, count] of counts) {
+    if (count > bestCount) {
+      best = pct;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+/**
+ * Строка «Скидка:» под «Итог - Аренда / Услуги / Расходники».
+ * Процент лежит в колонке суммы (часто доля 0.2 с форматом %).
+ * В строке нет слова «аренда» — вид берём из итога выше.
+ */
+function footerKindDiscount(
+  ws: ExcelJS.Worksheet,
+  row: number,
+): { kind: PriceKind; pct: number } | null {
+  const label = cellText(readCell(ws, row, 1));
+  if (!/^скидк/i.test(label)) return null;
+  let pct: number | null = null;
+  const lastCol = Math.min(Math.max(ws.columnCount || 12, 12), 16);
+  for (let c = 1; c <= lastCol; c++) {
+    const n = percentFromCell(ws.getRow(row).getCell(c));
+    if (n != null) pct = n;
+  }
+  if (pct == null) return null;
+  for (let p = row - 1; p >= Math.max(1, row - 6); p--) {
+    const prev = cellText(readCell(ws, p, 1));
+    if (!prev) continue;
+    if (!/^итог/i.test(prev)) break;
+    if (/расход/i.test(prev)) return { kind: "consumable", pct };
+    if (/услуг/i.test(prev)) return { kind: "service", pct };
+    if (/аренд|оборуд/i.test(prev)) return { kind: "equipment", pct };
+    break;
+  }
+  return null;
+}
+
+function discountOnRow(
+  ws: ExcelJS.Worksheet,
+  row: number,
+): { kind: PriceKind; pct: number } | null {
+  const texts: string[] = [];
+  const numbers: number[] = [];
+  for (let c = 1; c <= 12; c++) {
+    const cell = ws.getRow(row).getCell(c);
+    const text = cellText(cell.value);
+    if (text) texts.push(text);
+    const pct = percentFromCell(cell);
+    if (pct != null) numbers.push(pct);
+  }
+  const line = texts.join(" ");
+  if (!/скид/i.test(line) || numbers.length === 0) return null;
+  const kind = /расход/i.test(line)
+    ? "consumable"
+    : /услуг/i.test(line)
+      ? "service"
+      : /аренд|оборуд/i.test(line)
+        ? "equipment"
+        : null;
+  if (!kind) return null;
+  return { kind, pct: numbers[0]! };
+}
+
+function parseGolovaSettingsDiscounts(wb: ExcelJS.Workbook): KindDiscounts {
+  const out = emptyKindDiscounts();
+  const ws = wb.worksheets.find((sheet) => /^настройки$/i.test(sheet.name.trim()));
+  if (!ws) return out;
+  const maxRow = Math.min(ws.rowCount || 40, 80);
+  for (let r = 1; r <= maxRow; r++) {
+    const hit = discountOnRow(ws, r);
+    if (hit) out[hit.kind] = hit.pct;
+  }
+  return out;
+}
+
+function zonePricingFromDiscounts(discounts: KindDiscounts): ZonePricing | undefined {
+  if (
+    discounts.equipment <= 0 &&
+    discounts.consumable <= 0 &&
+    discounts.service <= 0
+  ) {
+    return undefined;
+  }
+  return {
+    ...defaultZonePricing(),
+    discountEquipment: discounts.equipment,
+    discountConsumable: discounts.consumable,
+    discountService: discounts.service,
+  };
+}
+
+function discountNote(zoneName: string, discounts: KindDiscounts): string | null {
+  const bits: string[] = [];
+  if (discounts.equipment > 0) bits.push(`аренда ${discounts.equipment}%`);
+  if (discounts.consumable > 0) bits.push(`расходники ${discounts.consumable}%`);
+  if (discounts.service > 0) bits.push(`услуги ${discounts.service}%`);
+  if (bits.length === 0) return null;
+  return `Скидки листа «${zoneName}»: ${bits.join(", ")}`;
 }
 
 function headerValueToTheRight(
@@ -713,6 +875,23 @@ function parseSheet(
   const hasTwoPrices = cols.priceCashless != null;
   const items: SheetItem[] = [];
   let currentSection = sectionAboveHeader(ws, header.row);
+  let currentKind: PriceKind = priceKindFromLabel(ws.name) ?? "equipment";
+  const headerDiscounts: Record<PriceKind, number[]> = {
+    equipment: [],
+    consumable: [],
+    service: [],
+  };
+  const lineDiscounts: Record<PriceKind, number[]> = {
+    equipment: [],
+    consumable: [],
+    service: [],
+  };
+  if (opts?.liftKindDiscount) {
+    for (let r = 1; r < header.row; r++) {
+      const hit = footerKindDiscount(ws, r) || discountOnRow(ws, r);
+      if (hit) headerDiscounts[hit.kind].push(hit.pct);
+    }
+  }
   const lastRow = Math.min(ws.rowCount || header.row, header.row + 800);
 
   for (let r = header.row + 1; r <= lastRow; r++) {
@@ -734,20 +913,34 @@ function parseSheet(
         : null;
     const discountPct =
       cols.discount != null
-        ? cellNumber(readCell(ws, r, cols.discount))
+        ? percentFromCell(ws.getRow(r).getCell(cols.discount))
         : null;
     const comment =
       cols.comment != null ? cellText(readCell(ws, r, cols.comment)) : "";
     const price = cash ?? cashless;
     const displayName = name || colA;
 
+    if (opts?.liftKindDiscount) {
+      const footer = footerKindDiscount(ws, r);
+      if (footer) {
+        headerDiscounts[footer.kind].push(footer.pct);
+        continue;
+      }
+    }
+
     if (isTotalsName(displayName) || isTotalsName(colA) || isTotalsName(name)) {
       continue;
     }
 
-    if (isSectionRow(colA, name, qty, price)) {
+    const sectionKind =
+      priceKindFromLabel(colA) || priceKindFromLabel(name);
+    if (isSectionRow(colA, name, qty, price) || (sectionKind && (qty == null || qty <= 0) && (price == null || !(price > 0)))) {
       const canon = sectionTitleFromRow(colA, name);
       if (canon) currentSection = canon;
+      if (sectionKind) currentKind = sectionKind;
+      if (opts?.liftKindDiscount && discountPct != null) {
+        headerDiscounts[currentKind].push(discountPct);
+      }
       continue;
     }
 
@@ -766,12 +959,23 @@ function parseSheet(
 
     const fileCoef =
       dayCoef != null && Number.isFinite(dayCoef) && dayCoef > 0 ? dayCoef : null;
+    const lineKind: PriceKind = personnel ? "service" : currentKind;
+    if (opts?.liftKindDiscount && discountPct != null) {
+      lineDiscounts[lineKind].push(discountPct);
+    }
+
     const commercial = opts?.pricesAreCash || cols.priceAdjusted != null;
     let unitPrice: number;
     let cashlessOverride: number | null;
     let pricedCoef: number | null = fileCoef;
     if (commercial) {
-      const priced = commercialCashUnit(cash, adjusted, fileCoef, discountPct);
+      const priced = commercialCashUnit(
+        cash,
+        adjusted,
+        fileCoef,
+        discountPct,
+        opts?.liftKindDiscount,
+      );
       unitPrice = priced.unitPrice;
       cashlessOverride = null;
       pricedCoef = priced.dayCoef;
@@ -795,7 +999,16 @@ function parseSheet(
     });
   }
 
-  return { sheetName: ws.name, meta, items, hasTwoPrices };
+  const kindDiscounts = emptyKindDiscounts();
+  if (opts?.liftKindDiscount) {
+    for (const kind of ["equipment", "consumable", "service"] as const) {
+      kindDiscounts[kind] =
+        majorityPercent(headerDiscounts[kind]) ||
+        majorityPercent(lineDiscounts[kind]);
+    }
+  }
+
+  return { sheetName: ws.name, meta, items, hasTwoPrices, kindDiscounts };
 }
 
 function clusterKey(meta: ExcelQuoteMeta): string {
@@ -889,7 +1102,13 @@ function genericSheetName(name: string): boolean {
 function structureFromSingleSheet(sheet: ParsedSheet): QuoteStructurePayload {
   const raw = sheet.sheetName.trim();
   const zoneName = !raw || genericSheetName(raw) ? "Зона 1" : raw;
-  const zones = [{ name: zoneName, sortOrder: 0 }];
+  const zones = [
+    {
+      name: zoneName,
+      sortOrder: 0,
+      pricing: zonePricingFromDiscounts(sheet.kindDiscounts),
+    },
+  ];
   const blocks: CloneBlock[] = [];
   let sort = 0;
   let lastSection = "";
@@ -912,6 +1131,7 @@ function structureFromHallSheets(sheets: ParsedSheet[]): QuoteStructurePayload {
   const zones = sheets.map((s, i) => ({
     name: s.sheetName.trim() || `Зона ${i + 1}`,
     sortOrder: i,
+    pricing: zonePricingFromDiscounts(s.kindDiscounts),
   }));
   const blocks: CloneBlock[] = [];
   let sort = 0;
@@ -1002,13 +1222,20 @@ function parseGolovaWorkbook(
     forceDayCoef: 1,
     cashless,
     pricesAreCash: true,
+    liftKindDiscount: true,
   };
+  const settingsDiscounts = parseGolovaSettingsDiscounts(wb);
   let combined: ParsedSheet | null = null;
   const tabs: ParsedSheet[] = [];
   for (const ws of wb.worksheets) {
     if (isUtilitySheet(ws.name)) continue;
     const sheet = parseSheet(ws, parseOpts);
     if (!sheet || sheet.items.length === 0) continue;
+    for (const kind of ["equipment", "consumable", "service"] as const) {
+      if (sheet.kindDiscounts[kind] <= 0 && settingsDiscounts[kind] > 0) {
+        sheet.kindDiscounts[kind] = settingsDiscounts[kind];
+      }
+    }
     if (/все вкладки/i.test(ws.name)) combined = sheet;
     else {
       tabs.push({ ...sheet, sheetName: golovaSheetZoneName(ws.name) });
@@ -1041,6 +1268,16 @@ function parseGolovaWorkbook(
         ? structureFromSingleSheet(sheets[0])
         : { zones: defaultQuoteZones(), blocks: [] };
   const itemCount = sheets.reduce((n, s) => n + s.items.length, 0);
+  for (const zone of structure.zones) {
+    const note = zone.pricing
+      ? discountNote(zone.name, {
+          equipment: zone.pricing.discountEquipment,
+          consumable: zone.pricing.discountConsumable,
+          service: zone.pricing.discountService,
+        })
+      : null;
+    if (note) warnings.push(note);
+  }
   return { meta, structure, warnings, itemCount };
 }
 

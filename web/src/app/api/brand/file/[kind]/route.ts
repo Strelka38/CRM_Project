@@ -1,8 +1,6 @@
-import { readFile } from "fs/promises";
 import { NextRequest, NextResponse } from "next/server";
+import { readBrandAsset } from "@/lib/brand-file";
 import { isBrandFileKind } from "@/lib/brand-public";
-import { getBrandLogoPath } from "@/lib/brand-settings";
-import { mimeFromStoragePath, resolveUploadPath } from "@/lib/uploads";
 
 export async function GET(
   req: NextRequest,
@@ -12,23 +10,15 @@ export async function GET(
   if (!isBrandFileKind(kind)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
-  let storagePath = await getBrandLogoPath(kind);
-  if (!storagePath && kind === "icon") {
-    storagePath = await getBrandLogoPath("crm");
-  }
-  if (!storagePath) {
+  const asset = await readBrandAsset(kind);
+  if (!asset) {
     return NextResponse.redirect(new URL("/brand/bsg-logo.png", req.url));
   }
-  try {
-    const data = await readFile(resolveUploadPath(storagePath));
-    return new NextResponse(data, {
-      headers: {
-        "Content-Type": mimeFromStoragePath(storagePath),
-        "Content-Length": String(data.byteLength),
-        "Cache-Control": "public, max-age=31536000, immutable",
-      },
-    });
-  } catch {
-    return NextResponse.redirect(new URL("/brand/bsg-logo.png", req.url));
-  }
+  return new NextResponse(new Uint8Array(asset.data), {
+    headers: {
+      "Content-Type": asset.contentType,
+      "Content-Length": String(asset.data.byteLength),
+      "Cache-Control": "public, max-age=31536000, immutable",
+    },
+  });
 }

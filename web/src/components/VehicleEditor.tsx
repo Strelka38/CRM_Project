@@ -90,7 +90,7 @@ export function VehicleEditor({ vehicleId }: { vehicleId: string }) {
         <button
           type="button"
           onClick={() => router.push("/vehicles")}
-          className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm hover:bg-white/70"
+          className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm hover:bg-[var(--header-hover)]"
         >
           ← Назад
         </button>

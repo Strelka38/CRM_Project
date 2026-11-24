@@ -169,7 +169,7 @@ function LoginForm() {
             </div>
           </div>
 
-          <div className="relative z-10 flex flex-1 flex-col justify-end px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 sm:justify-center sm:px-6 sm:py-10 lg:items-center lg:justify-center lg:px-8">
+          <div className="absolute inset-0 z-10 flex flex-col justify-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 lg:static lg:inset-auto lg:z-auto lg:flex-1 lg:items-center lg:px-8 lg:py-10">
             <form
               onSubmit={onSubmit}
               className="w-full max-w-md rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--panel)] p-5 sm:p-7"

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { lifecycleLabel } from "@/components/ui";
+import { STOCK_GROUP_KEY, STOCK_GROUP_LABEL } from "@/lib/table-columns";
 
 export type StockInfo = {
   catalogItemId: string;
@@ -50,9 +51,9 @@ export function StockMarks({
   if (!info) {
     return (
       <>
-        <td className="stock-cell">—</td>
-        <td className="stock-cell">—</td>
-        <td className="stock-cell">—</td>
+        <td data-col="stock-r" className="stock-cell">—</td>
+        <td data-col="stock-rt" className="stock-cell">—</td>
+        <td data-col="stock-t" className="stock-cell">—</td>
       </>
     );
   }
@@ -60,13 +61,13 @@ export function StockMarks({
   if (info.unlimited) {
     return (
       <>
-        <td className="stock-cell tabular-nums" title="Нужно в этом КП">
+        <td data-col="stock-r" className="stock-cell tabular-nums" title="Нужно в этом КП">
           {needed}
         </td>
-        <td className="stock-cell text-[var(--muted)]" title="Свободно">
+        <td data-col="stock-rt" className="stock-cell text-[var(--muted)]" title="Свободно">
           ∞
         </td>
-        <td className="stock-cell text-[var(--muted)]" title="Всего на складе">
+        <td data-col="stock-t" className="stock-cell text-[var(--muted)]" title="Всего на складе">
           ∞
         </td>
       </>
@@ -80,6 +81,7 @@ export function StockMarks({
   return (
     <>
       <td
+        data-col="stock-r"
         className={`stock-cell tabular-nums ${tight ? "text-[var(--danger)] font-medium" : ""}`}
         title={
           tight
@@ -94,7 +96,7 @@ export function StockMarks({
           </span>
         ) : null}
       </td>
-      <td className="stock-cell relative p-0" ref={rootRef}>
+      <td data-col="stock-rt" className="stock-cell relative p-0" ref={rootRef}>
         <button
           type="button"
           id={tipId}
@@ -152,6 +154,7 @@ export function StockMarks({
         )}
       </td>
       <td
+        data-col="stock-t"
         className="stock-cell tabular-nums"
         title="T — всего таких приборов на складе"
       >
@@ -164,13 +167,31 @@ export function StockMarks({
 export function StockHeaderCells() {
   return (
     <>
-      <th className="stock-head" title="Нужно в этом КП на дату">
+      <th
+        data-col="stock-r"
+        data-col-group={STOCK_GROUP_KEY}
+        data-label={STOCK_GROUP_LABEL}
+        data-resize="off"
+        className="stock-head"
+        title="Нужно в этом КП на дату"
+      >
         R
       </th>
-      <th className="stock-head" title="Свободно на складе на эту дату">
+      <th
+        data-col="stock-rt"
+        data-col-group={STOCK_GROUP_KEY}
+        data-resize="off"
+        className="stock-head"
+        title="Свободно на складе на эту дату"
+      >
         RT
       </th>
-      <th className="stock-head" title="Всего на складе">
+      <th
+        data-col="stock-t"
+        data-col-group={STOCK_GROUP_KEY}
+        className="stock-head"
+        title="Всего на складе"
+      >
         T
       </th>
     </>

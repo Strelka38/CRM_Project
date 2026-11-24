@@ -57,6 +57,7 @@ import {
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
 import { resolveEventColor } from "@/lib/event-color";
+import { readViewMemory, writeViewMemory } from "@/lib/view-memory";
 import {
   persistCalendarView,
   readStoredCalendarView,
@@ -177,9 +178,6 @@ const DENSITY_TIMETREE_DESKTOP: CalendarDensity = {
 
 const LIFE_FILTERS = ["CALCULATED", "CANCELLED"] as const satisfies readonly LifecycleStatus[];
 
-/** Старые сохранения прятали отмену без чипа. Читаем выбор только с этой версии. */
-const FILTERS_VERSION = 2;
-
 const KIND_FILTERS = ["RENTAL", "TASK", "DAY_OFF"] as const satisfies readonly CalendarEntryKind[];
 
 const KIND_FILTER_LABELS: Record<CalendarEntryKind, string> = {
@@ -188,7 +186,7 @@ const KIND_FILTER_LABELS: Record<CalendarEntryKind, string> = {
   DAY_OFF: "Выходной",
 };
 
-const FILTERS_STORAGE_KEY = "calendar.filters";
+const FILTERS_MEMORY_KEY = "calendar.filters";
 
 type CalendarFilters = {
   lifecycles: Record<LifecycleStatus, boolean>;
@@ -218,55 +216,22 @@ function defaultFilters(hideDayOffs = false): CalendarFilters {
 }
 
 function readStoredFilters(): CalendarFilters {
-  try {
-    const hideDayOffs = localStorage.getItem("calendar.hideDayOffs") === "1";
-    const raw = localStorage.getItem(FILTERS_STORAGE_KEY);
-    if (!raw) return defaultFilters(hideDayOffs);
-    const data = JSON.parse(raw) as {
-      v?: number;
-      lifecycles?: Partial<Record<LifecycleStatus, boolean>>;
-      kinds?: Partial<Record<CalendarEntryKind, boolean>>;
-      companies?: Partial<Record<CatalogOwnerValue, boolean>>;
-    };
-    const base = defaultFilters(hideDayOffs);
-    const lifecycles = { ...base.lifecycles };
-    const kinds = { ...base.kinds };
-    const companies = { ...base.companies };
-    if (data.lifecycles && typeof data.lifecycles === "object") {
-      for (const k of LIFE_FILTERS) {
-        if (k === "CANCELLED" && data.v !== FILTERS_VERSION) continue;
-        if (typeof data.lifecycles[k] === "boolean") lifecycles[k] = data.lifecycles[k];
-      }
-    }
-    if (data.kinds && typeof data.kinds === "object") {
-      for (const k of KIND_FILTERS) {
-        if (typeof data.kinds[k] === "boolean") kinds[k] = data.kinds[k];
-      }
-    }
-    if (data.companies && typeof data.companies === "object") {
-      for (const k of CATALOG_OWNER_VALUES) {
-        if (typeof data.companies[k] === "boolean") companies[k] = data.companies[k];
-      }
-    }
-    return { lifecycles, kinds, companies };
-  } catch {
-    return defaultFilters();
-  }
+  const stored = readViewMemory<CalendarFilters>(FILTERS_MEMORY_KEY);
+  if (!stored) return defaultFilters();
+  const base = defaultFilters();
+  return {
+    lifecycles: { ...base.lifecycles, ...stored.lifecycles },
+    kinds: { ...base.kinds, ...stored.kinds },
+    companies: { ...base.companies, ...stored.companies },
+  };
 }
 
 function persistFilters(next: CalendarFilters) {
-  try {
-    localStorage.setItem(
-      FILTERS_STORAGE_KEY,
-      JSON.stringify({ ...next, v: FILTERS_VERSION }),
-    );
-    localStorage.setItem(
-      "calendar.hideDayOffs",
-      next.kinds.DAY_OFF ? "0" : "1",
-    );
-  } catch {
-    /* ignore */
-  }
+  writeViewMemory(FILTERS_MEMORY_KEY, {
+    lifecycles: { ...next.lifecycles },
+    kinds: { ...next.kinds },
+    companies: { ...next.companies },
+  });
 }
 
 function FilterChip({
@@ -378,7 +343,7 @@ function quoteEventPaint(
       color: "var(--ink)",
       border: `1px solid ${item.color}`,
       boxShadow: vacant
-        ? "inset 0 0 0 2px #fff"
+        ? "inset 0 0 0 2px var(--accent-ink)"
         : "inset 0 0 0 1px var(--bg)",
     };
   }
@@ -724,7 +689,7 @@ function DayAgendaPage({
                 <button
                   type="button"
                   onClick={() => onOpen(item)}
-                  className="flex w-full items-stretch gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-white/5"
+                  className="flex w-full items-stretch gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-[var(--header-hover)]"
                 >
                   <span
                     className={cn(
@@ -761,7 +726,7 @@ function DayAgendaPage({
                       </span>
                     ) : null}
                     {item.type === "quote" && item.quote.staffVacantCount ? (
-                      <span className="mt-0.5 block text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                      <span className="mt-0.5 block text-caption font-medium text-warning">
                         {quoteStaffHint(item.quote)}
                       </span>
                     ) : null}
@@ -1091,7 +1056,7 @@ function MonthWeeks({
                         !isSelected &&
                         !outside &&
                         weekend &&
-                        "text-rose-400",
+                        "text-weekend",
                       !isToday &&
                         !isSelected &&
                         !outside &&
@@ -1969,7 +1934,7 @@ export function CalendarView() {
                 className={cn(
                   showingDesktop ? "py-1.5" : "py-0.5",
                   "text-center text-caption font-medium uppercase tracking-wider",
-                  i >= 5 ? "text-rose-400" : "text-[var(--muted)]",
+                  i >= 5 ? "text-weekend" : "text-[var(--muted)]",
                 )}
               >
                 {d}

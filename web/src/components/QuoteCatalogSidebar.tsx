@@ -159,8 +159,8 @@ function InlineQtyAdd({
         title={`Добавить в ${addTargetLabel}`}
         aria-label={`Добавить в ${addTargetLabel}`}
         className={cn(
-          "flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold leading-none text-white transition-colors",
-          justAdded ? "bg-emerald-600" : "bg-[var(--accent)] hover:opacity-90",
+          "flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold leading-none text-[var(--accent-ink)] transition-colors",
+          justAdded ? "bg-success" : "bg-accent hover:opacity-90",
         )}
         onClick={submit}
       >
@@ -276,7 +276,7 @@ function CatalogItemRow({
               <span
                 className={cn(
                   "text-right text-caption font-bold tabular-nums leading-tight",
-                  low ? "text-amber-400" : "text-sky-400",
+                  low ? "text-warning" : "text-accent",
                 )}
                 title={
                   item.available != null
@@ -293,7 +293,7 @@ function CatalogItemRow({
                 {currentQty}
               </span>
               <span
-                className="text-right text-caption font-bold tabular-nums leading-tight text-emerald-500 dark:text-emerald-400"
+                className="text-right text-caption font-bold tabular-nums leading-tight text-success"
                 title="Цена за штуку"
               >
                 {Math.round(item.basePrice)}
@@ -371,7 +371,7 @@ function CatalogKitRow({
           <div>
             <div className="grid grid-cols-[1.35rem_1.25rem_2.4rem] items-center gap-px">
               <span
-                className="text-right text-caption font-bold tabular-nums leading-tight text-sky-400"
+                className="text-right text-caption font-bold tabular-nums leading-tight text-accent"
                 title={`Позиций в комплекте: ${componentCount}`}
               >
                 {componentCount}
@@ -383,7 +383,7 @@ function CatalogKitRow({
                 {currentQty}
               </span>
               <span
-                className="text-right text-caption font-bold tabular-nums leading-tight text-emerald-500 dark:text-emerald-400"
+                className="text-right text-caption font-bold tabular-nums leading-tight text-success"
                 title="Цена комплекта"
               >
                 {Math.round(kit.computedPrice)}

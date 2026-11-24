@@ -5,12 +5,14 @@ import { parseEventDate } from "@/lib/dates";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { getAccessibleQuote } from "@/lib/quote-access";
 import { toPrismaDayMode } from "@/lib/quote-calc";
+import { parseItemKind } from "@/lib/quote-defaults";
 import {
   isQuoteSnapshotPayload,
   snapshotToQuotePatch,
 } from "@/lib/quote-history";
 import { linesFromRevision, writeSpecRevision } from "@/lib/spec-revision";
 import { requireSpecEditor } from "@/lib/session";
+import { briefTextsDiffer, scheduleBriefTelegram } from "@/lib/telegram-notify";
 import { quoteLifecycleZod } from "@/lib/zod-enums";
 
 let ensureOnce: Promise<void> | null = null;
@@ -187,6 +189,7 @@ export async function POST(
             dayCoefOverride: b.dayCoefOverride,
             catalogItemId: b.catalogItemId,
             kitId: b.kitId,
+            itemKind: parseItemKind(b.itemKind),
           })),
         });
       }
@@ -203,6 +206,10 @@ export async function POST(
         },
       });
     });
+
+    if (briefTextsDiffer(existing.brief, patch.brief)) {
+      scheduleBriefTelegram(id, session.user.id);
+    }
 
     const quote = await getAccessibleQuote(
       id,

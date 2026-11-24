@@ -6,6 +6,7 @@ import {
   Button,
   EmptyState,
   PageHeader,
+  TableColumns,
   TableSkeleton,
 } from "@/components/ui";
 import {
@@ -140,13 +141,16 @@ export function NotificationsPage() {
                 />
               ))}
             </ul>
-            <div className="data-table-shell hidden overflow-x-auto md:block">
+            <TableColumns
+              tableId="notifications"
+              className="data-table-shell hidden overflow-x-auto md:block"
+            >
               <table className="data-table w-full text-left text-sm">
                 <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
                   <tr>
-                    <th className="w-px whitespace-nowrap px-4 py-3">Тип</th>
-                    <th className="px-4 py-3">Уведомление</th>
-                    <th className="w-px whitespace-nowrap px-4 py-3">Дата</th>
+                    <th data-col="type" data-label="Тип" className="w-px whitespace-nowrap px-4 py-3">Тип</th>
+                    <th data-col="body" data-label="Уведомление" className="px-4 py-3">Уведомление</th>
+                    <th data-col="date" data-label="Дата" className="w-px whitespace-nowrap px-4 py-3">Дата</th>
                     <th className="w-12 px-4 py-3" />
                   </tr>
                 </thead>
@@ -162,7 +166,7 @@ export function NotificationsPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableColumns>
           </>
         )}
       </section>
@@ -244,16 +248,16 @@ function NotificationTableRow({
 
   return (
     <tr className={item.read ? undefined : "bg-[var(--selected)]/40"}>
-      <td className="whitespace-nowrap px-4 py-3 text-[var(--muted)]">
+      <td data-col="type" className="whitespace-nowrap px-4 py-3 text-[var(--muted)]">
         {typeLabel}
       </td>
-      <td className="px-4 py-3">
+      <td data-col="body" className="px-4 py-3">
         <p className={item.read ? "text-[var(--ink)]" : "font-medium text-[var(--ink)]"}>
           {item.title}
         </p>
         <p className="mt-0.5 text-xs text-[var(--muted)]">{item.body}</p>
       </td>
-      <td className="whitespace-nowrap px-4 py-3 text-[var(--muted)]">
+      <td data-col="date" className="whitespace-nowrap px-4 py-3 text-[var(--muted)]">
         {time ? <time dateTime={item.createdAt}>{time}</time> : "—"}
       </td>
       <td className="whitespace-nowrap px-4 py-3">

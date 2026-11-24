@@ -27,6 +27,7 @@ type BlockPayload = {
   dayCoefOverride?: number | null;
   catalogItemId?: string | null;
   kitId?: string | null;
+  itemKind?: string | null;
 };
 
 type EventGroup = {
@@ -156,6 +157,7 @@ export function QuoteCopySheetModal({
             dayCoefOverride: b.dayCoefOverride ?? null,
             catalogItemId: b.catalogItemId ?? null,
             kitId: b.kitId ?? null,
+            itemKind: b.itemKind ?? null,
           })),
         }),
       });

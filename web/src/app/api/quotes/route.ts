@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { parseEventDate } from "@/lib/dates";
 import { DEFAULT_QUOTE_NOTES } from "@/lib/commercial-terms";
@@ -22,7 +23,6 @@ import {
 import {
   canSeeAllEvents,
   requireManager,
-  requireSection,
   requireSession,
 } from "@/lib/session";
 
@@ -36,6 +36,56 @@ function ensureSchemaOnce() {
     });
   }
   return ensureOnce;
+}
+
+const QUOTE_SEARCH_FIELDS = ["name", "client", "venue", "manager"] as const;
+type QuoteSearchField = (typeof QUOTE_SEARCH_FIELDS)[number];
+
+function parseQuoteSearchField(raw: string | null): QuoteSearchField {
+  if (
+    raw &&
+    (QUOTE_SEARCH_FIELDS as readonly string[]).includes(raw)
+  ) {
+    return raw as QuoteSearchField;
+  }
+  return "name";
+}
+
+/** «81», «№81» и «№ 81» — номер сметы. Смешанный текст остаётся поиском по названию. */
+function proposalDigits(query: string): string | null {
+  const compact = query.replace(/\s+/g, "");
+  const match = compact.match(/^(?:№|#)?(\d+)$/u);
+  return match?.[1] ?? null;
+}
+
+function insensitiveContains(query: string): Prisma.StringFilter {
+  return { contains: query, mode: "insensitive" };
+}
+
+function quoteListSearchWhere(
+  field: QuoteSearchField,
+  query: string,
+): Prisma.QuoteWhereInput {
+  const text = () => insensitiveContains(query);
+  if (field === "client") {
+    return {
+      OR: [{ client: text() }, { clientRef: { companyName: text() } }],
+    };
+  }
+  if (field === "venue") {
+    return {
+      OR: [{ place: text() }, { venueRef: { name: text() } }],
+    };
+  }
+  if (field === "manager") {
+    return {
+      OR: [{ managerName: text() }, { owner: { name: text() } }],
+    };
+  }
+  const or: Prisma.QuoteWhereInput[] = [{ eventName: text() }];
+  const digits = proposalDigits(query);
+  if (digits) or.push({ proposalNumber: insensitiveContains(digits) });
+  return { OR: or };
 }
 
 export async function GET(req: NextRequest) {
@@ -84,10 +134,17 @@ export async function GET(req: NextRequest) {
     const to = req.nextUrl.searchParams.get("to");
     const unpaid = req.nextUrl.searchParams.get("unpaid") === "1";
     const calendar = req.nextUrl.searchParams.get("calendar") === "1";
+    const search = req.nextUrl.searchParams.get("search")?.trim() ?? "";
+    const searchWhere = search
+      ? quoteListSearchWhere(
+          parseQuoteSearchField(req.nextUrl.searchParams.get("by")),
+          search,
+        )
+      : {};
 
     // Неоплаченные — только менеджеры
     if (unpaid) {
-      await requireSection("section.unpaid");
+      await requireManager();
     }
 
     // Календарь / менеджер / бригадир: все мероприятия.
@@ -100,6 +157,7 @@ export async function GET(req: NextRequest) {
     const quotes = await prisma.quote.findMany({
       where: {
         ...employeeScope,
+        ...searchWhere,
         ...(unpaid
           ? {
               invoiceRequired: true,

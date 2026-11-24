@@ -38,9 +38,9 @@ export type PermissionId =
   | "fn.quotes.attachments"
   | "fn.quotes.seePay"
   | "section.roster"
+  | "section.timesheet"
   | "section.payroll"
   | "section.payouts"
-  | "section.unpaid"
   | "section.statistics"
   | "section.calculations"
   | "group.warehouse"
@@ -63,7 +63,11 @@ export type PermissionId =
   | "section.backup"
   | "group.settings"
   | "section.settingsAccess"
-  | "section.settingsBrand";
+  | "section.settingsBrand"
+  | "section.settingsSystem"
+  | "section.settingsProposal"
+  | "section.settingsWarehouse"
+  | "section.settingsChannels";
 
 export type PermissionNode = {
   id: PermissionId;
@@ -225,6 +229,15 @@ export const PERMISSION_TREE: PermissionNode[] = [
         defaultRoles: OPS,
       },
       {
+        id: "section.timesheet",
+        label: "Табель",
+        hint: "Личные смены. Есть в нижнем меню телефона.",
+        kind: "section",
+        href: "/timesheet",
+        defaultRoles: ALL,
+        lockedRoles: ALL,
+      },
+      {
         id: "section.payroll",
         label: "Моя ЗП",
         hint: "Личная зарплата. Есть в нижнем меню телефона.",
@@ -236,18 +249,11 @@ export const PERMISSION_TREE: PermissionNode[] = [
       {
         id: "section.payouts",
         label: "Оплаты",
-        hint: "Не роль: админ включает в карточке сотрудника.",
+        hint: "Не роль. Суперадмин открывает в «Личных доступах»: фирмы, смены и менеджеры.",
         kind: "section",
         href: "/payouts",
         defaultRoles: [],
         perUser: true,
-      },
-      {
-        id: "section.unpaid",
-        label: "Неоплаченные",
-        kind: "section",
-        href: "/unpaid",
-        defaultRoles: MANAGER,
       },
       {
         id: "section.statistics",
@@ -259,6 +265,7 @@ export const PERMISSION_TREE: PermissionNode[] = [
       {
         id: "section.calculations",
         label: "Калькуляции",
+        hint: "Менеджерам по роли. Суперадмин может открыть лично и сузить фирмы — в «Личных доступах».",
         kind: "section",
         href: "/calculations",
         defaultRoles: MANAGER,
@@ -412,7 +419,7 @@ export const PERMISSION_TREE: PermissionNode[] = [
       {
         id: "section.settingsSystem",
         label: "Общие",
-        hint: "Часовой пояс, валюта и показ «Что нового».",
+        hint: "Часовой пояс и валюта.",
         kind: "section",
         href: "/settings/system",
         defaultRoles: ["ADMIN"],
@@ -433,6 +440,15 @@ export const PERMISSION_TREE: PermissionNode[] = [
         hint: "Дефицит и печать спецификации по умолчанию.",
         kind: "section",
         href: "/settings/warehouse",
+        defaultRoles: ["ADMIN"],
+        grantable: false,
+      },
+      {
+        id: "section.settingsChannels",
+        label: "Почта и Telegram",
+        hint: "Токен бота, воркер Cloudflare и почта Google для подтверждения адресов.",
+        kind: "section",
+        href: "/settings/channels",
         defaultRoles: ["ADMIN"],
         grantable: false,
       },
@@ -608,11 +624,20 @@ export function roleHasDatabaseAccess(
 export function allowedNavHrefs(
   role: string | null | undefined,
   overrides: RolePermissionOverrides | undefined,
-  flags: { payoutsAccess?: boolean } = {},
+  flags: { payoutsAccess?: boolean; calculationsAccess?: boolean } = {},
 ): string[] {
   const hrefs: string[] = [];
   for (const node of TOGGLEABLE.values()) {
     if (node.kind !== "section" || !node.href) continue;
+    if (node.id === "section.calculations") {
+      if (
+        roleHasPermission(role, node.id, overrides) ||
+        flags.calculationsAccess
+      ) {
+        hrefs.push(node.href);
+      }
+      continue;
+    }
     if (node.perUser) {
       if (flags.payoutsAccess) hrefs.push(node.href);
       continue;
@@ -643,10 +668,15 @@ export function navPathBlocked(
   pathname: string,
   role: string | null | undefined,
   overrides: RolePermissionOverrides | undefined,
-  flags: { payoutsAccess?: boolean } = {},
+  flags: { payoutsAccess?: boolean; calculationsAccess?: boolean } = {},
 ): boolean {
   const node = sectionNodeForPath(pathname);
   if (!node || !node.href) return false;
+  if (node.id === "section.calculations") {
+    return !(
+      roleHasPermission(role, node.id, overrides) || flags.calculationsAccess
+    );
+  }
   if (node.perUser) return !flags.payoutsAccess;
   return !roleHasPermission(role, node.id, overrides);
 }

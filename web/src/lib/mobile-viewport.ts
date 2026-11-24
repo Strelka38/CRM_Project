@@ -33,88 +33,221 @@ export function isTextEntry(el: EventTarget | null): boolean {
   ].includes(el.type);
 }
 
-function applyLock() {
-  const root = document.documentElement;
-  if (!mobileChromeActive()) {
-    root.classList.remove("app-vv-lock", "app-keyboard-open");
-    root.style.removeProperty("--app-bottom-inset");
-    return;
-  }
-  root.classList.add("app-vv-lock");
-  root.classList.toggle("app-keyboard-open", isTextEntry(document.activeElement));
-  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+/** Ниже этого экран не считаем клавиатурой: дрожание адресной строки и каретки. */
+const KEYBOARD_MIN_PX = 80;
+/** Мелкие шаги анимации клавиатуры не переписывают высоту оболочки. */
+const HEIGHT_STEP_PX = 12;
 
-  const bar = document.querySelector(".app-bottombar");
-  if (bar instanceof HTMLElement) {
-    root.style.setProperty("--app-bottom-inset", `${Math.round(bar.offsetHeight)}px`);
+/**
+ * Высота видимой области, когда клавиатура реально открыта.
+ * null — клавиатуры нет, оболочка остаётся на 100lvh.
+ */
+export function keyboardVisualHeight(
+  restHeight: number,
+  visualHeight: number,
+): number | null {
+  const next = Math.round(visualHeight);
+  if (Math.round(restHeight) - next < KEYBOARD_MIN_PX) return null;
+  return next;
+}
+
+/** Стоит ли записать новую высоту. Пока значение то же — не трогаем layout. */
+export function visualHeightSettled(
+  prev: number | null,
+  next: number | null,
+): boolean {
+  if (prev === next) return false;
+  if (prev == null || next == null) return true;
+  return Math.abs(prev - next) >= HEIGHT_STEP_PX;
+}
+
+/** Насколько прокрутить предка, чтобы низ/верх поля попал в видимую полосу. */
+export function scrollDeltaToReveal(
+  top: number,
+  bottom: number,
+  visibleTop: number,
+  visibleBottom: number,
+): number {
+  if (bottom > visibleBottom) return Math.round(bottom - visibleBottom);
+  if (top < visibleTop) return Math.round(top - visibleTop);
+  return 0;
+}
+
+function canScrollY(node: HTMLElement): boolean {
+  if (node === document.body || node === document.documentElement) return false;
+  const oy = getComputedStyle(node).overflowY;
+  if (oy !== "auto" && oy !== "scroll" && oy !== "overlay") return false;
+  return node.scrollHeight > node.clientHeight + 1;
+}
+
+function revealFocused(el: HTMLElement) {
+  const vv = window.visualViewport;
+  const margin = 16;
+  const visibleTop = (vv?.offsetTop ?? 0) + margin;
+  const visibleBottom =
+    (vv?.offsetTop ?? 0) + (vv?.height ?? window.innerHeight) - margin;
+  let node: HTMLElement | null = el.parentElement;
+  for (let i = 0; node && i < 16; i += 1) {
+    if (canScrollY(node)) {
+      const rect = el.getBoundingClientRect();
+      const delta = scrollDeltaToReveal(
+        rect.top,
+        rect.bottom,
+        visibleTop,
+        visibleBottom,
+      );
+      if (delta !== 0) node.scrollTop += delta;
+    }
+    if (node === document.body) break;
+    node = node.parentElement;
   }
 }
 
-const PIN_DELAYS = [50, 180, 400, 700];
-
 /**
  * Нижнее меню — position:fixed к низу экрана.
- * document-scroll после клавиатуры/шаринга сбрасываем.
- * Пока фокус в поле — бар прячем: на iOS он иначе садится на клавиатуру.
+ * Пока фокус в поле, оболочку ужимаем до visual viewport один раз на открытие
+ * клавиатуры: iOS на каждую букву двигает visual viewport, и сброс scrollTop
+ * в ответ прячет строку ввода и трясёт экран.
+ * document-scroll сбрасываем только когда поля уже нет.
  */
 export function useMobileViewportLock() {
   useEffect(() => {
+    const root = document.documentElement;
     const mq = window.matchMedia(NARROW_MQ);
-    const timers: number[] = [];
+    let restHeight = Math.round(
+      window.visualViewport?.height ?? window.innerHeight,
+    );
+    let lockedHeight: number | null = null;
+    let revealTimer = 0;
+    let blurTimer = 0;
 
-    function pin() {
-      applyLock();
-    }
-
-    function pinSoon() {
-      pin();
-      requestAnimationFrame(pin);
-      for (const id of timers) window.clearTimeout(id);
-      timers.length = 0;
-      for (const ms of PIN_DELAYS) {
-        timers.push(window.setTimeout(pin, ms));
+    function measureBar() {
+      const bar = document.querySelector(".app-bottombar");
+      if (!(bar instanceof HTMLElement)) return;
+      const next = `${Math.round(bar.offsetHeight)}px`;
+      if (root.style.getPropertyValue("--app-bottom-inset").trim() !== next) {
+        root.style.setProperty("--app-bottom-inset", next);
       }
     }
 
+    function clearKeyboard() {
+      lockedHeight = null;
+      root.classList.remove("app-keyboard-open", "app-keyboard-inset");
+      root.style.removeProperty("--vv-height");
+      if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+      const vv = window.visualViewport;
+      if (vv) restHeight = Math.round(vv.height);
+      measureBar();
+    }
+
+    function scheduleReveal() {
+      window.clearTimeout(revealTimer);
+      revealTimer = window.setTimeout(() => {
+        const el = document.activeElement;
+        if (!(el instanceof HTMLElement) || !isTextEntry(el)) return;
+        const current = window.visualViewport;
+        if (current && (current.offsetTop > 1 || window.scrollY > 1)) {
+          window.scrollTo(0, 0);
+        }
+        revealFocused(el);
+      }, 80);
+    }
+
+    function syncViewport() {
+      if (!mobileChromeActive()) {
+        root.classList.remove("app-vv-lock", "app-keyboard-open", "app-keyboard-inset");
+        root.style.removeProperty("--app-bottom-inset");
+        root.style.removeProperty("--vv-height");
+        lockedHeight = null;
+        return;
+      }
+      root.classList.add("app-vv-lock");
+      const typing = isTextEntry(document.activeElement);
+      root.classList.toggle("app-keyboard-open", typing);
+      if (!typing) {
+        if (lockedHeight != null) clearKeyboard();
+        else {
+          const current = window.visualViewport;
+          if (current) restHeight = Math.round(current.height);
+          measureBar();
+        }
+        return;
+      }
+
+      if (root.style.getPropertyValue("--app-bottom-inset").trim() !== "0px") {
+        root.style.setProperty("--app-bottom-inset", "0px");
+      }
+
+      const vv = window.visualViewport;
+      if (!vv) return;
+      const next = keyboardVisualHeight(restHeight, vv.height);
+      if (!visualHeightSettled(lockedHeight, next)) return;
+      lockedHeight = next;
+      if (next == null) {
+        root.classList.remove("app-keyboard-inset");
+        root.style.removeProperty("--vv-height");
+      } else {
+        root.style.setProperty("--vv-height", `${next}px`);
+        root.classList.add("app-keyboard-inset");
+      }
+      scheduleReveal();
+    }
+
+    function onViewportScroll() {
+      if (isTextEntry(document.activeElement)) return;
+      if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+    }
+
+    function onFocusIn() {
+      window.clearTimeout(blurTimer);
+      if (!isTextEntry(document.activeElement)) return;
+      syncViewport();
+      scheduleReveal();
+    }
+
+    function onFocusOut() {
+      window.clearTimeout(blurTimer);
+      blurTimer = window.setTimeout(() => {
+        if (isTextEntry(document.activeElement)) return;
+        syncViewport();
+      }, 120);
+    }
+
     const vv = window.visualViewport;
-    vv?.addEventListener("resize", pinSoon);
-    vv?.addEventListener("scroll", pinSoon);
-    window.addEventListener("resize", pinSoon);
-    window.addEventListener("orientationchange", pinSoon);
-    window.addEventListener("focusin", pinSoon);
-    window.addEventListener("focusout", pinSoon);
-    document.addEventListener("focusin", pinSoon);
-    document.addEventListener("focusout", pinSoon);
-    window.addEventListener("pageshow", pinSoon);
-    window.addEventListener("focus", pinSoon);
-    window.addEventListener("bs-crm-viewport-pin", pinSoon);
-    document.addEventListener("visibilitychange", pinSoon);
-    mq.addEventListener("change", pinSoon);
-    const mo = new MutationObserver(pinSoon);
-    mo.observe(document.documentElement, {
+    vv?.addEventListener("resize", syncViewport);
+    vv?.addEventListener("scroll", onViewportScroll);
+    window.addEventListener("resize", syncViewport);
+    window.addEventListener("orientationchange", syncViewport);
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
+    window.addEventListener("pageshow", syncViewport);
+    window.addEventListener("bs-crm-viewport-pin", syncViewport);
+    document.addEventListener("visibilitychange", syncViewport);
+    mq.addEventListener("change", syncViewport);
+    const mo = new MutationObserver(syncViewport);
+    mo.observe(root, {
       attributes: true,
       attributeFilter: ["data-layout"],
     });
-    pin();
+    syncViewport();
 
     return () => {
-      vv?.removeEventListener("resize", pinSoon);
-      vv?.removeEventListener("scroll", pinSoon);
-      window.removeEventListener("resize", pinSoon);
-      window.removeEventListener("orientationchange", pinSoon);
-      window.removeEventListener("focusin", pinSoon);
-      window.removeEventListener("focusout", pinSoon);
-      document.removeEventListener("focusin", pinSoon);
-      document.removeEventListener("focusout", pinSoon);
-      window.removeEventListener("pageshow", pinSoon);
-      window.removeEventListener("focus", pinSoon);
-      window.removeEventListener("bs-crm-viewport-pin", pinSoon);
-      document.removeEventListener("visibilitychange", pinSoon);
-      mq.removeEventListener("change", pinSoon);
+      vv?.removeEventListener("resize", syncViewport);
+      vv?.removeEventListener("scroll", onViewportScroll);
+      window.removeEventListener("resize", syncViewport);
+      window.removeEventListener("orientationchange", syncViewport);
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
+      window.removeEventListener("pageshow", syncViewport);
+      window.removeEventListener("bs-crm-viewport-pin", syncViewport);
+      document.removeEventListener("visibilitychange", syncViewport);
+      mq.removeEventListener("change", syncViewport);
       mo.disconnect();
-      for (const id of timers) window.clearTimeout(id);
-      document.documentElement.classList.remove("app-vv-lock", "app-keyboard-open");
-      document.documentElement.style.removeProperty("--app-bottom-inset");
+      window.clearTimeout(revealTimer);
+      window.clearTimeout(blurTimer);
+      root.classList.remove("app-vv-lock", "app-keyboard-open", "app-keyboard-inset");
+      root.style.removeProperty("--app-bottom-inset");
+      root.style.removeProperty("--vv-height");
     };
   }, []);
 }

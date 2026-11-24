@@ -2,7 +2,9 @@ import {
   allocateByRevenueShare,
   allocateLaborByEmployeeOwners,
   CATALOG_OWNERS,
+  CATALOG_OWNER_VALUES,
   emptyOwnerAmounts,
+  roundOwnerTotals,
   splitAmongOwners,
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
@@ -72,6 +74,9 @@ export function buildAssignmentLaborRows(assignments: AssignmentLike[]) {
       pay: Math.round(pay),
       hourlyRate: rates.hourlyRate,
       shiftRate: rates.shiftRate,
+      employeeNote: a.employeeNote ?? "",
+      employeeReport: a.employeeReport ?? "",
+      montageRequest: Math.round(Math.max(0, Number(a.montageRequest) || 0)),
     };
   });
 }
@@ -121,11 +126,117 @@ export function montageOverage(budget: number, actual: number): number {
   return Math.max(0, Math.round(actual) - Math.round(budget));
 }
 
+export type FirmMoney = {
+  total: number;
+  byCompany: Record<CatalogOwnerValue, number>;
+  untagged: number;
+};
+
+export type PaySplitRow = {
+  kind?: string | null;
+  isFreelancer?: boolean;
+  pay: number;
+  montageAmount?: number | null;
+  owners: CatalogOwnerValue[] | null | undefined;
+};
+
+export function emptyFirmMoney(): FirmMoney {
+  return { total: 0, byCompany: emptyOwnerAmounts(), untagged: 0 };
+}
+
+export function firmMoney(
+  total: number,
+  byCompany?: Partial<Record<CatalogOwnerValue, number>> | null,
+  untagged = 0,
+): FirmMoney {
+  const amounts = emptyOwnerAmounts();
+  for (const company of CATALOG_OWNER_VALUES) {
+    amounts[company] = Math.max(0, Math.round(Number(byCompany?.[company]) || 0));
+  }
+  return {
+    total: Math.max(0, Math.round(Number(total) || 0)),
+    byCompany: amounts,
+    untagged: Math.max(0, Math.round(Number(untagged) || 0)),
+  };
+}
+
+/** Факт монтажа: монтажники целиком и монтажные доплаты остальных. */
+export function montagePayItems(rows: PaySplitRow[]) {
+  const items: Array<{ amount: number; owners: CatalogOwnerValue[] | null | undefined }> = [];
+  for (const row of rows) {
+    const montage = Math.max(0, Number(row.montageAmount) || 0);
+    if (row.kind === "MOUNT") {
+      items.push({ amount: Math.max(0, row.pay) + montage, owners: row.owners });
+    } else if (!row.isFreelancer && montage > 0) {
+      items.push({ amount: montage, owners: row.owners });
+    }
+  }
+  return items;
+}
+
+/** Факт смен: ЗП участников шоу, включая фриланс. Без монтажников. */
+export function shiftPayItems(rows: PaySplitRow[]) {
+  return rows
+    .filter((row) => row.kind !== "MOUNT")
+    .map((row) => ({
+      amount: Math.max(0, Number(row.pay) || 0),
+      owners: row.owners,
+    }));
+}
+
+export function actualByCompany(
+  items: Array<{ amount: number; owners: CatalogOwnerValue[] | null | undefined }>,
+  revenueByCompany: Partial<Record<CatalogOwnerValue, number>>,
+): FirmMoney {
+  const alloc = allocateByEmployeeOwners(items);
+  const fallback = allocateByRevenueShare(alloc.untagged, revenueByCompany);
+  const raw = emptyOwnerAmounts();
+  let fallbackSum = 0;
+  for (const company of CATALOG_OWNER_VALUES) {
+    const share = fallback[company] ?? 0;
+    raw[company] = (alloc.byCompany[company] ?? 0) + share;
+    fallbackSum += share;
+  }
+  return roundOwnerTotals(raw, alloc.untagged - fallbackSum, alloc.total);
+}
+
+export function overageByCompany(budget: FirmMoney, actual: FirmMoney): FirmMoney {
+  const byCompany = emptyOwnerAmounts();
+  let total = 0;
+  for (const company of CATALOG_OWNER_VALUES) {
+    byCompany[company] = montageOverage(
+      budget.byCompany[company] ?? 0,
+      actual.byCompany[company] ?? 0,
+    );
+    total += byCompany[company];
+  }
+  const untagged = montageOverage(budget.untagged, actual.untagged);
+  return { total: total + untagged, byCompany, untagged };
+}
+
+/** Итого строки сотрудника: база + премия + монтажные. Не входит в laborTotal. */
+export function staffAssignmentTotal(row: {
+  basePay: number;
+  bonus?: number | null;
+  montageAmount?: number | null;
+}): number {
+  return Math.round(
+    Math.max(0, Number(row.basePay) || 0) +
+      Math.max(0, Number(row.bonus) || 0) +
+      Math.max(0, Number(row.montageAmount) || 0),
+  );
+}
+
 export function buildLaborAndMontageBreakdown(input: {
   assignments: AssignmentLike[];
   revenueByCompany: Partial<Record<CatalogOwnerValue, number>>;
   expensesByCompany: Partial<Record<CatalogOwnerValue, number>>;
   montageBudget?: number;
+  montageBudgetByCompany?: Partial<Record<CatalogOwnerValue, number>> | null;
+  montageBudgetUntagged?: number;
+  shiftBudget?: number;
+  shiftBudgetByCompany?: Partial<Record<CatalogOwnerValue, number>> | null;
+  shiftBudgetUntagged?: number;
 }) {
   const assignmentRows = buildAssignmentLaborRows(input.assignments);
   const eventStaff = assignmentRows.filter(
@@ -167,7 +278,24 @@ export function buildLaborAndMontageBreakdown(input: {
   const montageBudget = Math.max(0, Math.round(Number(input.montageBudget) || 0));
   const montageActual = montageActualFromAssignments(input.assignments);
   const overage = montageOverage(montageBudget, montageActual);
-  const overageByCompany = allocateByRevenueShare(overage, input.revenueByCompany);
+  const overageShare = allocateByRevenueShare(overage, input.revenueByCompany);
+  const montageBudgetSplit = firmMoney(
+    montageBudget,
+    input.montageBudgetByCompany,
+    input.montageBudgetUntagged,
+  );
+  const montageActualSplit = actualByCompany(montageItems, input.revenueByCompany);
+  const montageOverageSplit = overageByCompany(montageBudgetSplit, montageActualSplit);
+  const shiftBudgetSplit = firmMoney(
+    input.shiftBudget ?? 0,
+    input.shiftBudgetByCompany,
+    input.shiftBudgetUntagged,
+  );
+  const shiftActualSplit = actualByCompany(
+    shiftPayItems(assignmentRows),
+    input.revenueByCompany,
+  );
+  const shiftOverageSplit = overageByCompany(shiftBudgetSplit, shiftActualSplit);
 
   const breakdown = CATALOG_OWNERS.map((c) => {
     const revenue = input.revenueByCompany[c.value] ?? 0;
@@ -195,7 +323,7 @@ export function buildLaborAndMontageBreakdown(input: {
       expenses,
       laborCost,
       montageCost,
-      montageOverage: Math.round(overageByCompany[c.value] ?? 0),
+      montageOverage: Math.round(overageShare[c.value] ?? 0),
       net: Math.round(revenue - expenses - laborCost - montageCost),
     };
   }).filter(Boolean) as Array<{
@@ -217,6 +345,16 @@ export function buildLaborAndMontageBreakdown(input: {
     montageBudget,
     montageActual,
     montageOverage: overage,
+    montageSplit: {
+      budget: montageBudgetSplit,
+      actual: montageActualSplit,
+      overage: montageOverageSplit,
+    },
+    shiftSplit: {
+      budget: shiftBudgetSplit,
+      actual: shiftActualSplit,
+      overage: shiftOverageSplit,
+    },
     breakdown,
     netTotal: breakdown.reduce((s, b) => s + b.net, 0),
   };

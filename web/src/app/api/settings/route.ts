@@ -29,7 +29,6 @@ const patchSchema = z
   .object({
     masterTimezone: z.string().min(1).optional(),
     currency: z.string().optional(),
-    showWhatsNew: z.boolean().optional(),
     deficitScope: z.enum(["project", "period"]).optional(),
     specPrint: z.unknown().optional(),
     kpDefaultTemplateId: z.string().optional(),
@@ -50,7 +49,6 @@ export async function PATCH(req: NextRequest) {
       : await getMasterTimezone();
     const org = await saveOrgSettings({
       currency: body.currency as never,
-      showWhatsNew: body.showWhatsNew,
       deficitScope: body.deficitScope,
       specPrint: body.specPrint === undefined ? undefined : parseSpecPrint(body.specPrint),
       kpDefaultTemplateId: body.kpDefaultTemplateId,

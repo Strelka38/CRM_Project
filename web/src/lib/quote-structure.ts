@@ -1,8 +1,11 @@
 import { defaultQuoteZones } from "@/lib/quote-defaults";
+import type { ZonePricing } from "@/lib/zone-pricing";
 
 export type CloneZone = {
   name: string;
   sortOrder: number;
+  /** Скидки листа (аренда / расходники / услуги) из импорта Головы. */
+  pricing?: ZonePricing;
 };
 
 export type CloneBlock = {
@@ -17,6 +20,7 @@ export type CloneBlock = {
   dayCoefOverride?: number | null;
   catalogItemId?: string | null;
   kitId?: string | null;
+  itemKind?: string | null;
   /** Index into zones array */
   zoneIndex: number;
 };
@@ -48,6 +52,7 @@ export function parseTemplatePayload(raw: unknown): QuoteStructurePayload {
         dayCoefOverride: b?.dayCoefOverride ?? null,
         catalogItemId: b?.catalogItemId ?? null,
         kitId: b?.kitId ?? null,
+        itemKind: b?.itemKind ?? null,
         zoneIndex: Math.max(0, Number(b?.zoneIndex) || 0),
       }))
     : [];

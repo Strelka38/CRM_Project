@@ -28,6 +28,9 @@ export type AssignmentLike = {
   rateOverride: number | null;
   bonus?: number | null;
   montageAmount?: number | null;
+  employeeNote?: string | null;
+  employeeReport?: string | null;
+  montageRequest?: number | null;
   isFreelancer?: boolean;
   freelancerName?: string | null;
   owners?: CatalogOwnerValue[] | string[] | null;

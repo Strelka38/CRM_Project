@@ -10,6 +10,7 @@ import {
 import { getRolePermissionOverrides } from "@/lib/role-permissions";
 import { canBackupDatabase, isManager, roleLabelRu } from "@/lib/roles";
 import { prisma } from "@/lib/db";
+import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 
 async function logout() {
   "use server";
@@ -20,22 +21,42 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   const session = await auth();
   let role = session?.user?.role;
   let payoutsAccess = false;
+  let calculationsAccess = false;
   if (session?.user?.id) {
+    const financeSelect = {
+      role: true,
+      canAccessPayments: true,
+      canAccessCalculations: true,
+    } as const;
     try {
       const dbUser = await prisma.user.findUnique({
         where: { id: session.user.id },
-        select: { role: true, canAccessPayments: true },
+        select: financeSelect,
       });
       if (dbUser) {
         role = dbUser.role;
         payoutsAccess = dbUser.canAccessPayments;
+        calculationsAccess = dbUser.canAccessCalculations;
       }
     } catch {
-      const dbUser = await prisma.user.findUnique({
-        where: { id: session.user.id },
-        select: { role: true },
-      });
-      if (dbUser) role = dbUser.role;
+      try {
+        await ensureQuoteSchemaColumns();
+        const dbUser = await prisma.user.findUnique({
+          where: { id: session.user.id },
+          select: financeSelect,
+        });
+        if (dbUser) {
+          role = dbUser.role;
+          payoutsAccess = dbUser.canAccessPayments;
+          calculationsAccess = dbUser.canAccessCalculations;
+        }
+      } catch {
+        const dbUser = await prisma.user.findUnique({
+          where: { id: session.user.id },
+          select: { role: true },
+        });
+        if (dbUser) role = dbUser.role;
+      }
     }
   }
 
@@ -44,14 +65,17 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
   if (
     pathname &&
     !pathname.startsWith("/calendar") &&
-    navPathBlocked(pathname, role, overrides, { payoutsAccess })
+    navPathBlocked(pathname, role, overrides, { payoutsAccess, calculationsAccess })
   ) {
     redirect("/calendar");
   }
 
   const manager = isManager(role);
   const showBackup = canBackupDatabase(role, overrides);
-  const allowedHrefs = allowedNavHrefs(role, overrides, { payoutsAccess });
+  const allowedHrefs = allowedNavHrefs(role, overrides, {
+    payoutsAccess,
+    calculationsAccess,
+  });
 
   return (
     <PermissionProvider role={role} overrides={overrides}>

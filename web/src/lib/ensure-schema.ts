@@ -10,7 +10,37 @@ import { DEFAULT_TIMEZONE } from "@/lib/timezone";
 export async function ensureQuoteSchemaColumns() {
   const statements = [
     `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "canAccessPayments" BOOLEAN NOT NULL DEFAULT false`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "canAccessCalculations" BOOLEAN NOT NULL DEFAULT false`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "financeScopeOwners" "CatalogOwner"[] NOT NULL DEFAULT ARRAY[]::"CatalogOwner"[]`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "payScopeStaff" BOOLEAN NOT NULL DEFAULT true`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "payScopeManagers" BOOLEAN NOT NULL DEFAULT true`,
     `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "eventColor" TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "superAdmin" BOOLEAN NOT NULL DEFAULT false`,
+    `UPDATE "User" AS u
+      SET "superAdmin" = true
+      WHERE NOT EXISTS (SELECT 1 FROM "User" WHERE "superAdmin" = true)
+        AND u.id IN (
+          SELECT candidate.id
+          FROM "User" AS candidate
+          CROSS JOIN LATERAL (
+            SELECT id, "firstName", "lastName", "patronymic"
+            FROM "User"
+            WHERE role = 'ADMIN' AND active = true
+            ORDER BY "createdAt" ASC
+            LIMIT 1
+          ) AS first
+          WHERE candidate.role = 'ADMIN'
+            AND candidate.active = true
+            AND (
+              candidate.id = first.id
+              OR (
+                btrim(first."lastName") <> ''
+                AND candidate."firstName" = first."firstName"
+                AND candidate."lastName" = first."lastName"
+                AND candidate."patronymic" = first."patronymic"
+              )
+            )
+        )`,
     `ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "mountDate" TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "mountDurationDays" INTEGER NOT NULL DEFAULT 1`,
     `ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "demountDate" TEXT NOT NULL DEFAULT ''`,
@@ -157,6 +187,8 @@ export async function ensureQuoteSchemaColumns() {
     `CREATE INDEX IF NOT EXISTS "SpecRevision_quoteId_createdAt_idx" ON "SpecRevision"("quoteId", "createdAt")`,
     `CREATE INDEX IF NOT EXISTS "SpecRevision_createdById_idx" ON "SpecRevision"("createdById")`,
     `ALTER TABLE "CatalogItem" ADD COLUMN IF NOT EXISTS "costPrice" DOUBLE PRECISION`,
+    `ALTER TABLE "CatalogItem" ADD COLUMN IF NOT EXISTS "montageCost" DOUBLE PRECISION NOT NULL DEFAULT 0`,
+    `ALTER TABLE "CatalogItem" ADD COLUMN IF NOT EXISTS "formsMontageTotal" BOOLEAN NOT NULL DEFAULT false`,
     `ALTER TABLE "CatalogItem" ADD COLUMN IF NOT EXISTS "showInCatalog" BOOLEAN NOT NULL DEFAULT true`,
     `CREATE INDEX IF NOT EXISTS "CatalogItem_showInCatalog_idx" ON "CatalogItem"("showInCatalog")`,
     `ALTER TABLE "Kit" ADD COLUMN IF NOT EXISTS "showInCatalog" BOOLEAN NOT NULL DEFAULT false`,
@@ -303,6 +335,11 @@ export async function ensureQuoteSchemaColumns() {
     `DO $$ BEGIN ALTER TABLE "FreelancerSpecialty" ADD CONSTRAINT "FreelancerSpecialty_specialtyId_fkey" FOREIGN KEY ("specialtyId") REFERENCES "Specialty"("id") ON DELETE CASCADE ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
     `DO $$ BEGIN CREATE TYPE "PayoutKind" AS ENUM ('STAFF_MONTH', 'FREELANCER_EVENT'); EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
     `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "canAccessPayments" BOOLEAN NOT NULL DEFAULT false`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "canAccessCalculations" BOOLEAN NOT NULL DEFAULT false`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "financeScopeOwners" "CatalogOwner"[] NOT NULL DEFAULT ARRAY[]::"CatalogOwner"[]`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "payScopeStaff" BOOLEAN NOT NULL DEFAULT true`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "payScopeManagers" BOOLEAN NOT NULL DEFAULT true`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "superAdmin" BOOLEAN NOT NULL DEFAULT false`,
     `CREATE TABLE IF NOT EXISTS "Payout" (
       "id" TEXT NOT NULL,
       "sourceKey" TEXT NOT NULL,
@@ -317,6 +354,7 @@ export async function ensureQuoteSchemaColumns() {
       "paid" BOOLEAN NOT NULL DEFAULT false,
       "paidAt" TIMESTAMP(3),
       "paidById" TEXT,
+      "voided" BOOLEAN NOT NULL DEFAULT false,
       "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       CONSTRAINT "Payout_pkey" PRIMARY KEY ("id")
@@ -395,6 +433,110 @@ END $$`,
     `ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "contactId" TEXT`,
     `CREATE INDEX IF NOT EXISTS "Quote_contactId_idx" ON "Quote"("contactId")`,
     `DO $$ BEGIN ALTER TABLE "Quote" ADD CONSTRAINT "Quote_contactId_fkey" FOREIGN KEY ("contactId") REFERENCES "ClientContact"("id") ON DELETE SET NULL ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+    `DO $$ BEGIN CREATE TYPE "ExpensePayeeKind" AS ENUM ('NONE', 'RENTAL', 'COMPENSATION'); EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+    `ALTER TYPE "PayoutKind" ADD VALUE IF NOT EXISTS 'EVENT_EXPENSE'`,
+    `ALTER TABLE "Payout" ADD COLUMN IF NOT EXISTS "voided" BOOLEAN NOT NULL DEFAULT false`,
+    `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "employeeNote" TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE "QuoteExtraExpense" ADD COLUMN IF NOT EXISTS "payeeKind" "ExpensePayeeKind" NOT NULL DEFAULT 'NONE'`,
+    `ALTER TABLE "QuoteExtraExpense" ADD COLUMN IF NOT EXISTS "userId" TEXT`,
+    `CREATE INDEX IF NOT EXISTS "QuoteExtraExpense_userId_idx" ON "QuoteExtraExpense"("userId")`,
+    `DO $$ BEGIN ALTER TABLE "QuoteExtraExpense" ADD CONSTRAINT "QuoteExtraExpense_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+    `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "employeeReport" TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "montageRequest" DOUBLE PRECISION NOT NULL DEFAULT 0`,
+    `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "timesheetSeenAt" TIMESTAMP(3)`,
+    `CREATE TABLE IF NOT EXISTS "TimesheetMonthClose" (
+      "id" TEXT NOT NULL,
+      "userId" TEXT NOT NULL,
+      "periodYm" TEXT NOT NULL,
+      "paidAmount" DOUBLE PRECISION NOT NULL DEFAULT 0,
+      "debtAmount" DOUBLE PRECISION NOT NULL DEFAULT 0,
+      "advanceAmount" DOUBLE PRECISION NOT NULL DEFAULT 0,
+      "bonusAmount" DOUBLE PRECISION NOT NULL DEFAULT 0,
+      "taskPayAmount" DOUBLE PRECISION NOT NULL DEFAULT 0,
+      "penaltyAmount" DOUBLE PRECISION NOT NULL DEFAULT 0,
+      "closedAt" TIMESTAMP(3),
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "TimesheetMonthClose_pkey" PRIMARY KEY ("id")
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "TimesheetMonthClose_userId_periodYm_key" ON "TimesheetMonthClose"("userId", "periodYm")`,
+    `CREATE INDEX IF NOT EXISTS "TimesheetMonthClose_userId_idx" ON "TimesheetMonthClose"("userId")`,
+    `DO $$ BEGIN ALTER TABLE "TimesheetMonthClose" ADD CONSTRAINT "TimesheetMonthClose_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+    `CREATE TABLE IF NOT EXISTS "TimesheetAdvance" (
+      "id" TEXT NOT NULL,
+      "userId" TEXT NOT NULL,
+      "amount" DOUBLE PRECISION NOT NULL,
+      "issuedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "TimesheetAdvance_pkey" PRIMARY KEY ("id")
+    )`,
+    `CREATE INDEX IF NOT EXISTS "TimesheetAdvance_userId_issuedAt_idx" ON "TimesheetAdvance"("userId", "issuedAt")`,
+    `DO $$ BEGIN ALTER TABLE "TimesheetAdvance" ADD CONSTRAINT "TimesheetAdvance_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+    `ALTER TABLE "TimesheetMonthClose" ADD COLUMN IF NOT EXISTS "penaltyAmount" DOUBLE PRECISION NOT NULL DEFAULT 0`,
+    `ALTER TABLE "TimesheetMonthClose" ADD COLUMN IF NOT EXISTS "importedSalary" DOUBLE PRECISION`,
+    `ALTER TABLE "TimesheetMonthClose" ADD COLUMN IF NOT EXISTS "managerNote" TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE "TimesheetAdvance" ADD COLUMN IF NOT EXISTS "kind" TEXT NOT NULL DEFAULT 'ADVANCE'`,
+    `ALTER TABLE "CalendarEntryAssignee" ADD COLUMN IF NOT EXISTS "payoutAmount" DOUBLE PRECISION NOT NULL DEFAULT 0`,
+    `ALTER TABLE "CalendarEntryAssignee" ADD COLUMN IF NOT EXISTS "rentalAmount" DOUBLE PRECISION NOT NULL DEFAULT 0`,
+    `ALTER TABLE "CalendarEntryAssignee" ADD COLUMN IF NOT EXISTS "rentalComment" TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE "CalendarEntryAssignee" ADD COLUMN IF NOT EXISTS "expenseComment" TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE "CalendarEntryAssignee" ADD COLUMN IF NOT EXISTS "expenseAmount" DOUBLE PRECISION NOT NULL DEFAULT 0`,
+    `ALTER TABLE "CalendarEntryAssignee" ADD COLUMN IF NOT EXISTS "employeeReport" TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE "CalendarEntryAssignee" ADD COLUMN IF NOT EXISTS "payoutWish" DOUBLE PRECISION NOT NULL DEFAULT 0`,
+    `ALTER TABLE "CalendarEntryAssignee" ADD COLUMN IF NOT EXISTS "timesheetSeenAt" TIMESTAMP(3)`,
+    `CREATE TABLE IF NOT EXISTS "QuoteOwnerTimesheet" (
+      "quoteId" TEXT NOT NULL,
+      "userId" TEXT NOT NULL,
+      "note" TEXT NOT NULL DEFAULT '',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "QuoteOwnerTimesheet_pkey" PRIMARY KEY ("quoteId", "userId")
+    )`,
+    `CREATE INDEX IF NOT EXISTS "QuoteOwnerTimesheet_userId_idx" ON "QuoteOwnerTimesheet"("userId")`,
+    `DO $$ BEGIN ALTER TABLE "QuoteOwnerTimesheet" ADD CONSTRAINT "QuoteOwnerTimesheet_quoteId_fkey" FOREIGN KEY ("quoteId") REFERENCES "Quote"("id") ON DELETE CASCADE ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+    `DO $$ BEGIN ALTER TABLE "QuoteOwnerTimesheet" ADD CONSTRAINT "QuoteOwnerTimesheet_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+    `CREATE TABLE IF NOT EXISTS "TimesheetExpenseEntry" (
+      "id" TEXT NOT NULL,
+      "userId" TEXT NOT NULL,
+      "quoteId" TEXT NOT NULL DEFAULT '',
+      "taskAssigneeId" TEXT NOT NULL DEFAULT '',
+      "amount" DOUBLE PRECISION NOT NULL DEFAULT 0,
+      "comment" TEXT NOT NULL DEFAULT '',
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "TimesheetExpenseEntry_pkey" PRIMARY KEY ("id")
+    )`,
+    `CREATE INDEX IF NOT EXISTS "TimesheetExpenseEntry_userId_quoteId_idx" ON "TimesheetExpenseEntry"("userId", "quoteId")`,
+    `CREATE INDEX IF NOT EXISTS "TimesheetExpenseEntry_userId_taskAssigneeId_idx" ON "TimesheetExpenseEntry"("userId", "taskAssigneeId")`,
+    `ALTER TABLE "TimesheetExpenseEntry" ADD COLUMN IF NOT EXISTS "kind" TEXT NOT NULL DEFAULT 'EXPENSE'`,
+    `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "briefSeenHash" TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE "CalendarEntryAssignee" ADD COLUMN IF NOT EXISTS "briefSeenHash" TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE "QuoteOwnerTimesheet" ADD COLUMN IF NOT EXISTS "briefSeenHash" TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "emailVerifiedAt" TIMESTAMP(3)`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "emailConfirmHash" TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "emailConfirmExpires" TIMESTAMP(3)`,
+    `CREATE INDEX IF NOT EXISTS "User_emailConfirmHash_idx" ON "User"("emailConfirmHash")`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "telegramId" TEXT`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "telegramUsername" TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "telegramLinkHash" TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "telegramLinkExpires" TIMESTAMP(3)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "User_telegramId_key" ON "User"("telegramId")`,
+    `CREATE INDEX IF NOT EXISTS "User_telegramLinkHash_idx" ON "User"("telegramLinkHash")`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "homeScreenAuto" BOOLEAN NOT NULL DEFAULT true`,
+    `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "webPushEnabled" BOOLEAN NOT NULL DEFAULT false`,
+    `CREATE TABLE IF NOT EXISTS "PushSubscription" (
+      "id" TEXT NOT NULL,
+      "userId" TEXT NOT NULL,
+      "endpoint" TEXT NOT NULL,
+      "p256dh" TEXT NOT NULL,
+      "auth" TEXT NOT NULL,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "PushSubscription_pkey" PRIMARY KEY ("id")
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "PushSubscription_endpoint_key" ON "PushSubscription"("endpoint")`,
+    `CREATE INDEX IF NOT EXISTS "PushSubscription_userId_idx" ON "PushSubscription"("userId")`,
+    `DO $$ BEGIN ALTER TABLE "PushSubscription" ADD CONSTRAINT "PushSubscription_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+    `ALTER TABLE "QuoteBlock" ADD COLUMN IF NOT EXISTS "itemKind" "ItemKind"`,
   ];
 
   for (const sql of statements) {

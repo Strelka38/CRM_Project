@@ -4,9 +4,12 @@ import { prisma } from "@/lib/db";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { canAccessQuote } from "@/lib/quote-access";
 import { recommendedMountQty } from "@/lib/quote-assignment-slots";
+import { blockItemKind } from "@/lib/quote-defaults";
+import { briefTextsDiffer, scheduleBriefTelegram } from "@/lib/telegram-notify";
 import {
   canEditBrief,
   canEditQuoteSchedule,
+  canEditSpec,
   canManageAssignments,
   canManageEventAttachments,
   isManager,
@@ -316,7 +319,7 @@ async function loadProjectQuote(id: string): Promise<ProjectPayload | null> {
             name: b.name,
             title: b.title,
             qty: b.qty,
-            itemKind: b.catalogItem?.itemKind ?? null,
+            itemKind: blockItemKind(b),
             catalogName: b.catalogItem?.name ?? null,
           })),
       );
@@ -372,6 +375,7 @@ export async function GET(
       canManageAssignments: canManageAssignments(session.user.role),
       canEditBrief: canEditBrief(session.user.role),
       canEditSchedule: canEditQuoteSchedule(session.user.role),
+      canEditSpec: canEditSpec(session.user.role, session.permissions),
       canManageAttachments: canManageEventAttachments(session.user.role),
     });
   } catch (e) {
@@ -409,6 +413,13 @@ export async function PATCH(
     }
 
     const body = patchSchema.parse(await req.json());
+    const previous =
+      body.brief !== undefined
+        ? await prisma.quote.findUnique({
+            where: { id },
+            select: { brief: true },
+          })
+        : null;
     const quote = await prisma.quote.update({
       where: { id },
       data: {
@@ -441,6 +452,13 @@ export async function PATCH(
         demountDurationDays: true,
       },
     });
+    if (
+      previous &&
+      body.brief !== undefined &&
+      briefTextsDiffer(previous.brief, body.brief)
+    ) {
+      scheduleBriefTelegram(id, session.user.id);
+    }
     return NextResponse.json(quote);
   } catch (e) {
     if (e instanceof Response) return e;

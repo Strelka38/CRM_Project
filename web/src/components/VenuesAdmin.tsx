@@ -2,8 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { DataCards, SortableTh, useTableSort } from "@/components/ui";
+import {
+  DataCards,
+  RowCheckbox,
+  SortableTh,
+  TableColumns,
+  useShiftRange,
+  useTableSort,
+} from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { useRememberedState } from "@/lib/use-view-memory";
 import {
   DirectoryAddButton,
   DirectoryCardLink,
@@ -48,7 +56,7 @@ export function VenuesAdmin() {
   const [address, setAddress] = useState("");
   const [mapUrl, setMapUrl] = useState("");
   const [error, setError] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useRememberedState("venues.q", "");
   const [showCreate, setShowCreate] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -56,7 +64,8 @@ export function VenuesAdmin() {
   const [csvMessage, setCsvMessage] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const csvImportRef = useRef<HTMLInputElement>(null);
-  const { sorted, sort, onSort } = useTableSort(venues, venueSortValue);
+  const { sorted, sort, onSort } = useTableSort(venues, venueSortValue, "venues.sort");
+  const applyRange = useShiftRange();
 
   async function load(search = q) {
     const params = new URLSearchParams();
@@ -77,12 +86,7 @@ export function VenuesAdmin() {
   }
 
   useEffect(() => {
-    void load("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    const t = setTimeout(() => void load(q), 250);
+    const t = setTimeout(() => void load(q), q.trim() ? 250 : 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
@@ -124,13 +128,15 @@ export function VenuesAdmin() {
     setSelected(all ? new Set() : new Set(ids));
   }
 
-  function toggleOne(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function toggleOne(id: string, shiftKey = false) {
+    setSelected((prev) =>
+      applyRange(
+        sorted.map((row) => row.id),
+        prev,
+        id,
+        shiftKey,
+      ),
+    );
   }
 
   async function bulk(action: "delete" | "copy") {
@@ -348,7 +354,10 @@ export function VenuesAdmin() {
           />
         </div>
 
-        <div className="data-table-shell hidden overflow-x-auto md:block">
+        <TableColumns
+          tableId="venues"
+          className="data-table-shell hidden overflow-x-auto md:block"
+        >
           <table className="data-table w-full text-left text-sm">
             <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
               <tr>
@@ -407,24 +416,23 @@ export function VenuesAdmin() {
                   }`}
                 >
                   <td className="px-3 py-2 text-left">
-                    <input
-                      type="checkbox"
+                    <RowCheckbox
                       checked={selected.has(v.id)}
-                      onChange={() => toggleOne(v.id)}
-                      aria-label={`Выбрать ${v.name}`}
+                      label={`Выбрать ${v.name}`}
+                      onToggle={(shiftKey) => toggleOne(v.id, shiftKey)}
                     />
                   </td>
-                  <td className="px-3 py-2 text-left">{v.name}</td>
-                  <td className="px-3 py-2 text-left text-[var(--muted)]">
+                  <td data-col="name" className="px-3 py-2 text-left">{v.name}</td>
+                  <td data-col="address" className="px-3 py-2 text-left text-[var(--muted)]">
                     {v.address || "—"}
                   </td>
-                  <td className="px-3 py-2 text-left tabular-nums">
+                  <td data-col="photos" className="px-3 py-2 text-left tabular-nums">
                     {v._count?.photos ?? 0}
                   </td>
-                  <td className="px-3 py-2 text-left tabular-nums">
+                  <td data-col="quotes" className="px-3 py-2 text-left tabular-nums">
                     {v._count?.quotes ?? 0}
                   </td>
-                  <td className="px-3 py-2 text-left">
+                  <td data-col="status" className="px-3 py-2 text-left">
                     <button
                       type="button"
                       onClick={() => void patchVenue(v.id, { active: !v.active })}
@@ -452,7 +460,7 @@ export function VenuesAdmin() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableColumns>
       </section>
 
       <ConfirmDialog
