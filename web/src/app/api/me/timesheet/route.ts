@@ -15,6 +15,8 @@ import {
 import { stripMontageRequestSentence } from "@/lib/staff-note";
 import { calendarDayLabel, calendarDayYm } from "@/lib/task-timesheet";
 import { briefChanged, briefFingerprint } from "@/lib/brief-seen";
+import { recordTimesheetRead } from "@/lib/user-activity";
+import { timesheetItemTitle } from "@/lib/user-activity-status";
 import { irkutskDayKey } from "@/lib/timesheet-list";
 import { parseEventDate } from "@/lib/dates";
 
@@ -747,7 +749,7 @@ export async function PATCH(req: NextRequest) {
           userId: session.user.id,
           entry: { kind: "TASK" },
         },
-        include: { entry: { select: { date: true, note: true } } },
+        include: { entry: { select: { date: true, note: true, title: true } } },
       });
       if (!assignee) {
         return NextResponse.json({ error: "Задача не найдена" }, { status: 404 });
@@ -783,6 +785,15 @@ export async function PATCH(req: NextRequest) {
             : {}),
         },
       });
+      await recordTimesheetRead({
+        userId: session.user.id,
+        title: assignee.entry.title.trim() || "Задача",
+        wasUnseen: !assignee.timesheetSeenAt,
+        previousHash: assignee.briefSeenHash ?? "",
+        brief: assignee.entry.note ?? "",
+        markedSeen: Boolean(body.seen),
+        markedBrief: Boolean(body.briefSeen),
+      });
       const rejected = await applyMoneyOps(session.user.id, "", assignee.id, body);
       if (rejected) return rejected;
       return NextResponse.json({ ok: true });
@@ -793,7 +804,13 @@ export async function PATCH(req: NextRequest) {
           id: body.quoteId,
           ...managedQuotesWhere(session.user),
         },
-        select: { id: true, eventDate: true, brief: true },
+        select: {
+          id: true,
+          eventDate: true,
+          brief: true,
+          eventName: true,
+          proposalNumber: true,
+        },
       });
       if (!quote) {
         return NextResponse.json({ error: "Мероприятие не найдено" }, { status: 404 });
@@ -819,6 +836,14 @@ export async function PATCH(req: NextRequest) {
           DO UPDATE SET "note" = EXCLUDED."note", "updatedAt" = NOW()
         `;
       }
+      const previousBrief = body.briefSeen
+        ? await prisma.quoteOwnerTimesheet.findUnique({
+            where: {
+              quoteId_userId: { quoteId: quote.id, userId: session.user.id },
+            },
+            select: { briefSeenHash: true },
+          })
+        : null;
       if (body.briefSeen) {
         const hash = briefFingerprint(quote.brief ?? "");
         await prisma.$executeRaw`
@@ -827,6 +852,15 @@ export async function PATCH(req: NextRequest) {
           ON CONFLICT ("quoteId", "userId")
           DO UPDATE SET "briefSeenHash" = EXCLUDED."briefSeenHash", "updatedAt" = NOW()
         `;
+        await recordTimesheetRead({
+          userId: session.user.id,
+          title: timesheetItemTitle(quote.eventName, quote.proposalNumber),
+          wasUnseen: false,
+          previousHash: previousBrief?.briefSeenHash ?? "",
+          brief: quote.brief ?? "",
+          markedSeen: false,
+          markedBrief: true,
+        });
       }
       const rejected = await applyMoneyOps(session.user.id, quote.id, "", body);
       if (rejected) return rejected;
@@ -837,7 +871,16 @@ export async function PATCH(req: NextRequest) {
     }
     const row = await prisma.quoteAssignment.findFirst({
       where: { id: body.assignmentId, userId: session.user.id },
-      include: { quote: { select: { eventDate: true, brief: true } } },
+      include: {
+        quote: {
+          select: {
+            eventDate: true,
+            brief: true,
+            eventName: true,
+            proposalNumber: true,
+          },
+        },
+      },
     });
     if (!row) {
       return NextResponse.json({ error: "Смена не найдена" }, { status: 404 });
@@ -872,6 +915,15 @@ export async function PATCH(req: NextRequest) {
           ? { montageRequest: body.montageRequest }
           : {}),
       },
+    });
+    await recordTimesheetRead({
+      userId: session.user.id,
+      title: timesheetItemTitle(row.quote.eventName, row.quote.proposalNumber),
+      wasUnseen: !row.timesheetSeenAt,
+      previousHash: row.briefSeenHash ?? "",
+      brief: row.quote.brief ?? "",
+      markedSeen: Boolean(body.seen),
+      markedBrief: Boolean(body.briefSeen),
     });
     const rejected = await applyMoneyOps(session.user.id, row.quoteId, "", body);
     if (rejected) return rejected;

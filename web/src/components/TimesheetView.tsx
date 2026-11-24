@@ -227,6 +227,11 @@ export function TimesheetView() {
 
   useEffect(() => {
     void load();
+    void fetch("/api/me/activity", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "TIMESHEET_OPEN" }),
+    });
     const t = setInterval(() => void load(), 30_000);
     return () => clearInterval(t);
   }, []);

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AppChrome } from "@/components/AppChrome";
 import { PermissionProvider } from "@/components/PermissionProvider";
 import { auth, signOut } from "@/lib/auth";
+import { recordLogout } from "@/lib/user-activity";
 import {
   allowedNavHrefs,
   navPathBlocked,
@@ -14,6 +15,8 @@ import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 
 async function logout() {
   "use server";
+  const session = await auth();
+  if (session?.user?.id) await recordLogout(session.user.id);
   await signOut({ redirectTo: "/login" });
 }
 

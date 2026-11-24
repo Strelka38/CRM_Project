@@ -177,6 +177,10 @@ model User {
   homeScreenAuto      Boolean      @default(true)
   /// Пуш-уведомления на устройства, где сотрудник их включил
   webPushEnabled      Boolean      @default(false)
+  /// Последний пульс открытой CRM. Онлайн — если свежее пары минут.
+  lastSeenAt          DateTime?
+  /// Успешный вход по паролю.
+  lastLoginAt         DateTime?
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
   quotes             Quote[]
@@ -203,9 +207,24 @@ model User {
   timesheetCloses             TimesheetMonthClose[]
   timesheetAdvances           TimesheetAdvance[]
   ownerTimesheets             QuoteOwnerTimesheet[]
+  activities                  UserActivity[]
 
   @@index([emailConfirmHash])
   @@index([telegramLinkHash])
+}
+
+/// Журнал присутствия: вход, выход, открытие табеля, прочтение ТЗ.
+model UserActivity {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// LOGIN | ONLINE | LOGOUT | TIMESHEET_OPEN | BRIEF_READ | SHIFT_SEEN
+  kind      String
+  summary   String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 model Specialty {

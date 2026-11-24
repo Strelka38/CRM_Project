@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Role } from "@prisma/client";
 import { authConfig } from "./auth.config";
 import { prisma } from "./db";
+import { recordLogin } from "./user-activity";
 
 declare module "next-auth" {
   interface User {
@@ -52,6 +53,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           user.passwordHash,
         );
         if (!ok) return null;
+
+        try {
+          await recordLogin(user.id);
+        } catch (error) {
+          console.error("login activity", error);
+        }
 
         return {
           id: user.id,

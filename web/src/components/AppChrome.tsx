@@ -10,6 +10,7 @@ import { DatabaseMenu } from "@/components/DatabaseMenu";
 import { SettingsMenu } from "@/components/SettingsMenu";
 import { WarehouseMenu } from "@/components/WarehouseMenu";
 import { HomeScreenPrompt } from "@/components/HomeScreenPrompt";
+import { PresencePing } from "@/components/PresencePing";
 import { LayoutDensityToggle } from "@/components/LayoutDensityToggle";
 import { TimesheetButton } from "@/components/TimesheetButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -374,6 +375,7 @@ export function AppChrome({
       <main id="main-content" className="app-main">
         {children}
       </main>
+      <PresencePing />
       <HomeScreenPrompt />
 
       <nav className="app-bottombar" aria-label="Нижнее меню">

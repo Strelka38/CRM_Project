@@ -25,6 +25,7 @@ import {
   uploadCsvImport,
 } from "@/components/DirectoryToolbar";
 import { ResetUserPasswordModal } from "@/components/ResetUserPasswordModal";
+import { UsersDirectoryNav } from "@/components/UsersDirectoryNav";
 import { ownerShorts, type CatalogOwnerValue } from "@/lib/catalog-owner";
 import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/format";
@@ -266,6 +267,7 @@ export function UsersAdmin({ actorRole }: { actorRole: string }) {
           Менеджеров назначает только админ. Базовые ставки — во вкладке
           «Ставки», индивидуальные — в карточке сотрудника.
         </p>
+        <UsersDirectoryNav />
       </header>
 
       <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)]">
