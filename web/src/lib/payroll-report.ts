@@ -1,7 +1,12 @@
 import { prisma } from "@/lib/db";
 import type { CatalogOwnerValue } from "@/lib/catalog-owner";
 import { isStatsLifecycle, ROSTER_LIFECYCLES } from "@/lib/lifecycle";
-import { calcAssignmentPay } from "@/lib/payroll";
+import {
+  calcAssignmentPay,
+  countedDemontageAmount,
+  countedFuelAmount,
+  employeeShiftPay,
+} from "@/lib/payroll";
 import {
   formatPeriodLabel,
   formatYearMonthLabel,
@@ -136,6 +141,8 @@ export async function buildPayrollReport(
     };
     const bonus = Math.max(0, Number(a.bonus) || 0);
     const montageAmount = Math.max(0, Number(a.montageAmount) || 0);
+    const demontageAmount = Math.max(0, Number(a.demontageAmount) || 0);
+    const fuelAmount = Math.max(0, Number(a.fuelAmount) || 0);
     const pay = calcAssignmentPay({
       payMode: a.payMode,
       hours: a.hours,
@@ -143,6 +150,11 @@ export async function buildPayrollReport(
       bonus,
       ...rates,
     });
+    const duty = {
+      kind: a.kind,
+      onMount: a.onMount,
+      onDemount: a.onDemount,
+    };
     return {
       id: a.id,
       specialty: a.specialty,
@@ -153,8 +165,12 @@ export async function buildPayrollReport(
       shiftRate: rates.shiftRate,
       bonus,
       montageAmount,
+      demontageAmount,
+      fuelAmount,
+      ...duty,
       employeeNote: a.employeeNote ?? "",
       pay,
+      shiftPay: employeeShiftPay({ ...duty, pay, bonus }),
       quote: a.quote,
     };
   });
@@ -162,10 +178,18 @@ export async function buildPayrollReport(
   const confirmed = rows.filter((r) => isStatsLifecycle(r.quote.lifecycle));
   const pending = rows.filter((r) => r.quote.lifecycle === "CALCULATED");
 
-  const confirmedAssignmentsTotal = confirmed.reduce((s, r) => s + r.pay, 0);
-  const pendingAssignmentsTotal = pending.reduce((s, r) => s + r.pay, 0);
-  const confirmedMontageTotal = confirmed.reduce((s, r) => s + r.montageAmount, 0);
-  const pendingMontageTotal = pending.reduce((s, r) => s + r.montageAmount, 0);
+  const confirmedAssignmentsTotal = confirmed.reduce((s, r) => s + r.shiftPay, 0);
+  const pendingAssignmentsTotal = pending.reduce((s, r) => s + r.shiftPay, 0);
+  const confirmedMontageTotal = confirmed.reduce(
+    (s, r) => s + r.montageAmount + countedDemontageAmount(r),
+    0,
+  );
+  const pendingMontageTotal = pending.reduce(
+    (s, r) => s + r.montageAmount + countedDemontageAmount(r),
+    0,
+  );
+  const confirmedFuelTotal = confirmed.reduce((s, r) => s + countedFuelAmount(r), 0);
+  const pendingFuelTotal = pending.reduce((s, r) => s + countedFuelAmount(r), 0);
 
   const agencyRows = ownedQuotes.map((q) => {
     const settlement = computeQuoteSettlement({
@@ -214,6 +238,8 @@ export async function buildPayrollReport(
       id: e.id,
       kind: e.payeeKind,
       detached: false,
+      cancelled: false,
+      cancelComment: "",
       label: e.payeeKind === "RENTAL" ? "аренда" : "компенсация расходов",
       amount: Math.max(0, Number(e.amount) || 0),
       name: e.name,
@@ -223,6 +249,8 @@ export async function buildPayrollReport(
       id: row.id,
       kind: "COMPENSATION" as const,
       detached: true,
+      cancelled: Boolean(row.cancelledAt),
+      cancelComment: (row.cancelComment ?? "").trim(),
       label: "вне учёта",
       amount: Math.max(0, Number(row.amount) || 0),
       name: row.comment.trim() || "Расход",
@@ -237,10 +265,11 @@ export async function buildPayrollReport(
       },
     })),
   ].filter((e) => e.amount > 0);
-  const confirmedReimbursements = reimbursements.filter((r) =>
+  const payableReimbursements = reimbursements.filter((r) => !r.cancelled);
+  const confirmedReimbursements = payableReimbursements.filter((r) =>
     isStatsLifecycle(r.quote.lifecycle),
   );
-  const pendingReimbursements = reimbursements.filter(
+  const pendingReimbursements = payableReimbursements.filter(
     (r) => r.quote.lifecycle === "CALCULATED",
   );
   const confirmedRentalTotal = confirmedReimbursements
@@ -261,13 +290,15 @@ export async function buildPayrollReport(
     confirmedMontageTotal +
     confirmedAgencyTotal +
     confirmedRentalTotal +
-    confirmedCompensationTotal;
+    confirmedCompensationTotal +
+    confirmedFuelTotal;
   const pendingTotal =
     pendingAssignmentsTotal +
     pendingMontageTotal +
     pendingAgencyTotal +
     pendingRentalTotal +
-    pendingCompensationTotal;
+    pendingCompensationTotal +
+    pendingFuelTotal;
 
   return {
     period: {
@@ -285,13 +316,20 @@ export async function buildPayrollReport(
     pendingAssignmentsTotal,
     confirmedMontageTotal,
     pendingMontageTotal,
+    confirmedFuelTotal,
+    pendingFuelTotal,
     confirmedAgencyTotal,
     pendingAgencyTotal,
     confirmedRentalTotal,
     confirmedCompensationTotal,
     pendingRentalTotal,
     pendingCompensationTotal,
-    reimbursements: confirmedReimbursements,
+    reimbursements: [
+      ...confirmedReimbursements,
+      ...reimbursements.filter(
+        (r) => r.cancelled && isStatsLifecycle(r.quote.lifecycle),
+      ),
+    ],
     pendingReimbursements,
     confirmedTotal,
     pendingTotal,

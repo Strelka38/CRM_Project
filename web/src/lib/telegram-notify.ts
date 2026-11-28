@@ -94,7 +94,7 @@ export function salaryTelegramText(opts: {
   return lines.join("\n");
 }
 
-async function sendTelegramText(userIds: string[], text: string): Promise<void> {
+export async function sendTelegramText(userIds: string[], text: string): Promise<void> {
   const ids = [...new Set(userIds.filter(Boolean))];
   const body = text.trim();
   if (ids.length === 0 || !body) return;

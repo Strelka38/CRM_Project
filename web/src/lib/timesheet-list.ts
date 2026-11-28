@@ -1,6 +1,9 @@
 /** Сортировка табеля сотрудника. Даты — ключ YYYY-MM-DD. */
 
-export type TimesheetOrder = "soon" | "new";
+export type TimesheetOrder = "soon" | "past";
+
+/** «Веду» — мероприятия менеджера. «Смена» — где он сам в составе. */
+export type TimesheetLens = "lead" | "staff";
 
 export type TimesheetListItem = {
   dayKey: string;
@@ -23,7 +26,51 @@ export function shiftDayKey(key: string, days: number): string {
   return utc.toISOString().slice(0, 10);
 }
 
-/** Вчера и всё, что впереди. Без даты в «Ближайших» не показываем: их не к чему прислонить. */
+/** Та же календарная дата через N месяцев. 31 января + 1 месяц = 28 февраля. */
+export function addMonths(key: string, months: number): string {
+  const [year, month, day] = key.split("-").map(Number);
+  if (!year || !month || !day) return key;
+  const targetMonth = new Date(Date.UTC(year, month - 1 + months, 1));
+  const lastDay = new Date(
+    Date.UTC(targetMonth.getUTCFullYear(), targetMonth.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  const clamped = Math.min(day, lastDay);
+  return new Date(
+    Date.UTC(targetMonth.getUTCFullYear(), targetMonth.getUTCMonth(), clamped),
+  )
+    .toISOString()
+    .slice(0, 10);
+}
+
+/**
+ * Комментарий, расход и аренду можно дописать в течение месяца после даты мероприятия,
+ * даже если табель месяца уже закрыт.
+ */
+export function reportWindowOpen(dayKey: string, todayKey: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) return false;
+  if (dayKey > todayKey) return false;
+  return todayKey <= addMonths(dayKey, 1);
+}
+
+/**
+ * Менеджеру и админу табель показывает один слой за раз.
+ * Остальным список не режем: своих мероприятий у них нет.
+ */
+export function timesheetByLens<T extends { kind: string }>(
+  items: T[],
+  lens: TimesheetLens,
+  canLead: boolean,
+): T[] {
+  if (!canLead) return items;
+  if (lens === "lead") return items.filter((item) => item.kind === "OWNED");
+  return items.filter((item) => item.kind !== "OWNED");
+}
+
+/**
+ * Ближайшие — вчера и всё, что впереди.
+ * Прошедшие — мероприятия, после которых ещё не прошёл месяц.
+ * Без даты не показываем.
+ */
 export function visibleTimesheet<T extends TimesheetListItem>(
   items: T[],
   todayKey: string,
@@ -31,7 +78,8 @@ export function visibleTimesheet<T extends TimesheetListItem>(
 ): T[] {
   const yesterday = shiftDayKey(todayKey, -1);
   return items.filter((item) => {
-    if (!item.dayKey) return order === "new";
+    if (!item.dayKey) return false;
+    if (order === "past") return item.dayKey < todayKey && reportWindowOpen(item.dayKey, todayKey);
     return item.dayKey >= yesterday;
   });
 }
@@ -41,10 +89,10 @@ export function sortTimesheet<T extends TimesheetListItem>(
   order: TimesheetOrder,
 ): T[] {
   const copy = [...items];
-  if (order === "new") {
+  if (order === "past") {
     copy.sort(
       (a, b) =>
-        b.createdAt.localeCompare(a.createdAt) || a.dayKey.localeCompare(b.dayKey),
+        b.dayKey.localeCompare(a.dayKey) || a.createdAt.localeCompare(b.createdAt),
     );
     return copy;
   }

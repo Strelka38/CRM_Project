@@ -112,6 +112,7 @@ type AssignmentRow = {
   rateOverride: number | null;
   bonus: number;
   montageAmount: number;
+  demontageAmount?: number;
   employeeNote?: string;
   employeeReport?: string;
   montageRequest?: number;
@@ -313,6 +314,7 @@ function applyPayload(
       isFreelancer: Boolean(a.isFreelancer),
       bonus: Math.max(0, Number(a.bonus) || 0),
       montageAmount: Math.max(0, Number(a.montageAmount) || 0),
+      demontageAmount: Math.max(0, Number(a.demontageAmount) || 0),
       basePay: Math.max(0, Number(a.basePay) || 0),
       defaultBase: Math.max(0, Number(a.defaultBase) || 0),
       rateOverride:
@@ -487,10 +489,19 @@ export function CalculationEditor({
     () =>
       assignments.reduce((s, a) => {
         if (a.kind === "MOUNT") {
-          return s + a.pay + Math.max(0, Number(a.montageAmount) || 0);
+          return (
+            s +
+            a.pay +
+            Math.max(0, Number(a.montageAmount) || 0) +
+            Math.max(0, Number(a.demontageAmount) || 0)
+          );
         }
         if (a.isFreelancer) return s;
-        return s + Math.max(0, Number(a.montageAmount) || 0);
+        return (
+          s +
+          Math.max(0, Number(a.montageAmount) || 0) +
+          Math.max(0, Number(a.demontageAmount) || 0)
+        );
       }, 0),
     [assignments],
   );
@@ -509,7 +520,8 @@ export function CalculationEditor({
             s +
             a.basePay +
             Math.max(0, Number(a.bonus) || 0) +
-            Math.max(0, Number(a.montageAmount) || 0),
+            Math.max(0, Number(a.montageAmount) || 0) +
+            Math.max(0, Number(a.demontageAmount) || 0),
           0,
         ),
     [assignments],
@@ -1283,6 +1295,11 @@ export function CalculationEditor({
                             )
                           }
                         />
+                        {(a.demontageAmount ?? 0) > 0 ? (
+                          <span className="mt-1 block text-caption text-[var(--muted)]">
+                            демонтаж {formatMoney(a.demontageAmount ?? 0)}
+                          </span>
+                        ) : null}
                       </td>
                       {assignments.some((row) => (row.rentalAmount ?? 0) > 0) ? (
                         <td
@@ -1473,6 +1490,11 @@ export function CalculationEditor({
                             </td>
                             <td data-col="mount" className={`${fitCol} text-right tabular-nums`}>
                               {formatMoney(a.montageAmount)}
+                              {(a.demontageAmount ?? 0) > 0 ? (
+                                <span className="block text-caption text-[var(--muted)]">
+                                  демонтаж {formatMoney(a.demontageAmount ?? 0)}
+                                </span>
+                              ) : null}
                             </td>
                             <td data-col="total" className={`${fitCol} text-right font-medium tabular-nums`}>
                               {formatMoney(totalPay)}

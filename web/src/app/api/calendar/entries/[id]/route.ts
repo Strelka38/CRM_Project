@@ -136,9 +136,9 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
       }
       nextSpan = entrySpanUtc(
         parsed,
-        existing.kind === "DAY_OFF"
-          ? (body.durationDays ?? existing.durationDays)
-          : 1,
+        existing.kind === "RENTAL"
+          ? 1
+          : (body.durationDays ?? existing.durationDays),
       );
     }
 

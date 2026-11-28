@@ -75,6 +75,11 @@ function AppNav({
           Календарь
         </NavLink>
       ) : null}
+      {has("/chats") ? (
+        <NavLink href="/chats" className={horizontal ? "whitespace-nowrap" : undefined}>
+          Чаты
+        </NavLink>
+      ) : null}
       {manager ? (
         <AccountingMenu
           variant={variant}
@@ -247,6 +252,24 @@ function IconCalendar({ className }: { className?: string }) {
   );
 }
 
+function IconInbox({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className ?? "h-6 w-6"}
+      aria-hidden
+    >
+      <path d="M4 13h4l1.5 2h5L16 13h4" />
+      <path d="M5 6h14l1 13H4L5 6z" />
+    </svg>
+  );
+}
+
 function IconWallet({ className }: { className?: string }) {
   return (
     <svg
@@ -279,6 +302,24 @@ export function AppChrome({
   const brand = useBrand();
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [requestCount, setRequestCount] = useState(0);
+
+  useEffect(() => {
+    if (!manager) return;
+    let stop = false;
+    async function load() {
+      const res = await fetch("/api/requests/count");
+      if (!res.ok || stop) return;
+      const data = (await res.json()) as { count?: number };
+      setRequestCount(Number(data.count) || 0);
+    }
+    void load();
+    const timer = window.setInterval(() => void load(), 30_000);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+    };
+  }, [manager, pathname]);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -390,14 +431,30 @@ export function AppChrome({
 
         <TimesheetButton placement="bottom" />
 
-        <Link
-          href="/payroll"
-          className={`app-bottombar-btn${pathname.startsWith("/payroll") ? " is-active" : ""}`}
-          aria-label="Моя ЗП"
-          title="Моя ЗП"
-        >
-          <IconWallet />
-        </Link>
+        {manager ? (
+          <Link
+            href="/requests"
+            className={`app-bottombar-btn relative${pathname.startsWith("/requests") ? " is-active" : ""}`}
+            aria-label={requestCount > 0 ? `Заявки, новых ${requestCount}` : "Заявки"}
+            title="Заявки"
+          >
+            <IconInbox />
+            {requestCount > 0 ? (
+              <span className="absolute right-1 top-1 min-w-4 rounded-full bg-[var(--danger)] px-1 text-center text-[10px] leading-4 text-white">
+                {requestCount > 9 ? "9+" : requestCount}
+              </span>
+            ) : null}
+          </Link>
+        ) : (
+          <Link
+            href="/payroll"
+            className={`app-bottombar-btn${pathname.startsWith("/payroll") ? " is-active" : ""}`}
+            aria-label="Моя ЗП"
+            title="Моя ЗП"
+          >
+            <IconWallet />
+          </Link>
+        )}
 
         <button
           type="button"

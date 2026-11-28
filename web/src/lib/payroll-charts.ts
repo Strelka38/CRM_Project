@@ -1,3 +1,5 @@
+import { employeeEventPay } from "@/lib/payroll";
+
 /** Срезы и строки графика «Моя ЗП». Те же цвета и состав, что на странице зарплаты. */
 
 export type PayrollChartSlice = {
@@ -18,7 +20,13 @@ export type PayrollChartEvent = {
 type ShiftRow = {
   id: string;
   pay: number;
-  montageAmount?: number;
+  bonus?: number | null;
+  montageAmount?: number | null;
+  demontageAmount?: number | null;
+  fuelAmount?: number | null;
+  kind?: string | null;
+  onMount?: boolean | null;
+  onDemount?: boolean | null;
   quote: { eventName: string };
 };
 
@@ -35,6 +43,7 @@ export type PayrollChartInput = {
   confirmedAgencyTotal?: number;
   confirmedRentalTotal?: number;
   confirmedCompensationTotal?: number;
+  confirmedFuelTotal?: number;
   confirmed: ShiftRow[];
   pending: ShiftRow[];
   agencyConfirmed?: AgencyRow[];
@@ -49,6 +58,7 @@ export const PAYROLL_SLICE_COLOR = {
   agency: "var(--lifecycle-confirmed)",
   rental: "var(--warning)",
   compensation: "var(--success)",
+  fuel: "var(--accent-deep)",
   pending: "var(--lifecycle-calculated)",
 } as const;
 
@@ -99,19 +109,26 @@ export function payrollChartModel(data: PayrollChartInput): {
       fill: PAYROLL_SLICE_COLOR.compensation,
       css: PAYROLL_SLICE_COLOR.compensation,
     },
+    {
+      key: "fuel",
+      name: "ГСМ",
+      value: data.confirmedFuelTotal ?? 0,
+      fill: PAYROLL_SLICE_COLOR.fuel,
+      css: PAYROLL_SLICE_COLOR.fuel,
+    },
   ].filter((slice) => slice.value > 0);
 
   const eventRows: PayrollChartEvent[] = [
     ...data.confirmed.map((row) => ({
       id: row.id,
       name: row.quote.eventName || "Без названия",
-      amount: row.pay + (row.montageAmount ?? 0),
+      amount: employeeEventPay(row),
       kind: "confirmed" as const,
     })),
     ...data.pending.map((row) => ({
       id: row.id,
       name: row.quote.eventName || "Без названия",
-      amount: row.pay + (row.montageAmount ?? 0),
+      amount: employeeEventPay(row),
       kind: "pending" as const,
     })),
     ...(data.agencyConfirmed ?? [])

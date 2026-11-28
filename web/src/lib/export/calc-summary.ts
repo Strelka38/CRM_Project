@@ -99,6 +99,7 @@ export type AssignmentLaborLike = {
   owners: CatalogOwnerValue[];
   pay: number;
   montageAmount: number;
+  demontageAmount?: number;
 };
 
 export type SummaryPerson = {
@@ -128,7 +129,8 @@ export function buildSummaryPeople(
     if (!key) continue;
     const amount =
       Math.max(0, Number(row.pay) || 0) +
-      Math.max(0, Number(row.montageAmount) || 0);
+      Math.max(0, Number(row.montageAmount) || 0) +
+      Math.max(0, Number(row.demontageAmount) || 0);
     if (amount <= 0) continue;
     const split = allocateAmountByOwners(amount, row.owners, revenueByCompany);
     const existing = map.get(key);

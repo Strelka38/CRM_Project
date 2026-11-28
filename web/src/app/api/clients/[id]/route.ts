@@ -29,6 +29,9 @@ const clientSelect = {
   legalAddress: true,
   legalDetails: true,
   active: true,
+  eventChat: true,
+  cabinetAbout: true,
+  cabinetNote: true,
   createdAt: true,
   updatedAt: true,
   legalEntities: {
@@ -182,6 +185,7 @@ const patchSchema = z.object({
   legalAddress: z.string().optional(),
   legalDetails: z.string().optional(),
   active: z.boolean().optional(),
+  eventChat: z.boolean().optional(),
 });
 
 export async function PATCH(
@@ -190,6 +194,7 @@ export async function PATCH(
 ) {
   try {
     await requireDatabaseAccess();
+    await ensureQuoteSchemaColumns();
     const { id } = await params;
     const body = patchSchema.parse(await req.json());
 
@@ -208,6 +213,7 @@ export async function PATCH(
     if (body.legalAddress !== undefined) data.legalAddress = body.legalAddress.trim();
     if (body.legalDetails !== undefined) data.legalDetails = body.legalDetails.trim();
     if (body.active !== undefined) data.active = body.active;
+    if (body.eventChat !== undefined) data.eventChat = body.eventChat;
 
     const client = await prisma.client.update({
       where: { id },

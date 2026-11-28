@@ -9,7 +9,7 @@ import {
 import { Card } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import { payrollChartModel, type PayrollChartInput } from "@/lib/payroll-charts";
-import { payrollGrandTotal } from "@/lib/payroll";
+import { bothMountDuties, coversBothDuties, payrollGrandTotal } from "@/lib/payroll";
 import { formatYearMonthLabel, parseYearMonth } from "@/lib/period";
 import { stripMontageRequestSentence } from "@/lib/staff-note";
 import {
@@ -31,6 +31,10 @@ type EventRow = {
   employeeNote: string;
   montageRequest: number;
   montageAmount: number;
+  demontageAmount: number;
+  fuelAmount: number;
+  onMount: boolean;
+  onDemount: boolean;
   bonus: number;
   rateOverride: number | null;
   rental: number;
@@ -264,7 +268,7 @@ export function StaffTimesheetPage({
         body: JSON.stringify({ assignmentId: event.id, ...patch }),
       });
       if (!res.ok) {
-        setError("Не удалось записать сумму в калькуляцию");
+        setError("Не удалось записать сумму");
         return;
       }
       await load();
@@ -457,9 +461,9 @@ export function StaffTimesheetPage({
                       : ""}
                     {event.expense > 0 ? ` · расход ${formatMoney(event.expense)}` : ""}
                   </p>
-                  <div className="mt-2 grid grid-cols-3 gap-2">
+                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <label className="text-caption text-[var(--muted)]">
-                      База
+                      Сопровождение
                       <input
                         type="number"
                         min={0}
@@ -474,19 +478,23 @@ export function StaffTimesheetPage({
                         }}
                       />
                     </label>
-                    <label className="text-caption text-[var(--muted)]">
-                      Премия
-                      <input
-                        type="number"
-                        min={0}
-                        className="field mt-1 w-full"
-                        defaultValue={event.bonus || ""}
-                        disabled={busy}
-                        onBlur={(e) =>
-                          void saveEvent(event, { bonus: Math.max(0, Number(e.target.value) || 0) })
-                        }
-                      />
-                    </label>
+                    {bothMountDuties(event) ? null : (
+                      <label className="text-caption text-[var(--muted)]">
+                        Премия
+                        <input
+                          type="number"
+                          min={0}
+                          className="field mt-1 w-full"
+                          defaultValue={event.bonus || ""}
+                          disabled={busy}
+                          onBlur={(e) =>
+                            void saveEvent(event, {
+                              bonus: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                        />
+                      </label>
+                    )}
                     <label className="text-caption text-[var(--muted)]">
                       Монтаж
                       <input
@@ -498,6 +506,41 @@ export function StaffTimesheetPage({
                         onBlur={(e) =>
                           void saveEvent(event, {
                             montageAmount: Math.max(0, Number(e.target.value) || 0),
+                          })
+                        }
+                      />
+                    </label>
+                    {coversBothDuties(event) ? (
+                      <label className="text-caption text-[var(--muted)]">
+                        Демонтаж
+                        <input
+                          type="number"
+                          min={0}
+                          className="field mt-1 w-full"
+                          defaultValue={event.demontageAmount || ""}
+                          disabled={busy}
+                          onBlur={(e) =>
+                            void saveEvent(event, {
+                              demontageAmount: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                        />
+                      </label>
+                    ) : null}
+                    <label
+                      className="text-caption text-[var(--muted)]"
+                      title="Дополнительный доход по мероприятию. В калькуляцию не входит."
+                    >
+                      ГСМ
+                      <input
+                        type="number"
+                        min={0}
+                        className="field mt-1 w-full"
+                        defaultValue={event.fuelAmount || ""}
+                        disabled={busy}
+                        onBlur={(e) =>
+                          void saveEvent(event, {
+                            fuelAmount: Math.max(0, Number(e.target.value) || 0),
                           })
                         }
                       />

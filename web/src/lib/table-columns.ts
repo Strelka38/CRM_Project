@@ -1,7 +1,7 @@
 /** Ключи столбцов и id таблиц, которые можно безопасно вставить в CSS. */
 const COLUMN_KEY = /^[\w.-]+$/;
 
-/** R, RT и T — один блок в меню столбцов и в сохранённой ширине. */
+/** Старый общий ключ stock. Сами R, RT и T прячутся и меняют ширину по отдельности. */
 export const STOCK_GROUP_KEY = "stock";
 export const STOCK_GROUP_LABEL = "R · RT · T";
 export const STOCK_MEMBER_KEYS = ["stock-r", "stock-rt", "stock-t"] as const;
@@ -42,14 +42,20 @@ function columnTargets(key: string): readonly string[] {
   return COLUMN_GROUPS[key] ?? [key];
 }
 
-/** Старые ключи stock-r / stock-rt / stock-t становятся одним ключом блока. */
+/**
+ * R, RT и T прячутся по отдельности. Старый ключ «stock» прятал все три сразу —
+ * раскладываем его на три столбца, чтобы один можно было убрать и сузить остальные.
+ */
 export function normalizeHiddenColumns(hidden: readonly string[]): string[] {
-  const members = new Set<string>(STOCK_MEMBER_KEYS);
-  const groupHidden =
-    hidden.includes(STOCK_GROUP_KEY) || hidden.some((key) => members.has(key));
-  const next = hidden.filter((key) => key !== STOCK_GROUP_KEY && !members.has(key));
-  if (groupHidden) next.push(STOCK_GROUP_KEY);
-  return next;
+  const next = new Set<string>();
+  for (const key of hidden) {
+    if (key === STOCK_GROUP_KEY) {
+      for (const member of STOCK_MEMBER_KEYS) next.add(member);
+      continue;
+    }
+    next.add(key);
+  }
+  return [...next];
 }
 
 export function hiddenColumnsCss(tableId: string, hidden: readonly string[]): string {
@@ -75,25 +81,20 @@ function splitBlockWidth(total: number, parts: number): number[] {
   return sizes;
 }
 
-/** Ширина блока важнее старых ширин R, RT и T по отдельности. */
+/** У каждого столбца своя ширина. Старый общий ключ stock делится поровну на R, RT и T. */
 export function normalizeColumnWidths(
   widths: Readonly<Record<string, number>>,
 ): Record<string, number> {
-  const members = new Set<string>(STOCK_MEMBER_KEYS);
   const next: Record<string, number> = {};
   for (const [key, value] of Object.entries(widths)) {
-    if (members.has(key) || key === STOCK_GROUP_KEY) continue;
+    if (key === STOCK_GROUP_KEY) continue;
     next[key] = value;
   }
   if (typeof widths[STOCK_GROUP_KEY] === "number") {
-    next[STOCK_GROUP_KEY] = clampColumnWidth(widths[STOCK_GROUP_KEY]);
-    return next;
-  }
-  const parts = STOCK_MEMBER_KEYS.map((key) => widths[key]).filter(
-    (value): value is number => typeof value === "number",
-  );
-  if (parts.length > 0) {
-    next[STOCK_GROUP_KEY] = clampColumnWidth(parts.reduce((sum, value) => sum + value, 0));
+    const parts = splitBlockWidth(widths[STOCK_GROUP_KEY], STOCK_MEMBER_KEYS.length);
+    STOCK_MEMBER_KEYS.forEach((key, index) => {
+      if (next[key] == null) next[key] = parts[index] ?? parts[0];
+    });
   }
   return next;
 }

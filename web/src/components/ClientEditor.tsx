@@ -32,6 +32,9 @@ type ClientDetail = {
   contacts: ClientContactRow[];
   comment: string;
   active: boolean;
+  eventChat: boolean;
+  cabinetAbout: string;
+  cabinetNote: string;
   legalEntities: ClientLegalEntityRow[];
   stats: {
     projectCount: number;
@@ -70,6 +73,11 @@ export function ClientEditor({ clientId }: { clientId: string }) {
   const [client, setClient] = useState<ClientDetail | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [portalEmail, setPortalEmail] = useState("");
+  const [portalPassword, setPortalPassword] = useState("");
+  const [portalOn, setPortalOn] = useState(false);
+  const [portalBusy, setPortalBusy] = useState(false);
+  const [portalNote, setPortalNote] = useState("");
   const projects = client?.projects ?? [];
   const { sorted, sort, onSort } = useTableSort(projects, clientProjectSortValue);
 
@@ -83,10 +91,48 @@ export function ClientEditor({ clientId }: { clientId: string }) {
     setClient(await res.json());
   }
 
+  async function loadPortal() {
+    const res = await fetch(`/api/clients/${clientId}/portal`);
+    if (!res.ok) return;
+    const data = (await res.json()) as { account: { email: string } | null };
+    setPortalOn(Boolean(data.account));
+    setPortalEmail(data.account?.email ?? "");
+    setPortalPassword("");
+  }
+
   useEffect(() => {
     void load();
+    void loadPortal();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId]);
+
+  async function savePortal() {
+    setPortalBusy(true);
+    setPortalNote("");
+    setError("");
+    const res = await fetch(`/api/clients/${clientId}/portal`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: portalEmail, password: portalPassword }),
+    });
+    setPortalBusy(false);
+    const data = (await res.json().catch(() => null)) as { error?: string } | null;
+    if (!res.ok) {
+      setError(data?.error || "Кабинет не сохранился");
+      return;
+    }
+    setPortalNote(portalOn ? "Кабинет обновлён" : "Кабинет открыт");
+    await loadPortal();
+  }
+
+  async function removePortal() {
+    setPortalBusy(true);
+    setPortalNote("");
+    await fetch(`/api/clients/${clientId}/portal`, { method: "DELETE" });
+    setPortalBusy(false);
+    setPortalNote("Кабинет закрыт");
+    await loadPortal();
+  }
 
   async function saveProfile() {
     if (!client) return;
@@ -199,6 +245,105 @@ export function ClientEditor({ clientId }: { clientId: string }) {
         </section>
 
         <section className="space-y-4">
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+            <h2 className="border-b border-[var(--line)] bg-[var(--table-head)] px-4 py-2 text-sm font-medium">
+              Кабинет
+            </h2>
+            <div className="space-y-3 p-4 text-sm">
+              <p className="text-xs text-[var(--muted)]">
+                {portalOn
+                  ? "Клиент входит на странице /client этой почтой."
+                  : "Логин и пароль задаёте вы. Клиент сам не регистрируется."}
+              </p>
+              <label className="block">
+                <span className="text-[var(--muted)]">Почта для входа</span>
+                <input
+                  className="field mt-1"
+                  type="email"
+                  value={portalEmail}
+                  onChange={(e) => setPortalEmail(e.target.value)}
+                  placeholder={client.email || "client@mail.ru"}
+                />
+              </label>
+              <label className="block">
+                <span className="text-[var(--muted)]">
+                  {portalOn ? "Новый пароль" : "Пароль"}
+                </span>
+                <input
+                  className="field mt-1"
+                  type="password"
+                  value={portalPassword}
+                  onChange={(e) => setPortalPassword(e.target.value)}
+                  placeholder={portalOn ? "Оставьте пустым, чтобы не менять" : "От 6 символов"}
+                />
+              </label>
+              <label className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={client.eventChat}
+                  onChange={(e) => {
+                    const eventChat = e.target.checked;
+                    setClient({ ...client, eventChat });
+                    void fetch(`/api/clients/${clientId}`, {
+                      method: "PATCH",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ eventChat }),
+                    }).then((res) => {
+                      if (!res.ok) {
+                        setClient((prev) => (prev ? { ...prev, eventChat: !eventChat } : prev));
+                        setError("Не удалось сохранить доступ к чату");
+                      }
+                    });
+                  }}
+                />
+                <span>
+                  Чат по мероприятиям
+                  <span className="mt-0.5 block text-xs text-[var(--muted)]">
+                    В кабинете чаты — отдельный раздел. После завершения писать нельзя,
+                    через месяц остаются только тексты.
+                  </span>
+                </span>
+              </label>
+              {client.cabinetAbout || client.cabinetNote ? (
+                <div className="space-y-2 border-t border-[var(--line)] pt-3">
+                  {client.cabinetAbout ? (
+                    <p className="whitespace-pre-wrap">
+                      <span className="text-[var(--muted)]">Описание: </span>
+                      {client.cabinetAbout}
+                    </p>
+                  ) : null}
+                  {client.cabinetNote ? (
+                    <p className="whitespace-pre-wrap">
+                      <span className="text-[var(--muted)]">Оставили нам: </span>
+                      {client.cabinetNote}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {portalNote ? <p className="text-xs text-[var(--muted)]">{portalNote}</p> : null}
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={portalBusy}
+                  onClick={() => void savePortal()}
+                  className="rounded-md bg-[var(--accent)] px-3 py-2 text-sm text-white disabled:opacity-50"
+                >
+                  {portalOn ? "Сохранить вход" : "Открыть кабинет"}
+                </button>
+                {portalOn ? (
+                  <button
+                    type="button"
+                    disabled={portalBusy}
+                    onClick={() => void removePortal()}
+                    className="rounded-md border border-[var(--line)] px-3 py-2 text-sm"
+                  >
+                    Закрыть кабинет
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
           <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)]">
             <h2 className="border-b border-[var(--line)] bg-[var(--table-head)] px-4 py-2 text-sm font-medium">
               Прибыльность

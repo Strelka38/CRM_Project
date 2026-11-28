@@ -28,6 +28,8 @@ export type AssignmentLike = {
   rateOverride: number | null;
   bonus?: number | null;
   montageAmount?: number | null;
+  demontageAmount?: number | null;
+  fuelAmount?: number | null;
   employeeNote?: string | null;
   employeeReport?: string | null;
   montageRequest?: number | null;

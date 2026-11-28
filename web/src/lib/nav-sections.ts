@@ -36,6 +36,7 @@ export type NavSection = {
 
 export const NAV_SECTIONS: NavSection[] = [
   { href: "/calendar", label: "Календарь", group: "root", access: "auth" },
+  { href: "/chats", label: "Чаты", group: "root", access: "auth" },
   {
     href: "/quotes",
     label: "Сметы",
@@ -46,6 +47,7 @@ export const NAV_SECTIONS: NavSection[] = [
   { href: "/roster", label: "Срост", group: "accounting", access: "roster", inMobileMenu: false },
   { href: "/timesheet", label: "Табель", group: "accounting", access: "auth" },
   { href: "/payroll", label: "Моя ЗП", group: "accounting", access: "auth" },
+  { href: "/requests", label: "Заявки", group: "accounting", access: "manager" },
   {
     href: "/payouts",
     label: "Оплаты",

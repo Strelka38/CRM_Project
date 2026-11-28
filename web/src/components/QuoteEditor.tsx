@@ -31,6 +31,7 @@ import { SpecPdfPreview } from "@/components/SpecPdfPreview";
 import { createEditorUndo, isUndoHotkey } from "@/lib/editor-undo";
 import { readViewMemory, writeViewMemory } from "@/lib/view-memory";
 import { ExportQuoteModal } from "@/components/ExportQuoteModal";
+import { QuoteImportModal } from "@/components/QuoteImportModal";
 import { QuoteDocumentsPanel } from "@/components/QuoteDocumentsModal";
 import { QuoteAssignments } from "@/components/QuoteAssignments";
 import { QuoteHistoryPanel } from "@/components/QuoteHistoryModal";
@@ -181,6 +182,8 @@ type QuoteMeta = {
   paymentComment: string;
   discountPercent: number;
   brief: string;
+  clientBrief: string;
+  clientBriefHidden: boolean;
   createdAt: string;
 };
 
@@ -308,6 +311,8 @@ export function QuoteEditor({
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [sheetImportOpen, setSheetImportOpen] = useState(false);
+  const [sheetImporting, setSheetImporting] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [fromTemplateOpen, setFromTemplateOpen] = useState(false);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
@@ -475,6 +480,8 @@ export function QuoteEditor({
         paymentComment: data.paymentComment || "",
         discountPercent: Number(data.discountPercent) || 0,
         brief: typeof data.brief === "string" ? data.brief : "",
+        clientBrief: typeof data.clientBrief === "string" ? data.clientBrief : "",
+        clientBriefHidden: data.clientBriefHidden === true,
         createdAt: data.createdAt || "",
       });
       const loadedZones: ZoneTab[] = (data.zones || []).map((z: ZoneTab) =>
@@ -825,6 +832,8 @@ export function QuoteEditor({
             paymentComment: nextMeta.paymentComment,
             discountPercent: nextMeta.discountPercent,
             brief: nextMeta.brief,
+            clientBrief: nextMeta.clientBrief,
+            clientBriefHidden: nextMeta.clientBriefHidden,
             zones: nextZones.map((z, i) => ({
               id: z.id,
               name: z.name,
@@ -1570,6 +1579,65 @@ export function QuoteEditor({
     );
   }
 
+  function selectRange(fromId: string, toId: string) {
+    const ids = zoneBlocks.map((block) => block.key);
+    const from = ids.indexOf(fromId);
+    const to = ids.indexOf(toId);
+    if (from < 0 || to < 0) return;
+    const start = Math.min(from, to);
+    const end = Math.max(from, to);
+    setSelectedKeys(new Set(ids.slice(start, end + 1)));
+  }
+
+  async function importIntoQuote(choice: {
+    source: "excel" | "golova";
+    cashless: boolean;
+    mode?: "replace" | "append";
+    file?: File;
+  }) {
+    if (!choice.file) return;
+    setSheetImporting(true);
+    setLineNotice("");
+    const body = new FormData();
+    body.set("file", choice.file);
+    body.set("source", choice.source);
+    body.set("cashless", choice.cashless ? "1" : "0");
+    body.set("mode", choice.mode === "replace" ? "replace" : "append");
+    const res = await fetch(`/api/quotes/${quoteId}/import-excel`, {
+      method: "POST",
+      body,
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      warnings?: string[];
+    };
+    setSheetImporting(false);
+    if (!res.ok) {
+      setLineNotice(data.error || "Не удалось импортировать");
+      return;
+    }
+    const warning = (data.warnings ?? []).filter(Boolean).join(" ");
+    setLineNotice(warning || "Смета импортирована");
+    setSheetImportOpen(false);
+    setSelectedKeys(new Set());
+    setReloadKey((value) => value + 1);
+  }
+
+  function keepTableScroll(run: () => void) {
+    const x = window.scrollX;
+    const y = window.scrollY;
+    const shell = tableRef.current;
+    const left = shell?.scrollLeft ?? 0;
+    const top = shell?.scrollTop ?? 0;
+    run();
+    requestAnimationFrame(() => {
+      if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y);
+      if (!shell) return;
+      if (shell.scrollLeft !== left) shell.scrollLeft = left;
+      if (shell.scrollTop !== top) shell.scrollTop = top;
+    });
+  }
+
   function copySelected(zoneId: string, targetZoneId: string) {
     if (selectedKeys.size === 0) return;
     rememberQuote();
@@ -1878,6 +1946,13 @@ export function QuoteEditor({
                 <div className="relative" ref={exportAnchorRef}>
                 <button
                   type="button"
+                  onClick={() => setSheetImportOpen(true)}
+                  className="h-8 shrink-0 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2.5 text-xs whitespace-nowrap text-[var(--ink)] sm:text-sm"
+                >
+                  Импорт
+                </button>
+                <button
+                  type="button"
                   disabled={zoneSummary.itemCount === 0}
                   aria-expanded={exportOpen}
                   aria-haspopup="dialog"
@@ -1921,6 +1996,15 @@ export function QuoteEditor({
                   blocks={blocks}
                 />
                 </div>
+                <QuoteImportModal
+                  open={sheetImportOpen}
+                  intoQuote
+                  busy={sheetImporting}
+                  onClose={() => {
+                    if (!sheetImporting) setSheetImportOpen(false);
+                  }}
+                  onConfirm={(choice) => void importIntoQuote(choice)}
+                />
                 <span title={calculationTitle} className="inline-flex">
                   <button
                     type="button"
@@ -2425,16 +2509,51 @@ export function QuoteEditor({
               />
             </div>
 
-            <label className="flex min-w-0 flex-col text-caption text-[var(--muted)]">
-              ТЗ от заказчика
-              <AutoTextarea
-                className="field mt-0.5 text-sm"
-                placeholder="Техническое задание. Позже подставится из анкеты администратора."
-                disabled={!editBrief}
-                value={meta.brief}
-                onChange={(e) => updateMeta("brief", e.target.value)}
-              />
-            </label>
+            <div className="flex min-w-0 flex-col gap-2.5">
+              {meta.clientBrief.trim() && !meta.clientBriefHidden ? (
+                <div className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-caption text-[var(--muted)]">
+                      ТЗ от заказчика
+                    </span>
+                    {isManager ? (
+                      <button
+                        type="button"
+                        className="text-caption text-[var(--muted)] hover:text-[var(--ink)]"
+                        onClick={() => updateMeta("clientBriefHidden", true)}
+                      >
+                        Скрыть
+                      </button>
+                    ) : null}
+                  </div>
+                  <AutoTextarea
+                    className="field mt-1 text-sm"
+                    disabled={!isManager}
+                    value={meta.clientBrief}
+                    onChange={(e) => updateMeta("clientBrief", e.target.value)}
+                  />
+                </div>
+              ) : null}
+              {meta.clientBrief.trim() && meta.clientBriefHidden && isManager ? (
+                <button
+                  type="button"
+                  className="self-start text-caption text-[var(--accent)] hover:underline"
+                  onClick={() => updateMeta("clientBriefHidden", false)}
+                >
+                  ТЗ от заказчика
+                </button>
+              ) : null}
+              <label className="flex min-w-0 flex-col text-caption text-[var(--muted)]">
+                ТЗ для календаря
+                <AutoTextarea
+                  className="field mt-0.5 text-sm"
+                  placeholder="Кратко опишите задачу…"
+                  disabled={!editBrief}
+                  value={meta.brief}
+                  onChange={(e) => updateMeta("brief", e.target.value)}
+                />
+              </label>
+            </div>
           </div>
         </section>
       ) : null}
@@ -2659,6 +2778,13 @@ export function QuoteEditor({
             onDragOver={canEditQuote ? onCatalogTableDragOver : undefined}
             onDragLeave={canEditQuote ? onCatalogTableDragLeave : undefined}
             onDrop={canEditQuote ? onCatalogTableDrop : undefined}
+            onPointerDown={(event) => {
+              const target = event.target;
+              if (!(target instanceof HTMLInputElement) || target.type !== "number") return;
+              if (document.activeElement === target) return;
+              event.preventDefault();
+              target.focus({ preventScroll: true });
+            }}
           >
             <TableColumns tableId="quote.estimate">
             <table className={cn(
@@ -2742,6 +2868,7 @@ export function QuoteEditor({
                       <Fragment key={block.key}>
                       <tr
                         data-quote-row
+                        data-select-key={block.key}
                         {...rowDragProps}
                         className={cn(
                           block.type === "SECTION"
@@ -2765,8 +2892,10 @@ export function QuoteEditor({
                             <RowCheckbox
                               checked={selectedKeys.has(block.key)}
                               label="Выделить строку"
+                              selectId={block.key}
                               className="shrink-0"
                               onToggle={(shiftKey) => toggleSelected(block.key, shiftKey)}
+                              onRange={selectRange}
                             />
                             ) : null}
                             {canEditQuote ? (
@@ -2836,6 +2965,7 @@ export function QuoteEditor({
                     <Fragment key={block.key}>
                     <tr
                       data-quote-row
+                      data-select-key={block.key}
                       {...rowDragProps}
                       className={cn(
                         isKit
@@ -2852,8 +2982,10 @@ export function QuoteEditor({
                           <RowCheckbox
                             checked={selectedKeys.has(block.key)}
                             label="Выделить строку"
+                            selectId={block.key}
                             className="mt-1 shrink-0"
                             onToggle={(shiftKey) => toggleSelected(block.key, shiftKey)}
+                            onRange={selectRange}
                           />
                           ) : null}
                           {canEditQuote ? (
@@ -2913,12 +3045,14 @@ export function QuoteEditor({
                           placeholder="—"
                           onChange={(e) => {
                             const raw = e.target.value;
-                            updateBlock(block.key, {
-                              qty:
-                                raw === ""
-                                  ? 0
-                                  : Math.max(0, Number(raw) || 0),
-                            });
+                            keepTableScroll(() =>
+                              updateBlock(block.key, {
+                                qty:
+                                  raw === ""
+                                    ? 0
+                                    : Math.max(0, Number(raw) || 0),
+                              }),
+                            );
                           }}
                         />
                       </td>
@@ -2977,14 +3111,14 @@ export function QuoteEditor({
                               ? block.dayCoefOverride
                               : (line?.dayCoef ?? 1)
                           }
-                          onChange={(e) =>
-                            updateBlock(block.key, {
-                              dayCoefOverride:
-                                e.target.value === ""
-                                  ? null
-                                  : Number(e.target.value),
-                            })
-                          }
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            keepTableScroll(() =>
+                              updateBlock(block.key, {
+                                dayCoefOverride: raw === "" ? null : Number(raw),
+                              }),
+                            );
+                          }}
                         />
                       </td>
                       <StockMarks needed={needed} info={isKit ? null : stock} />

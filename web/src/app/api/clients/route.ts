@@ -16,6 +16,7 @@ const clientSelect = {
   legalAddress: true,
   legalDetails: true,
   active: true,
+  eventChat: true,
   createdAt: true,
   updatedAt: true,
   legalEntities: {
@@ -23,7 +24,7 @@ const clientSelect = {
     take: 4,
     select: { name: true, inn: true },
   },
-  _count: { select: { quotes: true } },
+  _count: { select: { quotes: true, portalAccounts: true } },
 } as const;
 
 export async function GET(req: NextRequest) {

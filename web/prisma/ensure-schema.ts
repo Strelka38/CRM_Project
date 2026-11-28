@@ -44,6 +44,9 @@ const statements = [
   `ALTER TABLE "QuoteComment" ADD COLUMN IF NOT EXISTS "imagePath" TEXT`,
   `ALTER TABLE "QuoteComment" ADD COLUMN IF NOT EXISTS "imageMime" TEXT`,
   `ALTER TABLE "QuoteComment" ADD COLUMN IF NOT EXISTS "imageName" TEXT`,
+  `ALTER TABLE "QuoteComment" ALTER COLUMN "authorId" DROP NOT NULL`,
+  `ALTER TABLE "QuoteComment" ADD COLUMN IF NOT EXISTS "clientAccountId" TEXT`,
+  `CREATE INDEX IF NOT EXISTS "QuoteComment_clientAccountId_idx" ON "QuoteComment"("clientAccountId")`,
   `ALTER TABLE "QuoteAssignment" ALTER COLUMN "userId" DROP NOT NULL`,
   `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "isFreelancer" BOOLEAN NOT NULL DEFAULT false`,
   `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "freelancerName" TEXT NOT NULL DEFAULT ''`,
@@ -200,6 +203,8 @@ const statements = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "QuoteAssignment_filled_quote_user_spec_kind_zone_alldays_key" ON "QuoteAssignment" ("quoteId", "userId", "specialtyId", "kind", (COALESCE("zoneId", ''))) WHERE "userId" IS NOT NULL AND "dayIndex" IS NULL`,
   `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "onMount" BOOLEAN NOT NULL DEFAULT true`,
   `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "onDemount" BOOLEAN NOT NULL DEFAULT true`,
+  `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "demontageAmount" DOUBLE PRECISION NOT NULL DEFAULT 0`,
+  `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "fuelAmount" DOUBLE PRECISION NOT NULL DEFAULT 0`,
   `ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "assignmentImportWatermark" JSONB NOT NULL DEFAULT '{}'::jsonb`,
   `CREATE TABLE IF NOT EXISTS "QuoteShare" (
     "quoteId" TEXT NOT NULL,
@@ -427,6 +432,8 @@ END $$`,
   `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "telegramLinkExpires" TIMESTAMP(3)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "User_telegramId_key" ON "User"("telegramId")`,
   `CREATE INDEX IF NOT EXISTS "User_telegramLinkHash_idx" ON "User"("telegramLinkHash")`,
+  `ALTER TABLE "TimesheetExpenseEntry" ADD COLUMN IF NOT EXISTS "cancelledAt" TIMESTAMP(3)`,
+  `ALTER TABLE "TimesheetExpenseEntry" ADD COLUMN IF NOT EXISTS "cancelComment" TEXT NOT NULL DEFAULT ''`,
 ];
 
 async function main() {

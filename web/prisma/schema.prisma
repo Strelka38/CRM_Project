@@ -190,6 +190,7 @@ model User {
   specialties        UserSpecialty[]
   assignments        QuoteAssignment[]
   quoteComments      QuoteComment[]
+  quoteRequests      QuoteRequest[]
   quoteAttachments   QuoteAttachment[]
   equipmentDocuments EquipmentDocument[]
   equipmentRepairsReported EquipmentRepair[] @relation("EquipmentRepairReportedBy")
@@ -208,6 +209,7 @@ model User {
   timesheetAdvances           TimesheetAdvance[]
   ownerTimesheets             QuoteOwnerTimesheet[]
   activities                  UserActivity[]
+  chatArchives                EventChatArchive[]
 
   @@index([emailConfirmHash])
   @@index([telegramLinkHash])
@@ -286,6 +288,10 @@ model QuoteAssignment {
   bonus        Float     @default(0)
   /// Монтажные по факту (в калькуляции, на сотрудника)
   montageAmount Float    @default(0)
+  /// Демонтаж по факту, если сотрудник на монтаже и демонтаже вместе. В калькуляции входит в монтаж.
+  demontageAmount Float  @default(0)
+  /// ГСМ: дополнительный доход сотрудника по мероприятию. В калькуляцию не входит.
+  fuelAmount    Float    @default(0)
   /// Пояснение менеджера — сотрудник видит его напротив мероприятия в зарплате.
   employeeNote  String   @default("")
   /// Что сотрудник написал в табеле о смене.
@@ -512,12 +518,19 @@ model Client {
   legalAddress    String          @default("")
   legalDetails    String          @default("")
   active          Boolean         @default(true)
+  /// Чат мероприятий в клиентском кабинете. Пока выключен — раздел чатов пуст.
+  eventChat       Boolean         @default(false)
+  /// Описание компании, которое клиент пишет в кабинете.
+  cabinetAbout    String          @default("")
+  /// Свободная заметка клиента «оставить нам».
+  cabinetNote     String          @default("")
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
   quotes          Quote[]
   calendarEntries CalendarEntry[]
   legalEntities   ClientLegalEntity[]
   contacts        ClientContact[]
+  portalAccounts  ClientAccount[]
 
   @@index([companyName])
   @@index([inn])
@@ -783,8 +796,14 @@ model Quote {
   /// Текст под итогом «К оплате». Пусто — примечание шаблона КП.
   estimateDisclaimer String         @default("")
   brief           String            @default("")
+  /// ТЗ заказчика из заявки. В календарь не уходит.
+  clientBrief     String            @default("")
+  /// Пометка «ТЗ от заказчика» скрыта на вкладке «Основное».
+  clientBriefHidden Boolean         @default(false)
   discountPercent Float             @default(0)
   lifecycle       QuoteLifecycle    @default(CALCULATED)
+  /// Момент, когда статус стал «Завершено». От него считается месяц до архива чата.
+  completedAt     DateTime?
   /// В каком календаре показывать мероприятие (ШМ / ДК / NE). Пусто = конторы менеджера.
   calendarOwners  CatalogOwner[]    @default([])
   invoiceRequired Boolean           @default(false)
@@ -819,6 +838,8 @@ model Quote {
   specRevisions      SpecRevision[]
   /// Публичная ссылка на КП. Снимается, когда статус становится «Завершено».
   share              QuoteShare?
+  /// Скрытые из личного списка чаты отменённых мероприятий.
+  chatArchives       EventChatArchive[]
 
   @@index([ownerId])
   @@index([eventDate])
@@ -1040,21 +1061,45 @@ model SpecExtraBlock {
   @@index([quoteId])
 }
 
-model QuoteComment {
+/// Личный архив чата: отменённое мероприятие пропадает только у этого сотрудника.
+model EventChatArchive {
   id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   quoteId   String
   quote     Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
-  authorId  String
-  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  body      String   @default("")
+  createdAt DateTime @default(now())
+
+  @@unique([userId, quoteId])
+  @@index([userId])
+}
+
+model QuoteComment {
+  id              String         @id @default(cuid())
+  /// Мероприятие. Пусто у сообщений задачи календаря.
+  quoteId         String?
+  quote           Quote?         @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  /// Задача календаря. Пусто у чата мероприятия. Один тред — либо смета, либо задача.
+  calendarEntryId String?
+  calendarEntry   CalendarEntry? @relation(fields: [calendarEntryId], references: [id], onDelete: Cascade)
+  /// Сотрудник. Пусто, если пишет кабинет клиента.
+  authorId        String?
+  author          User?          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  clientAccountId String?
+  clientAccount   ClientAccount? @relation(fields: [clientAccountId], references: [id], onDelete: SetNull)
+  body            String         @default("")
   /// Optional chat image (png/jpeg), stored under uploads/
   imagePath String?
   imageMime String?
   imageName String?
+  /// Файл снят при архивации чата. Текст сообщения остаётся.
+  filePurged Boolean @default(false)
   createdAt DateTime @default(now())
 
   @@index([quoteId, createdAt])
+  @@index([calendarEntryId, createdAt])
   @@index([authorId])
+  @@index([clientAccountId])
 }
 
 model QuoteAttachment {
@@ -1168,6 +1213,7 @@ model CalendarEntry {
   lines             CalendarEntryLine[]
   assignees         CalendarEntryAssignee[]
   notifications     Notification[]
+  comments          QuoteComment[]
 
   @@index([date])
   @@index([endDate])
@@ -1238,8 +1284,64 @@ model TimesheetExpenseEntry {
   /// EXPENSE — компенсация по мероприятию, RENTAL — своё оборудование,
   /// FREE — свободный расход без привязки к мероприятию.
   kind           String   @default("EXPENSE")
+  /// Отмена админом со страницы оплат. Строка остаётся в табеле.
+  cancelledAt    DateTime?
+  cancelComment  String   @default("")
   createdAt      DateTime @default(now())
 
   @@index([userId, quoteId])
   @@index([userId, taskAssigneeId])
+}
+
+/// Кабинет клиента. Отдельный от сотрудников, со своим входом.
+model ClientAccount {
+  id           String         @id @default(cuid())
+  email        String         @unique
+  name         String         @default("")
+  phone        String         @default("")
+  passwordHash String
+  clientId     String?
+  client       Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  createdAt    DateTime       @default(now())
+  requests     QuoteRequest[]
+  comments     QuoteComment[]
+
+  @@index([clientId])
+}
+
+/// Заявка на просчёт: от менеджера или из клиентского кабинета.
+model QuoteRequest {
+  id              String             @id @default(cuid())
+  body            String
+  eventWhen       String             @default("")
+  eventDate       DateTime?
+  eventEndDate    DateTime?
+  contact         String             @default("")
+  authorUserId    String?
+  author          User?              @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
+  clientAccountId String?
+  clientAccount   ClientAccount?     @relation(fields: [clientAccountId], references: [id], onDelete: SetNull)
+  seenAt          DateTime?
+  quoteId         String?
+  calendarEntryId String?
+  createdAt       DateTime           @default(now())
+  files           QuoteRequestFile[]
+
+  @@index([createdAt])
+  @@index([seenAt])
+  @@index([authorUserId])
+  @@index([clientAccountId])
+}
+
+model QuoteRequestFile {
+  id          String       @id @default(cuid())
+  requestId   String
+  request     QuoteRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  filename    String
+  mimeType    String
+  size        Int
+  storagePath String
+  createdAt   DateTime     @default(now())
+
+  @@index([requestId])
 }

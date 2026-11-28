@@ -121,6 +121,10 @@ export async function GET(req: NextRequest) {
       employeeNote: stripMontageRequestSentence(a.employeeNote ?? ""),
       montageRequest: a.montageRequest,
       montageAmount: a.montageAmount,
+      demontageAmount: a.demontageAmount,
+      fuelAmount: a.fuelAmount,
+      onMount: a.onMount,
+      onDemount: a.onDemount,
       bonus: a.bonus,
       rateOverride: a.rateOverride,
       rental: expenses
@@ -200,6 +204,8 @@ const paySchema = z.object({
   assignmentId: z.string().min(1),
   bonus: z.number().min(0).optional(),
   montageAmount: z.number().min(0).optional(),
+  demontageAmount: z.number().min(0).optional(),
+  fuelAmount: z.number().min(0).optional(),
   rateOverride: z.number().min(0).nullable().optional(),
 });
 
@@ -284,6 +290,48 @@ export async function PATCH(req: NextRequest) {
         update: { importedSalary, closedAt: new Date() },
       });
       return NextResponse.json({ ok: true, close: row });
+    }
+    if (typeof body.voidFreeExpenseId === "string") {
+      const parsed = z
+        .object({
+          userId: z.string().min(1),
+          voidFreeExpenseId: z.string().min(1),
+          cancelComment: z.string().trim().min(1).max(500),
+        })
+        .parse(body);
+      await assertPayeeInViewerScope(session.user.id, parsed.userId);
+      const row = await prisma.timesheetExpenseEntry.findFirst({
+        where: {
+          id: parsed.voidFreeExpenseId,
+          userId: parsed.userId,
+          kind: "FREE",
+        },
+      });
+      if (!row) {
+        return NextResponse.json({ error: "Расход не найден" }, { status: 404 });
+      }
+      if (row.cancelledAt) {
+        return NextResponse.json({ error: "Расход уже отменён" }, { status: 400 });
+      }
+      const closed = await prisma.timesheetMonthClose.findUnique({
+        where: {
+          userId_periodYm: {
+            userId: parsed.userId,
+            periodYm: irkutskYm(row.createdAt),
+          },
+        },
+      });
+      if (closed?.closedAt) {
+        return NextResponse.json({ error: "Месяц уже закрыт" }, { status: 400 });
+      }
+      await prisma.timesheetExpenseEntry.update({
+        where: { id: row.id },
+        data: {
+          cancelledAt: new Date(),
+          cancelComment: parsed.cancelComment,
+        },
+      });
+      return NextResponse.json({ ok: true });
     }
     if (typeof body.voidAdvanceId === "string") {
       const parsed = z
@@ -406,6 +454,12 @@ export async function PATCH(req: NextRequest) {
           ...(parsed.bonus !== undefined ? { bonus: parsed.bonus } : {}),
           ...(parsed.montageAmount !== undefined
             ? { montageAmount: parsed.montageAmount }
+            : {}),
+          ...(parsed.demontageAmount !== undefined
+            ? { demontageAmount: parsed.demontageAmount }
+            : {}),
+          ...(parsed.fuelAmount !== undefined
+            ? { fuelAmount: parsed.fuelAmount }
             : {}),
           ...(parsed.rateOverride !== undefined
             ? { rateOverride: parsed.rateOverride }

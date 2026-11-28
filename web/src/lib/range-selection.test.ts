@@ -19,7 +19,7 @@ const ids = ["a", "b", "c", "d", "e"];
 {
   const selected = new Set(["a", "e"]);
   const next = rangeSelectIds(ids, selected, "c", true, 0);
-  assert.deepEqual([...next.next], ["a", "e", "b", "c"]);
+  assert.deepEqual([...next.next], ["a", "b", "c"]);
 }
 
 {

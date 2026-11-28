@@ -1,6 +1,6 @@
 import { prisma } from "./db";
 import { addDays, startOfDay } from "./dates";
-import { notifyTelegramEventAssigned } from "./telegram-notify";
+import { notifyTelegramEventAssigned, sendTelegramText } from "./telegram-notify";
 import { deliverWebPush, type WebPushNote } from "./web-push";
 
 function fanOutPush(userIds: string[], note: WebPushNote) {
@@ -300,6 +300,56 @@ export async function notifyBrigadiersOfConfirmedMount(quote: {
   );
 }
 
+/** Клиент написал в чат ивента: кабинет, автор сметы и назначенные. */
+export async function notifyTeamOfClientChat(opts: {
+  quoteId: string;
+  authorName: string;
+  message: string;
+}) {
+  const quote = await prisma.quote.findUnique({
+    where: { id: opts.quoteId },
+    select: {
+      id: true,
+      eventName: true,
+      proposalNumber: true,
+      ownerId: true,
+      assignments: { select: { userId: true } },
+    },
+  });
+  if (!quote) return;
+  const managers = await prisma.user.findMany({
+    where: { role: { in: ["ADMIN", "MANAGER"] }, active: true },
+    select: { id: true },
+  });
+  const userIds = [
+    ...new Set(
+      [
+        quote.ownerId,
+        ...quote.assignments.map((row) => row.userId),
+        ...managers.map((row) => row.id),
+      ].filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  if (userIds.length === 0) return;
+  const label = eventLabel(quote.eventName, quote.proposalNumber);
+  const preview = previewText(opts.message);
+  await prisma.notification.createMany({
+    data: userIds.map((userId) => ({
+      userId,
+      quoteId: quote.id,
+      type: "CHAT_MESSAGE" as const,
+      title: `Клиент: ${label}`,
+      body: `${opts.authorName}: ${preview}`,
+    })),
+  });
+  await fanOutPush(userIds, {
+    type: "CHAT_MESSAGE",
+    title: `Клиент: ${label}`,
+    body: `${opts.authorName}: ${preview}`,
+    quoteId: quote.id,
+  });
+}
+
 /** Assigned workers get notified about new chat messages (not the author). */
 export async function notifyWorkersOfChatMessage(opts: {
   quoteId: string;
@@ -313,18 +363,24 @@ export async function notifyWorkersOfChatMessage(opts: {
       id: true,
       eventName: true,
       proposalNumber: true,
+      ownerId: true,
       assignments: { select: { userId: true } },
     },
   });
   if (!quote) return;
 
+  const authors = await prisma.quoteComment.findMany({
+    where: { quoteId: opts.quoteId, authorId: { not: null } },
+    select: { authorId: true },
+    distinct: ["authorId"],
+  });
   const workerIds = [
     ...new Set(
-      quote.assignments
-        .map((a) => a.userId)
-        .filter(
-          (id): id is string => Boolean(id) && id !== opts.authorId,
-        ),
+      [
+        quote.ownerId,
+        ...quote.assignments.map((row) => row.userId),
+        ...authors.map((row) => row.authorId),
+      ].filter((id): id is string => Boolean(id) && id !== opts.authorId),
     ),
   ];
   if (workerIds.length === 0) return;
@@ -347,4 +403,84 @@ export async function notifyWorkersOfChatMessage(opts: {
     body: `${opts.authorName}: ${preview}`,
     quoteId: quote.id,
   });
+}
+
+/** Участники задачи и тот, кто её поставил. Без Telegram. */
+export async function notifyTaskChatMessage(opts: {
+  entryId: string;
+  authorId: string;
+  authorName: string;
+  message: string;
+}) {
+  const entry = await prisma.calendarEntry.findUnique({
+    where: { id: opts.entryId },
+    select: {
+      id: true,
+      title: true,
+      kind: true,
+      createdById: true,
+      assignees: { select: { userId: true } },
+    },
+  });
+  if (!entry || entry.kind !== "TASK") return;
+
+  const authors = await prisma.quoteComment.findMany({
+    where: { calendarEntryId: opts.entryId, authorId: { not: null } },
+    select: { authorId: true },
+    distinct: ["authorId"],
+  });
+  const userIds = [
+    ...new Set(
+      [
+        entry.createdById,
+        ...entry.assignees.map((row) => row.userId),
+        ...authors.map((row) => row.authorId),
+      ].filter((id): id is string => Boolean(id) && id !== opts.authorId),
+    ),
+  ];
+  if (userIds.length === 0) return;
+
+  const titleName = entry.title.trim() || "Задача";
+  const preview = previewText(opts.message);
+  await prisma.notification.createMany({
+    data: userIds.map((userId) => ({
+      userId,
+      calendarEntryId: entry.id,
+      type: "CHAT_MESSAGE" as const,
+      title: `Сообщение: ${titleName}`,
+      body: `${opts.authorName}: ${preview}`,
+    })),
+  });
+  await fanOutPush(userIds, {
+    type: "CHAT_MESSAGE",
+    title: `Сообщение: ${titleName}`,
+    body: `${opts.authorName}: ${preview}`,
+    calendarEntryId: entry.id,
+  });
+}
+
+export async function notifyManagersOfQuoteRequest(opts: {
+  requestId: string;
+  title: string;
+  body: string;
+  origin: string;
+}) {
+  const recipients = await prisma.user.findMany({
+    where: { role: { in: ["ADMIN", "MANAGER"] }, active: true },
+    select: { id: true },
+  });
+  if (recipients.length === 0) return;
+  const href = `${opts.origin.replace(/\/$/, "")}/requests?open=${opts.requestId}`;
+  await prisma.notification.createMany({
+    data: recipients.map((user) => ({
+      userId: user.id,
+      type: "SYSTEM" as const,
+      title: opts.title,
+      body: opts.body,
+    })),
+  });
+  await sendTelegramText(
+    recipients.map((user) => user.id),
+    `${opts.title}\n${opts.body}\n${href}`,
+  );
 }

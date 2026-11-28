@@ -240,16 +240,24 @@ export function CalendarEntryModal({
                 {entry.title || "—"}
               </p>
               {entry.kind === "TASK" ? (
-                <label className="mt-2 flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-[var(--accent)]"
-                    checked={Boolean(entry.completedAt)}
-                    disabled={!canToggleComplete}
-                    onChange={() => void toggleComplete()}
-                  />
-                  {entry.completedAt ? "Выполнена" : "Отметить выполненной"}
-                </label>
+                <>
+                  <label className="mt-2 flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-[var(--accent)]"
+                      checked={Boolean(entry.completedAt)}
+                      disabled={!canToggleComplete}
+                      onChange={() => void toggleComplete()}
+                    />
+                    {entry.completedAt ? "Выполнена" : "Отметить выполненной"}
+                  </label>
+                  <Link
+                    href={`/chats?task=${entry.id}`}
+                    className="mt-3 inline-flex rounded-md bg-[var(--solid)] px-3 py-2 text-sm text-[var(--on-solid)]"
+                  >
+                    Чат
+                  </Link>
+                </>
               ) : null}
             </div>
           )}

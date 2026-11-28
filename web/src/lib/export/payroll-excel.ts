@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { bothMountDuties, coversBothDuties, employeeEventPay } from "@/lib/payroll";
 
 type QuoteBit = {
   eventName: string;
@@ -12,6 +13,11 @@ type ShiftRow = {
   hours: number | null;
   bonus?: number;
   montageAmount?: number;
+  demontageAmount?: number;
+  fuelAmount?: number;
+  kind?: string | null;
+  onMount?: boolean | null;
+  onDemount?: boolean | null;
   employeeNote?: string;
   pay: number;
   quote: QuoteBit;
@@ -27,6 +33,7 @@ type ReimbRow = {
   label: string;
   amount: number;
   name: string;
+  cancelled?: boolean;
   quote: QuoteBit;
 };
 
@@ -45,6 +52,7 @@ export type PayrollReport = {
   confirmedAgencyTotal?: number;
   confirmedRentalTotal?: number;
   confirmedCompensationTotal?: number;
+  confirmedFuelTotal?: number;
   pendingTotal?: number;
   estimatedSalary?: number;
 };
@@ -74,16 +82,21 @@ function eventTitle(name: string | undefined) {
 function payDetail(r: ShiftRow) {
   const base =
     r.payMode === "HOURLY" ? `${r.hours ?? 0} ч` : "смена";
+  const split = bothMountDuties(r);
   const extra = [
-    (r.bonus ?? 0) > 0 ? `премия ${money(r.bonus!)}` : "",
+    !split && (r.bonus ?? 0) > 0 ? `премия ${money(r.bonus!)}` : "",
     (r.montageAmount ?? 0) > 0 ? `монтаж ${money(r.montageAmount!)}` : "",
+    coversBothDuties(r) && (r.demontageAmount ?? 0) > 0
+      ? `демонтаж ${money(r.demontageAmount!)}`
+      : "",
+    (r.fuelAmount ?? 0) > 0 ? `ГСМ ${money(r.fuelAmount!)}` : "",
   ]
     .filter(Boolean)
     .join(", ");
   return extra ? `${base}, ${extra}` : base;
 }
 
-const COLS = 6;
+const COLS = 7;
 const MONEY = "#,##0";
 
 function textFont(size: number, color: string, bold = false): Partial<ExcelJS.Font> {
@@ -124,7 +137,7 @@ export async function buildPayrollWorkbook(data: PayrollReport) {
   ws.getCell("A1").value = "Зарплата";
   ws.getCell("A1").font = textFont(22, INK);
   ws.getCell("A1").alignment = { vertical: "middle" };
-  ws.mergeCells("E1:F1");
+  ws.mergeCells("E1:G1");
   ws.getCell("E1").value = money(grand);
   ws.getCell("E1").font = textFont(22, ACCENT);
   ws.getCell("E1").numFmt = MONEY;
@@ -135,7 +148,7 @@ export async function buildPayrollWorkbook(data: PayrollReport) {
   ws.getCell("A2").value = data.employeeName || "";
   ws.getCell("A2").font = textFont(12, MUTED);
   ws.getCell("A2").alignment = { vertical: "middle" };
-  ws.mergeCells("E2:F2");
+  ws.mergeCells("E2:G2");
   ws.getCell("E2").value = data.period.label;
   ws.getCell("E2").font = textFont(12, MUTED);
   ws.getCell("E2").alignment = { horizontal: "right", vertical: "middle" };
@@ -148,6 +161,7 @@ export async function buildPayrollWorkbook(data: PayrollReport) {
     ["Агентские", data.confirmedAgencyTotal ?? 0],
     ["Аренда", data.confirmedRentalTotal ?? 0],
     ["Компенсация", data.confirmedCompensationTotal ?? 0],
+    ["ГСМ", data.confirmedFuelTotal ?? 0],
   ];
   kpis.forEach(([label, value], i) => {
     const col = i + 1;
@@ -236,7 +250,7 @@ export async function buildPayrollWorkbook(data: PayrollReport) {
         displayDate(r.quote.date || ""),
         r.specialty.name,
         payDetail(r),
-        money(r.pay + (r.montageAmount ?? 0)),
+        money(employeeEventPay(r)),
         r.employeeNote || "",
       ],
     })),
@@ -244,7 +258,9 @@ export async function buildPayrollWorkbook(data: PayrollReport) {
   writeTable(
     "Аренда и компенсации",
     ["Мероприятие", "Дата", "Вид", "Наименование", "Сумма", ""],
-    (data.reimbursements ?? []).map((r) => ({
+    (data.reimbursements ?? [])
+      .filter((r) => !r.cancelled)
+      .map((r) => ({
       cells: [
         eventTitle(r.quote.eventName),
         displayDate(r.quote.date || ""),
@@ -278,7 +294,7 @@ export async function buildPayrollWorkbook(data: PayrollReport) {
         displayDate(r.quote.date || ""),
         r.specialty.name,
         payDetail(r),
-        money(r.pay + (r.montageAmount ?? 0)),
+        money(employeeEventPay(r)),
         r.employeeNote || "",
       ],
     })),

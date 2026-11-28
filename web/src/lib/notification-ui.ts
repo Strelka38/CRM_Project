@@ -41,12 +41,14 @@ export function notificationPath(n: {
 }): string {
   const entryId = n.calendarEntryId || n.calendarEntry?.id || "";
   const quoteId = n.quoteId || n.quote?.id || "";
+  if (n.type === "CHAT_MESSAGE") {
+    if (quoteId) return `/chats?quote=${quoteId}`;
+    if (entryId) return `/chats?task=${entryId}`;
+  }
   if (n.type === "TASK_OPEN" && entryId) return `/calendar?entry=${entryId}`;
   if (
     quoteId &&
-    (n.type === "EVENT_ASSIGNED" ||
-      n.type === "CHAT_MESSAGE" ||
-      n.type === "MOUNT_CONFIRMED")
+    (n.type === "EVENT_ASSIGNED" || n.type === "MOUNT_CONFIRMED")
   ) {
     return `/calendar?quote=${quoteId}`;
   }
@@ -55,28 +57,27 @@ export function notificationPath(n: {
 }
 
 export function notificationHref(n: AppNotification): string | null {
+  if (n.type === "CHAT_MESSAGE") {
+    if (n.quote) return `/chats?quote=${n.quote.id}`;
+    if (n.calendarEntry) return `/chats?task=${n.calendarEntry.id}`;
+    return null;
+  }
   if (n.type === "TASK_OPEN" && n.calendarEntry) {
     return `/calendar?entry=${n.calendarEntry.id}`;
   }
+  if (n.type === "SYSTEM" && n.title.startsWith("Заявка")) return "/requests";
   if (!n.quote) return null;
-  if (
-    n.type === "EVENT_ASSIGNED" ||
-    n.type === "CHAT_MESSAGE" ||
-    n.type === "MOUNT_CONFIRMED"
-  ) {
+  if (n.type === "EVENT_ASSIGNED" || n.type === "MOUNT_CONFIRMED") {
     return `/calendar?quote=${n.quote.id}`;
   }
   return `/quotes/${n.quote.id}?tab=main`;
 }
 
 export function notificationLinkLabel(n: AppNotification): string {
+  if (n.type === "CHAT_MESSAGE") return "Открыть чат";
   if (n.type === "TASK_OPEN") return "Открыть задачу";
   if (!n.quote) return "Открыть";
-  if (
-    n.type === "EVENT_ASSIGNED" ||
-    n.type === "CHAT_MESSAGE" ||
-    n.type === "MOUNT_CONFIRMED"
-  ) {
+  if (n.type === "EVENT_ASSIGNED" || n.type === "MOUNT_CONFIRMED") {
     return n.quote.eventName?.trim()
       ? `Открыть «${n.quote.eventName.trim()}»`
       : "Открыть мероприятие";

@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { isStatsLifecycle } from "@/lib/lifecycle";
-import { calcAssignmentPay } from "@/lib/payroll";
+import { calcAssignmentPay, employeeEventPay } from "@/lib/payroll";
 
 export function normalizeFreelancerName(raw: string): string {
   return raw.trim().replace(/\s+/g, " ");
@@ -23,6 +23,11 @@ export function freelancerAssignmentPay(a: {
   rateOverride?: number | null;
   bonus?: number | null;
   montageAmount?: number | null;
+  demontageAmount?: number | null;
+  fuelAmount?: number | null;
+  kind?: string | null;
+  onMount?: boolean | null;
+  onDemount?: boolean | null;
 }): number {
   const pay = calcAssignmentPay({
     payMode: a.payMode === "HOURLY" ? "HOURLY" : "SHIFT",
@@ -32,7 +37,7 @@ export function freelancerAssignmentPay(a: {
     shiftRate: 0,
     bonus: a.bonus,
   });
-  return Math.round(pay + Math.max(0, Number(a.montageAmount) || 0));
+  return employeeEventPay({ ...a, pay });
 }
 
 export function quoteCountsForFreelancerStats(lifecycle: string): boolean {

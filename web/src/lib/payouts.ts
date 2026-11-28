@@ -186,6 +186,8 @@ export type StaffMonthBreakdown = {
   /** Заработок с аренды своего оборудования. Входит в сумму строки ЗП. */
   rental: number;
   agency: number;
+  /** ГСМ по мероприятиям. В калькуляцию не входит. */
+  fuel?: number;
 };
 
 export function emptyStaffBreakdown(): StaffMonthBreakdown {
@@ -195,6 +197,7 @@ export function emptyStaffBreakdown(): StaffMonthBreakdown {
     montage: 0,
     rental: 0,
     agency: 0,
+    fuel: 0,
   };
 }
 
@@ -204,7 +207,8 @@ export function staffMonthAmount(b: StaffMonthBreakdown): number {
     Math.max(0, Number(b.assignmentPay) || 0) +
     Math.max(0, Number(b.montage) || 0) +
     Math.max(0, Number(b.rental) || 0) +
-    Math.max(0, Number(b.agency) || 0)
+    Math.max(0, Number(b.agency) || 0) +
+    Math.max(0, Number(b.fuel) || 0)
   );
 }
 
@@ -254,6 +258,7 @@ export function parseStaffBreakdown(value: unknown): StaffMonthBreakdown | null 
     montage: Math.max(0, Number(rec.montage) || 0),
     rental: Math.max(0, Number(rec.rental) || 0),
     agency: Math.max(0, Number(rec.agency) || 0),
+    fuel: Math.max(0, Number(rec.fuel) || 0),
   };
 }
 

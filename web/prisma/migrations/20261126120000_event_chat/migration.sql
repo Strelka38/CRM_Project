@@ -1,0 +1,7 @@
+ALTER TABLE "Client" ADD COLUMN IF NOT EXISTS "eventChat" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "completedAt" TIMESTAMP(3);
+ALTER TABLE "QuoteComment" ADD COLUMN IF NOT EXISTS "filePurged" BOOLEAN NOT NULL DEFAULT false;
+
+UPDATE "Quote"
+SET "completedAt" = "updatedAt"
+WHERE "lifecycle" = 'COMPLETED' AND "completedAt" IS NULL;

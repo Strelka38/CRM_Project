@@ -955,6 +955,12 @@ async function importClients(
       legalAddress: str(rec.legalAddress),
       legalDetails: str(rec.legalDetails),
       active: bool(rec.active, true),
+      ...(typeof rec.cabinetAbout === "string"
+        ? { cabinetAbout: str(rec.cabinetAbout).slice(0, 2000) }
+        : {}),
+      ...(typeof rec.cabinetNote === "string"
+        ? { cabinetNote: str(rec.cabinetNote).slice(0, 4000) }
+        : {}),
     };
     const existing = await tx.client.findUnique({ where: { id } });
     if (existing) {

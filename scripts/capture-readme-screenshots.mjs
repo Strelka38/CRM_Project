@@ -223,6 +223,10 @@ try {
   await settle(phone, 1800);
   await shot(phone, "18-calendar-mobile.jpg");
 
+  await goto(phone, "/chats");
+  await settle(phone, 1400);
+  await shot(phone, "26-chats-mobile.jpg");
+
   await goto(phone, "/timesheet");
   await settle(phone, 1400);
   await shot(phone, "25-timesheet-mobile.jpg");

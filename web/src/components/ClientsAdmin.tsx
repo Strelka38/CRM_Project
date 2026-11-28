@@ -34,8 +34,9 @@ type ClientRow = {
   email: string;
   inn: string;
   active: boolean;
+  eventChat: boolean;
   legalEntities?: Array<{ name: string; inn: string }>;
-  _count?: { quotes: number };
+  _count?: { quotes: number; portalAccounts?: number };
 };
 
 function legalHint(c: ClientRow) {
@@ -407,6 +408,23 @@ export function ClientsAdmin() {
               // столько же места, сколько заполненная, а смысла не несёт.
               fields: [
                 {
+                  label: "Чат",
+                  value: (
+                    <button
+                      type="button"
+                      onClick={() => void patchClient(c.id, { eventChat: !c.eventChat })}
+                      className={cn(
+                        "rounded-full border px-2 py-0.5 text-caption",
+                        c.eventChat
+                          ? "border-[var(--accent)]/40 text-[var(--accent)]"
+                          : "border-[var(--line)] text-[var(--muted)]",
+                      )}
+                    >
+                      {c.eventChat ? "Открыт" : "Закрыт"}
+                    </button>
+                  ),
+                },
+                {
                   label: "Статус",
                   value: (
                     <button
@@ -443,6 +461,9 @@ export function ClientsAdmin() {
                         ),
                       },
                     ]
+                  : []),
+                ...((c._count?.portalAccounts ?? 0) > 0
+                  ? [{ label: "Кабинет", value: "Есть" }]
                   : []),
                 {
                   label: "КП",
@@ -528,6 +549,18 @@ export function ClientsAdmin() {
                   </td>
                   <td data-col="company" className="px-3 py-2 text-left">
                     {c.companyName}
+                    {(c._count?.portalAccounts ?? 0) > 0 ? (
+                      <span className="ml-2 text-xs text-[var(--accent)]">Кабинет</span>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={`ml-2 text-xs ${
+                        c.eventChat ? "text-[var(--accent)]" : "text-[var(--muted)]"
+                      }`}
+                      onClick={() => void patchClient(c.id, { eventChat: !c.eventChat })}
+                    >
+                      {c.eventChat ? "Чат открыт" : "Чат закрыт"}
+                    </button>
                     {legalHint(c) ? (
                       <span className="mt-0.5 block text-xs text-[var(--muted)]">
                         {legalHint(c)}

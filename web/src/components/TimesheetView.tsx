@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { QuoteThread } from "@/components/QuoteThread";
 import { SpecPdfPreview } from "@/components/SpecPdfPreview";
 import { TIMESHEET_REFRESH_EVENT } from "@/components/TimesheetButton";
 import { formatMoney } from "@/lib/format";
 import {
   irkutskDayKey,
   sortTimesheet,
+  timesheetByLens,
   visibleTimesheet,
+  type TimesheetLens,
   type TimesheetOrder,
 } from "@/lib/timesheet-list";
 import { PageHeader, PeekHeader, SideDrawer } from "@/components/ui";
@@ -53,6 +56,8 @@ type FreeExpense = {
   comment: string;
   periodYm: string;
   createdAt: string;
+  cancelledAt: string | null;
+  cancelComment: string;
 };
 
 function freeDayLabel(iso: string) {
@@ -78,6 +83,8 @@ function asFreeExpenses(value: unknown): FreeExpense[] {
       comment?: unknown;
       periodYm?: unknown;
       createdAt?: unknown;
+      cancelledAt?: unknown;
+      cancelComment?: unknown;
     };
     if (typeof line.id !== "string") return [];
     return [
@@ -87,12 +94,15 @@ function asFreeExpenses(value: unknown): FreeExpense[] {
         comment: typeof line.comment === "string" ? line.comment : "",
         periodYm: typeof line.periodYm === "string" ? line.periodYm : "",
         createdAt: typeof line.createdAt === "string" ? line.createdAt : "",
+        cancelledAt: typeof line.cancelledAt === "string" ? line.cancelledAt : null,
+        cancelComment: typeof line.cancelComment === "string" ? line.cancelComment : "",
       },
     ];
   });
 }
 
 const ORDER_KEY = "timesheet-order";
+const LENS_KEY = "timesheet-lens";
 
 function timesheetTarget(event: { id: string; quoteId: string; kind: string }) {
   if (event.kind === "TASK") return { taskAssigneeId: event.id };
@@ -154,7 +164,7 @@ function roleLabel(event: TimesheetEvent) {
   return "Смена";
 }
 
-function metaLine(event: TimesheetEvent, withDate: boolean) {
+function metaLine(event: TimesheetEvent, withDate = false) {
   const bits: string[] = [];
   if (withDate && event.date) bits.push(event.date);
   if (event.time) bits.push(event.time);
@@ -174,6 +184,8 @@ export function TimesheetView() {
   const [freeOpen, setFreeOpen] = useState(false);
   const [freeError, setFreeError] = useState("");
   const [carryDebt, setCarryDebt] = useState(0);
+  const [canLead, setCanLead] = useState(false);
+  const [lens, setLens] = useState<TimesheetLens>("lead");
   const [order, setOrder] = useState<TimesheetOrder>("soon");
   const [active, setActive] = useState<TimesheetEvent | null>(null);
   const [sheet, setSheet] = useState<Sheet>("card");
@@ -191,6 +203,7 @@ export function TimesheetView() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
   const [specQuoteId, setSpecQuoteId] = useState<string | null>(null);
+  const [thread, setThread] = useState<TimesheetEvent | null>(null);
 
   async function load() {
     const res = await fetch("/api/me/timesheet");
@@ -216,13 +229,20 @@ export function TimesheetView() {
       ),
     );
     setCarryDebt(Number(data.carryDebt) || 0);
+    setCanLead(Boolean(data.canLead));
     window.dispatchEvent(new Event(TIMESHEET_REFRESH_EVENT));
     return next;
   }
 
   useEffect(() => {
     const saved = window.localStorage.getItem(ORDER_KEY);
-    if (saved === "soon" || saved === "new") setOrder(saved);
+    if (saved === "soon" || saved === "past" || saved === "new") {
+      const next = saved === "new" ? "past" : saved;
+      setOrder(next);
+      if (saved === "new") window.localStorage.setItem(ORDER_KEY, next);
+    }
+    const savedLens = window.localStorage.getItem(LENS_KEY);
+    if (savedLens === "lead" || savedLens === "staff") setLens(savedLens);
   }, []);
 
   useEffect(() => {
@@ -241,21 +261,26 @@ export function TimesheetView() {
     window.localStorage.setItem(ORDER_KEY, next);
   }
 
+  function chooseLens(next: TimesheetLens) {
+    setLens(next);
+    window.localStorage.setItem(LENS_KEY, next);
+  }
+
   const todayKey = irkutskDayKey(new Date());
-  const listed = sortTimesheet(visibleTimesheet(events, todayKey, order), order);
-  const sections =
-    order === "soon"
-      ? listed.reduce<Array<{ key: string; label: string; items: TimesheetEvent[] }>>(
-          (groups, event) => {
-            const key = event.dayKey || event.date || "без даты";
-            const last = groups[groups.length - 1];
-            if (last && last.key === key) last.items.push(event);
-            else groups.push({ key, label: event.date || "Без даты", items: [event] });
-            return groups;
-          },
-          [],
-        )
-      : [{ key: "all", label: "", items: listed }];
+  const scoped = timesheetByLens(events, lens, canLead);
+  const listed = sortTimesheet(visibleTimesheet(scoped, todayKey, order), order);
+  const staffUnseen = events.some(
+    (event) => event.kind !== "OWNED" && !event.seen && !event.locked,
+  );
+  const sections = listed.reduce<
+    Array<{ key: string; label: string; items: TimesheetEvent[] }>
+  >((groups, event) => {
+    const key = event.dayKey || event.date || "без даты";
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.items.push(event);
+    else groups.push({ key, label: event.date || "Без даты", items: [event] });
+    return groups;
+  }, []);
 
   function fillDraft(event: TimesheetEvent) {
     setDraft({
@@ -450,10 +475,14 @@ export function TimesheetView() {
         subtitle={
           carryDebt > 0
             ? `Долг с прошлого месяца ${formatMoney(carryDebt)}`
-            : "Смены и ваши мероприятия"
+            : canLead
+              ? lens === "lead"
+                ? "Мероприятия, которые вы ведёте"
+                : "Смены, где вы работаете"
+              : "Смены и ваши мероприятия"
         }
       />
-      <div className="mb-4 flex items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <div
           className="inline-flex rounded-full border border-[var(--line)] p-0.5"
           role="group"
@@ -462,7 +491,7 @@ export function TimesheetView() {
           {(
             [
               ["soon", "Ближайшие"],
-              ["new", "Новые"],
+              ["past", "Прошедшие"],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -480,6 +509,27 @@ export function TimesheetView() {
             </button>
           ))}
         </div>
+        {canLead ? (
+          <button
+            type="button"
+            aria-pressed={lens === "lead"}
+            aria-label={
+              lens === "lead"
+                ? staffUnseen
+                  ? "Сейчас мероприятия, которые вы ведёте. Есть непросмотренные смены. Показать смены"
+                  : "Сейчас мероприятия, которые вы ведёте. Показать смены"
+                : "Сейчас смены, где вы работаете. Показать мероприятия"
+            }
+            title={lens === "lead" ? "Показать смены" : "Показать мероприятия"}
+            onClick={() => chooseLens(lens === "lead" ? "staff" : "lead")}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--ink)] bg-[var(--ink)] px-4 text-sm text-[var(--bg)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+          >
+            {lens === "lead" ? "Веду" : "Смена"}
+            {lens === "lead" && staffUnseen ? (
+              <span className="size-2 rounded-full bg-[var(--danger)]" aria-hidden />
+            ) : null}
+          </button>
+        ) : null}
         <button
           type="button"
           aria-expanded={freeOpen}
@@ -545,11 +595,24 @@ export function TimesheetView() {
           ) : null}
         </div>
       ) : null}
+      {order === "past" ? (
+        <p className="mb-4 text-sm text-[var(--muted)]">
+          От ближней даты к ранней. Комментарий, расход и аренду можно указать, пока месяц не закрыт.
+        </p>
+      ) : null}
       <div className="space-y-5">
-        {events.length === 0 ? (
-          <p className="px-2 py-8 text-center text-sm text-[var(--muted)]">Пока нет назначений</p>
+        {scoped.length === 0 ? (
+          <p className="px-2 py-8 text-center text-sm text-[var(--muted)]">
+            {canLead && lens === "lead" ? "Пока нет мероприятий" : "Пока нет назначений"}
+          </p>
         ) : listed.length === 0 ? (
-          <p className="px-2 py-8 text-center text-sm text-[var(--muted)]">Нет ближайших смен</p>
+          <p className="px-2 py-8 text-center text-sm text-[var(--muted)]">
+            {order === "past"
+              ? "За последний месяц прошедших мероприятий пока нет"
+              : canLead && lens === "lead"
+                ? "Нет ближайших мероприятий"
+                : "Нет ближайших смен"}
+          </p>
         ) : (
           sections.map((section) => (
             <section key={section.key}>
@@ -581,7 +644,7 @@ export function TimesheetView() {
                           ) : null}
                         </p>
                         <p className="mt-1 text-sm text-[var(--muted)]">
-                          {metaLine(event, order === "new")}
+                          {metaLine(event)}
                         </p>
                         {event.brief ? (
                           <p className="mt-2 line-clamp-2 text-sm leading-relaxed">{event.brief}</p>
@@ -621,26 +684,36 @@ export function TimesheetView() {
         <section className="mt-8">
           <p className="px-1 text-sm text-[var(--muted)]">Вне учёта</p>
           <ul className="mt-2">
-            {freeExpenses.map((line) => (
+            {freeExpenses.map((line) => {
+              const cancelled = Boolean(line.cancelledAt);
+              return (
               <li
                 key={line.id}
-                className="flex items-center gap-2 border-t border-dashed border-[var(--line)] py-2 text-sm"
+                className={`border-t border-dashed border-[var(--line)] py-2 text-sm ${
+                  cancelled ? "bg-[var(--table-head)] text-[var(--muted)]" : ""
+                }`}
               >
-                <span className="text-[var(--warning)]">Расход</span>
-                <span className="tabular-nums">{formatMoney(line.amount)}</span>
-                <span className="shrink-0 text-[var(--muted)]">{freeDayLabel(line.createdAt)}</span>
-                <span className="min-w-0 flex-1 truncate text-[var(--muted)]">{line.comment}</span>
-                <button
-                  type="button"
-                  className="flex size-11 shrink-0 items-center justify-center text-lg text-[var(--muted)] disabled:opacity-40"
-                  aria-label="Убрать расход"
-                  disabled={busy}
-                  onClick={() => void removeFree(line.id)}
-                >
-                  ×
-                </button>
+                <div className="flex items-center gap-2">
+                  <span className={cancelled ? undefined : "text-[var(--warning)]"}>Расход</span>
+                  <span className="tabular-nums">{formatMoney(line.amount)}</span>
+                  <span className="shrink-0 text-[var(--muted)]">{freeDayLabel(line.createdAt)}</span>
+                  <span className="min-w-0 flex-1 truncate text-[var(--muted)]">{line.comment}</span>
+                  <button
+                    type="button"
+                    className="flex size-11 shrink-0 items-center justify-center text-lg text-[var(--muted)] disabled:opacity-40"
+                    aria-label="Убрать расход"
+                    disabled={busy}
+                    onClick={() => void removeFree(line.id)}
+                  >
+                    ×
+                  </button>
+                </div>
+                {cancelled ? (
+                  <p className="mt-1 pl-0 text-xs">Отменено: {line.cancelComment}</p>
+                ) : null}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </section>
       ) : null}
@@ -722,6 +795,9 @@ export function TimesheetView() {
                     <SheetButton onClick={() => setSheet("expense")}>Расход</SheetButton>
                     <SheetButton onClick={() => setSheet("note")}>Комментарий</SheetButton>
                     {active.quoteId ? (
+                      <SheetButton onClick={() => setThread(active)}>Чат</SheetButton>
+                    ) : null}
+                    {active.quoteId ? (
                       <button
                         type="button"
                         className="min-h-11 rounded-[var(--radius-md)] bg-[var(--accent)] px-3 text-sm text-[var(--accent-ink)]"
@@ -770,12 +846,26 @@ export function TimesheetView() {
               {sheet === "note" ? (
                 <div className="space-y-3">
                   <p className="font-medium">
-                    {active.kind === "TASK" || active.kind === "OWNED"
+                    {active.kind === "TASK"
                       ? "Комментарий"
-                      : "Что делали на мероприятии"}
+                      : active.dayKey && active.dayKey < todayKey
+                        ? "Как прошло"
+                        : active.kind === "OWNED"
+                          ? "Комментарий"
+                          : "Что делали на мероприятии"}
                   </p>
+                  {active.dayKey && active.dayKey < todayKey ? (
+                    <p className="text-xs text-[var(--muted)]">
+                      {active.locked
+                        ? "Табель за этот месяц закрыт."
+                        : "Можно дописать, пока месяц не закрыт."}
+                    </p>
+                  ) : null}
                   <textarea
                     className="field min-h-28 w-full"
+                    placeholder={
+                      active.kind === "TASK" ? undefined : "Что было на мероприятии"
+                    }
                     disabled={active.locked || busy}
                     value={draft.report}
                     onChange={(e) => setDraft((d) => ({ ...d, report: e.target.value }))}
@@ -840,6 +930,13 @@ export function TimesheetView() {
           </div>
         ) : null}
       </SideDrawer>
+      {thread?.quoteId ? (
+        <QuoteThread
+          quoteId={thread.quoteId}
+          title={thread.eventName}
+          onClose={() => setThread(null)}
+        />
+      ) : null}
       {specQuoteId ? (
         <SpecPdfPreview
           quoteId={specQuoteId}
@@ -915,6 +1012,7 @@ function MoneyChips({
   onRemove: (kind: "rental" | "expense", id: string) => void;
 }) {
   if (event.rentals.length === 0 && event.expenses.length === 0) return null;
+  const locked = event.locked || busy;
   return (
     <ul className="space-y-1 px-3 pb-3">
       {event.rentals.map((line) => (
@@ -922,7 +1020,7 @@ function MoneyChips({
           key={line.id}
           tone="rental"
           line={line}
-          locked={event.locked || busy}
+          locked={locked}
           onRemove={() => onRemove("rental", line.id)}
         />
       ))}
@@ -931,7 +1029,7 @@ function MoneyChips({
           key={line.id}
           tone="expense"
           line={line}
-          locked={event.locked || busy}
+          locked={locked}
           onRemove={() => onRemove("expense", line.id)}
         />
       ))}

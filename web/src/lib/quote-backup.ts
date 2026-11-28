@@ -538,6 +538,12 @@ async function importQuotes(
       notes: notesOf(rec.notes),
       estimateDisclaimer: str(rec.estimateDisclaimer).slice(0, 4000),
       brief: str(rec.brief),
+      ...(typeof rec.clientBrief === "string"
+        ? { clientBrief: str(rec.clientBrief).slice(0, 8000) }
+        : {}),
+      ...(typeof rec.clientBriefHidden === "boolean"
+        ? { clientBriefHidden: rec.clientBriefHidden }
+        : {}),
       discountPercent: num(rec.discountPercent, 0),
       lifecycle: parseLifecycleStatus(
         str(rec.lifecycle),
@@ -729,6 +735,8 @@ async function importQuoteAssignments(
       rateOverride: person.rateOverride,
       bonus: num(rec.bonus, 0),
       montageAmount: num(rec.montageAmount, 0),
+      demontageAmount: num(rec.demontageAmount, 0),
+      fuelAmount: num(rec.fuelAmount, 0),
       employeeNote: str(rec.employeeNote).slice(0, 500),
       isFreelancer: person.isFreelancer,
       freelancerName: person.freelancerName,

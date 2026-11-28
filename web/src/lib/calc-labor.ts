@@ -11,6 +11,7 @@ import {
 import {
   calcAssignmentBasePay,
   calcAssignmentPay,
+  countedDemontageAmount,
 } from "@/lib/payroll";
 import type { CalcExpenseInput } from "@/lib/quote-calculation";
 import {
@@ -45,6 +46,7 @@ export function buildAssignmentLaborRows(assignments: AssignmentLike[]) {
     });
     const bonus = Math.max(0, Number(a.bonus) || 0);
     const montageAmount = Math.max(0, Number(a.montageAmount) || 0);
+    const demontageAmount = countedDemontageAmount(a);
     const pay = calcAssignmentPay({
       payMode: a.payMode,
       hours: a.hours,
@@ -71,6 +73,7 @@ export function buildAssignmentLaborRows(assignments: AssignmentLike[]) {
       rateOverride,
       bonus: Math.round(bonus),
       montageAmount: Math.round(montageAmount),
+      demontageAmount: Math.round(demontageAmount),
       pay: Math.round(pay),
       hourlyRate: rates.hourlyRate,
       shiftRate: rates.shiftRate,
@@ -114,9 +117,9 @@ export function montageActualFromAssignments(assignments: AssignmentLike[]): num
   let actual = 0;
   for (const r of rows) {
     if (r.kind === "MOUNT") {
-      actual += r.pay + r.montageAmount;
+      actual += r.pay + r.montageAmount + r.demontageAmount;
     } else if (!r.isFreelancer) {
-      actual += r.montageAmount;
+      actual += r.montageAmount + r.demontageAmount;
     }
   }
   return Math.round(actual);
@@ -137,6 +140,7 @@ export type PaySplitRow = {
   isFreelancer?: boolean;
   pay: number;
   montageAmount?: number | null;
+  demontageAmount?: number | null;
   owners: CatalogOwnerValue[] | null | undefined;
 };
 
@@ -164,7 +168,9 @@ export function firmMoney(
 export function montagePayItems(rows: PaySplitRow[]) {
   const items: Array<{ amount: number; owners: CatalogOwnerValue[] | null | undefined }> = [];
   for (const row of rows) {
-    const montage = Math.max(0, Number(row.montageAmount) || 0);
+    const montage =
+      Math.max(0, Number(row.montageAmount) || 0) +
+      Math.max(0, Number(row.demontageAmount) || 0);
     if (row.kind === "MOUNT") {
       items.push({ amount: Math.max(0, row.pay) + montage, owners: row.owners });
     } else if (!row.isFreelancer && montage > 0) {
@@ -219,11 +225,13 @@ export function staffAssignmentTotal(row: {
   basePay: number;
   bonus?: number | null;
   montageAmount?: number | null;
+  demontageAmount?: number | null;
 }): number {
   return Math.round(
     Math.max(0, Number(row.basePay) || 0) +
       Math.max(0, Number(row.bonus) || 0) +
-      Math.max(0, Number(row.montageAmount) || 0),
+      Math.max(0, Number(row.montageAmount) || 0) +
+      Math.max(0, Number(row.demontageAmount) || 0),
   );
 }
 
@@ -255,17 +263,17 @@ export function buildLaborAndMontageBreakdown(input: {
 
   const montageItems = [
     ...eventStaff.map((a) => ({
-      amount: a.montageAmount,
+      amount: a.montageAmount + a.demontageAmount,
       owners: a.owners,
     })),
     ...mountStaff.map((a) => ({
-      amount: a.pay + a.montageAmount,
+      amount: a.pay + a.montageAmount + a.demontageAmount,
       owners: a.owners,
     })),
     ...assignmentRows
       .filter((a) => a.isFreelancer && a.kind === "MOUNT")
       .map((a) => ({
-        amount: a.pay + a.montageAmount,
+        amount: a.pay + a.montageAmount + a.demontageAmount,
         owners: a.owners,
       })),
   ];
@@ -382,10 +390,10 @@ export function buildFreelancerExpenseInputs(
         sortOrder: sort++,
       });
     }
-    if (r.montageAmount > 0) {
+    if (r.montageAmount + r.demontageAmount > 0) {
       out.push({
         name: `Монтаж (фриланс): ${r.userName}`,
-        amount: r.montageAmount,
+        amount: r.montageAmount + r.demontageAmount,
         owners: r.owners,
         mode: "SHARE",
         freelance: true,

@@ -1,0 +1,14 @@
+---
+description: FigCraft mockups, .figcraft files, figcraft-cli, and the FigCraft control channel. Use whenever the task touches FigCraft or ArtCraft interface-design files.
+alwaysApply: false
+---
+
+# FigCraft
+
+Before any FigCraft command, read and follow `.agents/skills/figcraft/SKILL.md`. The app and CLI in this project are 0.18.1. Do not guess Figma plugin APIs.
+
+- Drive files with `figcraft-cli run` or the loopback control channel (`FigCraft --control PORT`). Do not click the GUI blind.
+- Unknown parameters are errors. Read `figcraft-cli commands --json --filter <id>` before inventing keys.
+- Verify with `figcraft-cli info` and a PNG export of the frames you changed.
+- CRM mockups use the product tokens in `web/src/app/globals.css`: dark chrome, one cyan accent, Golos Text, Russian UI, hairlines. No glass, no purple gradients, no pill buttons.
+- Component sheet: `design/figcraft/crm-system.figcraft`. Rebuild with `python3 design/figcraft/build_system.py`, then `figcraft-cli run design/figcraft/system.json --out design/figcraft/crm-system.figcraft`. Screen mockups stay in `baikal-crm.figcraft`. New UI binds these variables; the same names are the CSS custom properties.

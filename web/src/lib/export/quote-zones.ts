@@ -15,6 +15,9 @@ import {
   ESTIMATE_DISCLAIMER,
   resolveEstimateDisclaimer,
   formatEstimateNumber,
+  formatClientTotal,
+  roundClientPayable,
+  roundClientRuble,
   partitionByKind,
   remainingPageMm,
   shouldStartNewPage,
@@ -510,6 +513,10 @@ function writeBand(
   for (let c = 2; c <= last; c += 1) paint(ws.getCell(row, c), { fill });
 }
 
+function clientTotal(value: number, payable: boolean) {
+  return payable ? roundClientPayable(value) : roundClientRuble(value);
+}
+
 function writeTotal(
   ws: ExcelJS.Worksheet,
   row: number,
@@ -517,8 +524,10 @@ function writeTotal(
   value: number,
   bold = false,
   colCount = ZONE_COLS,
+  payable = false,
 ) {
   const last = Math.max(2, colCount);
+  const rounded = clientTotal(value, payable);
   ws.mergeCells(row, 1, row, last - 1);
   paint(ws.getCell(row, 1), {
     bold,
@@ -530,8 +539,8 @@ function writeTotal(
     paint(ws.getCell(row, c), { fill: ESTIMATE_COLORS.totalArgb });
   }
   const sum = ws.getCell(row, last);
-  sum.value = value;
-  sum.numFmt = "#,##0.00";
+  sum.value = rounded;
+  sum.numFmt = "#,##0";
   paint(sum, { bold, align: "right", fill: ESTIMATE_COLORS.totalArgb });
 }
 
@@ -577,8 +586,15 @@ function appendPrintedZoneExcel(
         paint(cell, {
           size: row.kind === "subhead" ? 9 : 8,
           bold: row.kind === "subhead",
+          fill: row.kind === "subhead" ? ESTIMATE_COLORS.categoryArgb : undefined,
+          align: "left",
           color: row.kind === "note" ? ESTIMATE_COLORS.mutedArgb : undefined,
         });
+        if (row.kind === "subhead") {
+          for (let c = 2; c <= colCount; c += 1) {
+            paint(ws.getCell(r, c), { fill: ESTIMATE_COLORS.categoryArgb });
+          }
+        }
         r += 1;
         continue;
       }
@@ -649,7 +665,7 @@ function appendPrintedZoneExcel(
       writeTotal(ws, r, `${tax.label}:`, tax.amount, false, colCount);
       r += 1;
     }
-    writeTotal(ws, r, "К ОПЛАТЕ:", z.payable, true, colCount);
+    writeTotal(ws, r, "К ОПЛАТЕ:", z.payable, true, colCount, true);
     r += 1;
   }
   return r + 1;
@@ -759,7 +775,7 @@ function appendZoneExcel(
     writeTotal(ws, r, `${tax.label}:`, tax.amount);
     r += 1;
   }
-  writeTotal(ws, r, "К ОПЛАТЕ:", z.payable, true);
+  writeTotal(ws, r, "К ОПЛАТЕ:", z.payable, true, ZONE_COLS, true);
   return r + 2;
 }
 
@@ -1075,9 +1091,16 @@ export async function exportQuoteZonesExcel(
           ];
       row.forEach((v, c) => {
         const cell = ws.getCell(r, c + 1);
-        cell.value = v;
+        const payable = c === row.length - 1;
+        const value =
+          typeof v === "number" && c > 0
+            ? payable
+              ? roundClientPayable(v)
+              : roundClientRuble(v)
+            : v;
+        cell.value = value;
         paint(cell, { align: c === 1 ? "left" : c === 0 ? "center" : "right" });
-        if (typeof v === "number" && c > 0) cell.numFmt = "#,##0.00";
+        if (typeof value === "number" && c > 0) cell.numFmt = "#,##0";
       });
       r += 1;
     });
@@ -1095,13 +1118,20 @@ export async function exportQuoteZonesExcel(
         ];
     totalRow.forEach((v, c) => {
       const cell = ws.getCell(r, c + 1);
-      cell.value = v;
+      const payable = c === totalRow.length - 1;
+      const value =
+        typeof v === "number"
+          ? payable
+            ? roundClientPayable(v)
+            : roundClientRuble(v)
+          : v;
+      cell.value = value;
       paint(cell, {
         bold: true,
         align: "right",
         fill: ESTIMATE_COLORS.totalArgb,
       });
-      if (typeof v === "number") cell.numFmt = "#,##0.00";
+      if (typeof value === "number") cell.numFmt = "#,##0";
     });
   }
 
@@ -1306,38 +1336,38 @@ export async function exportQuoteZonesPdf(
             ? [
                 String(i + 1),
                 z.name,
-                formatEstimateNumber(rental),
-                formatEstimateNumber(services),
-                formatEstimateNumber(sub),
-                formatEstimateNumber(tax),
-                formatEstimateNumber(z.payable),
+                formatClientTotal(rental),
+                formatClientTotal(services),
+                formatClientTotal(sub),
+                formatClientTotal(tax),
+                formatClientTotal(z.payable, true),
               ]
             : [
                 String(i + 1),
                 z.name,
-                formatEstimateNumber(rental),
-                formatEstimateNumber(services),
-                formatEstimateNumber(sub),
-                formatEstimateNumber(z.payable),
+                formatClientTotal(rental),
+                formatClientTotal(services),
+                formatClientTotal(sub),
+                formatClientTotal(z.payable, true),
               ];
         }),
         cashless
           ? [
               "",
               "Итого:",
-              formatEstimateNumber(summary.zones.reduce((s, z) => s + zoneCash(z).rental, 0)),
-              formatEstimateNumber(summary.zones.reduce((s, z) => s + zoneCash(z).services, 0)),
-              formatEstimateNumber(summary.zones.reduce((s, z) => s + zoneCash(z).total, 0)),
+              formatClientTotal(summary.zones.reduce((s, z) => s + zoneCash(z).rental, 0)),
+              formatClientTotal(summary.zones.reduce((s, z) => s + zoneCash(z).services, 0)),
+              formatClientTotal(summary.zones.reduce((s, z) => s + zoneCash(z).total, 0)),
               "",
-              formatEstimateNumber(summary.payable),
+              formatClientTotal(summary.payable, true),
             ]
           : [
               "",
               "Итого:",
-              formatEstimateNumber(summary.equipmentTotal + summary.consumablesTotal),
-              formatEstimateNumber(summary.servicesTotal),
-              formatEstimateNumber(summary.subtotal),
-              formatEstimateNumber(summary.payable),
+              formatClientTotal(summary.equipmentTotal + summary.consumablesTotal),
+              formatClientTotal(summary.servicesTotal),
+              formatClientTotal(summary.subtotal),
+              formatClientTotal(summary.payable, true),
             ],
       ],
       columnStyles: cashless
@@ -1384,27 +1414,27 @@ export async function exportQuoteZonesPdf(
     const lines: Array<[string, string]> = [
       [
         "ИТОГО — АРЕНДА",
-        formatEstimateNumber(separate ? cash.rental : z.equipmentTotal + z.consumablesTotal),
+        formatClientTotal(separate ? cash.rental : z.equipmentTotal + z.consumablesTotal),
       ],
       [
         "ИТОГО — УСЛУГИ",
-        formatEstimateNumber(separate ? cash.services : z.servicesTotal),
+        formatClientTotal(separate ? cash.services : z.servicesTotal),
       ],
-      ["ИТОГО", formatEstimateNumber(separate ? cash.total : z.subtotal)],
+      ["ИТОГО", formatClientTotal(separate ? cash.total : z.subtotal)],
     ];
     if (separate) {
       lines.push([
         `Налоги, банк ${cashlessRate(meta).toFixed(2)}%`,
-        formatEstimateNumber(z.subtotal - cash.total),
+        formatClientTotal(z.subtotal - cash.total),
       ]);
     }
     if (showDisc) {
-      lines.push([`Скидка ${meta.discountPercent}%`, formatEstimateNumber(z.discount)]);
+      lines.push([`Скидка ${meta.discountPercent}%`, formatClientTotal(z.discount)]);
     }
     for (const tax of z.taxLines) {
-      lines.push([tax.label, formatEstimateNumber(tax.amount)]);
+      lines.push([tax.label, formatClientTotal(tax.amount)]);
     }
-    lines.push(["К ОПЛАТЕ", formatEstimateNumber(z.payable)]);
+    lines.push(["К ОПЛАТЕ", formatClientTotal(z.payable, true)]);
     let y = y0;
     const need = lines.length * 6 + 16;
     if (shouldStartNewPage(remainingPageMm(pageH, y, bottom), need)) {
@@ -1480,7 +1510,7 @@ export async function exportQuoteZonesPdf(
         (s, item) => s + (showPriceFor(item, filters) ? itemSum(item, cashless) : 0),
         0,
       );
-      body.push(["", `Итого ${section.title}:`, "", "", formatEstimateNumber(sub)]);
+      body.push(["", `Итого ${section.title}:`, "", "", formatClientTotal(sub)]);
       autoTable(doc, {
         ...tableBase,
         startY: y,
@@ -1582,7 +1612,7 @@ export async function exportQuoteZonesPdf(
         body.push(
           cols.map((col) => {
             if (col === "name") return `Итого ${group.title}:`;
-            if (col === "sum") return formatEstimateNumber(group.total ?? 0);
+            if (col === "sum") return formatClientTotal(group.total ?? 0);
             return "";
           }),
         );
@@ -1600,8 +1630,17 @@ export async function exportQuoteZonesPdf(
             if (col) data.cell.styles.halign = printAlign(col);
           }
           if (data.section === "body" && bandRows.has(data.row.index)) {
-            data.cell.styles.textColor = ESTIMATE_COLORS.muted;
-            data.cell.styles.fontStyle = "italic";
+            const band = group.rows[data.row.index];
+            const subhead = band && band.kind === "subhead";
+            if (subhead) {
+              data.cell.styles.fillColor = ESTIMATE_COLORS.category;
+              data.cell.styles.textColor = ESTIMATE_COLORS.ink;
+              data.cell.styles.fontStyle = "bold";
+              data.cell.styles.halign = "left";
+            } else {
+              data.cell.styles.textColor = ESTIMATE_COLORS.muted;
+              data.cell.styles.fontStyle = "italic";
+            }
           }
           if (data.section === "body" && data.row.index === totalIndex) {
             data.cell.styles.fontStyle = "bold";

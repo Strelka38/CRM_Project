@@ -57,3 +57,20 @@ export function formatEstimateNumber(value: number): string {
     maximumFractionDigits: 2,
   });
 }
+
+/** Итоги клиентской сметы: до рубля. Слагаемые не подгоняются. */
+export function roundClientRuble(value: number): number {
+  return Math.round(Number(value) || 0);
+}
+
+/** Итог «к оплате»: всегда вверх до кратного 5. 1001 → 1005, 1005 остаётся. */
+export function roundClientPayable(value: number): number {
+  const n = Number(value) || 0;
+  if (n <= 0) return 0;
+  return Math.ceil(n / 5 - 1e-9) * 5;
+}
+
+export function formatClientTotal(value: number, payable = false): string {
+  const n = payable ? roundClientPayable(value) : roundClientRuble(value);
+  return n.toLocaleString("ru-RU", { maximumFractionDigits: 0 });
+}

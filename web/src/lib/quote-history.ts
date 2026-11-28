@@ -248,6 +248,8 @@ const META_AUDIT_KEYS = [
   "notes",
   "estimateDisclaimer",
   "brief",
+  "clientBrief",
+  "clientBriefHidden",
   "discountPercent",
   "lifecycle",
   "invoiceRequired",

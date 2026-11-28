@@ -64,8 +64,14 @@ type Props = {
   dateKey: string;
   /** If set — edit mode */
   entryId?: string | null;
+  /** Prefill a new task, for example from a request. */
+  initialTitle?: string;
+  initialNote?: string;
+  initialDurationDays?: number;
+  /** Task can cover several days, not only the clicked day. */
+  allowRange?: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (entry?: { id: string }) => void;
 };
 
 export function CalendarEntryFormModal({
@@ -73,14 +79,18 @@ export function CalendarEntryFormModal({
   kind,
   dateKey,
   entryId,
+  initialTitle = "",
+  initialNote = "",
+  initialDurationDays = 1,
+  allowRange = false,
   onClose,
   onSaved,
 }: Props) {
   const [users, setUsers] = useState<UserOption[]>([]);
   const [specialties, setSpecialties] = useState<SpecialtyOption[]>([]);
   const [taskSpecialtyId, setTaskSpecialtyId] = useState("");
-  const [title, setTitle] = useState("");
-  const [note, setNote] = useState("");
+  const [title, setTitle] = useState(initialTitle);
+  const [note, setNote] = useState(initialNote);
   const [responsibleUserId, setResponsibleUserId] = useState("");
   const [clientId, setClientId] = useState("");
   const [clientName, setClientName] = useState("");
@@ -91,7 +101,7 @@ export function CalendarEntryFormModal({
   const [creatingClient, setCreatingClient] = useState(false);
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [rangeDate, setRangeDate] = useState(dateKey);
-  const [rangeDays, setRangeDays] = useState(1);
+  const [rangeDays, setRangeDays] = useState(Math.max(1, initialDurationDays || 1));
   const [lines, setLines] = useState<LineDraft[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -126,8 +136,8 @@ export function CalendarEntryFormModal({
   useEffect(() => {
     if (!open) return;
     if (!entryId) {
-      setTitle("");
-      setNote("");
+      setTitle(initialTitle);
+      setNote(initialNote);
       setResponsibleUserId("");
       setClientId("");
       setClientName("");
@@ -138,7 +148,7 @@ export function CalendarEntryFormModal({
       setAssigneeIds([]);
       setTaskSpecialtyId("");
       setRangeDate(dateKey);
-      setRangeDays(1);
+      setRangeDays(Math.max(1, initialDurationDays || 1));
       setLines([]);
       setLoading(false);
       return;
@@ -169,7 +179,7 @@ export function CalendarEntryFormModal({
         );
       })
       .finally(() => setLoading(false));
-  }, [open, entryId]);
+  }, [open, entryId, dateKey, initialTitle, initialNote, initialDurationDays]);
 
   const activeUsers = users.filter((u) => u.active);
   const taskCandidates = taskSpecialtyId
@@ -277,16 +287,18 @@ export function CalendarEntryFormModal({
     setSaving(true);
     setError("");
     try {
-      if (kind === "DAY_OFF" && !rangeDate) {
+      const ranged = kind === "DAY_OFF" || (kind === "TASK" && allowRange);
+      if (ranged && !rangeDate) {
         setError("Укажите даты");
         setSaving(false);
         return;
       }
       const body: Record<string, unknown> = {
-        date: dateKey,
+        date: ranged ? rangeDate : dateKey,
         title,
         note,
       };
+      if (ranged) body.durationDays = rangeDays;
       if (kind === "RENTAL") {
         body.responsibleUserId = responsibleUserId || null;
         body.clientId = clientId || null;
@@ -298,11 +310,6 @@ export function CalendarEntryFormModal({
       if (kind === "TASK" || kind === "DAY_OFF") {
         body.assigneeIds = assigneeIds;
       }
-      if (kind === "DAY_OFF") {
-        body.date = rangeDate;
-        body.durationDays = rangeDays;
-      }
-
       const res = await fetch(
         entryId ? `/api/calendar/entries/${entryId}` : "/api/calendar/entries",
         {
@@ -312,6 +319,7 @@ export function CalendarEntryFormModal({
         },
       );
       const data = (await res.json().catch(() => null)) as {
+        id?: string;
         error?: string;
       } | null;
       if (!res.ok) {
@@ -322,7 +330,7 @@ export function CalendarEntryFormModal({
         );
         return;
       }
-      onSaved();
+      onSaved(data?.id ? { id: data.id } : undefined);
       onClose();
     } finally {
       setSaving(false);
@@ -362,7 +370,20 @@ export function CalendarEntryFormModal({
               <p className="text-sm text-[var(--muted)]">Загрузка…</p>
             ) : (
               <div className="space-y-4">
-            {kind !== "DAY_OFF" ? (
+            {kind === "TASK" && allowRange ? (
+              <DateRangePicker
+                date={rangeDate}
+                durationDays={rangeDays}
+                onChange={(date, days) => {
+                  setRangeDate(date);
+                  setRangeDays(days);
+                }}
+                label="Даты"
+                emptyLabel="Выберите даты…"
+                inline
+                dense
+              />
+            ) : kind !== "DAY_OFF" ? (
               <p className="text-sm text-[var(--muted)]">Дата: {dayLabel}</p>
             ) : null}
 

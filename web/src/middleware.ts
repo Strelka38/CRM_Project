@@ -16,9 +16,11 @@ export default auth((req) => {
   const isEmailConfirm =
     pathname === "/confirm-email" || pathname.startsWith("/api/email-confirm");
   const isTelegramWebhook = pathname === "/api/telegram/webhook";
+  const isClientPortal =
+    pathname.startsWith("/client") || pathname.startsWith("/api/client");
 
   if (isAuthApi) return NextResponse.next();
-  if (isPublicQr || isPublicQuote || isEmailConfirm || isTelegramWebhook) {
+  if (isPublicQr || isPublicQuote || isEmailConfirm || isTelegramWebhook || isClientPortal) {
     return NextResponse.next();
   }
   if (pathname.startsWith("/brand/")) return NextResponse.next();

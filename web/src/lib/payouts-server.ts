@@ -15,6 +15,12 @@ import { prisma } from "@/lib/db";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { STATS_LIFECYCLES } from "@/lib/lifecycle";
 import {
+  countedDemontageAmount,
+  countedFuelAmount,
+  employeeEventPay,
+  employeeShiftPay,
+} from "@/lib/payroll";
+import {
   completedMonthsBack,
   dateToYmParam,
   collectStaffFirmOwners,
@@ -345,7 +351,16 @@ export async function buildPayoutBoard(opts?: {
     if (isVacantAssignment(assignment)) continue;
 
     if (isFreelancerAssignment(assignment)) {
-      const amount = pay.pay + pay.montageAmount;
+      const amount = employeeEventPay({
+        kind: assignment.kind,
+        onMount: assignment.onMount,
+        onDemount: assignment.onDemount,
+        pay: pay.pay,
+        bonus: assignment.bonus,
+        montageAmount: pay.montageAmount,
+        demontageAmount: assignment.demontageAmount,
+        fuelAmount: assignment.fuelAmount,
+      });
       if (amount <= 0) continue;
       live.push({
         sourceKey: freelancerAssignmentSourceKey(assignment.id),
@@ -377,8 +392,20 @@ export async function buildPayoutBoard(opts?: {
       staffDisplayName(assignment.user),
       periodYm,
     );
-    row.breakdown.assignmentPay += pay.pay;
-    row.breakdown.montage += pay.montageAmount;
+    const duty = {
+      kind: assignment.kind,
+      onMount: assignment.onMount,
+      onDemount: assignment.onDemount,
+    };
+    row.breakdown.assignmentPay += employeeShiftPay({
+      ...duty,
+      pay: pay.pay,
+      bonus: assignment.bonus,
+    });
+    row.breakdown.montage +=
+      pay.montageAmount + countedDemontageAmount({ ...duty, demontageAmount: assignment.demontageAmount });
+    row.breakdown.fuel =
+      (row.breakdown.fuel ?? 0) + countedFuelAmount(assignment);
     // Штатные: assignmentOwners читает User.owners (колонка фирмы в калькуляции).
     // QuoteAssignment.owners — тег на самой смене, если он записан.
     row.assignmentOwnerTags.push(

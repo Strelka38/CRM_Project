@@ -30,7 +30,12 @@ export async function POST(req: NextRequest) {
             ? { count: 0 }
             : await tx.quote.updateMany({
                 where: { id: { in: completingIds } },
-                data: { paid: true, invoiceSent: true, lifecycle: "COMPLETED" },
+                data: {
+                  paid: true,
+                  invoiceSent: true,
+                  lifecycle: "COMPLETED",
+                  completedAt: new Date(),
+                },
               });
         if (completingIds.length > 0) {
           await tx.quoteShare.deleteMany({

@@ -12,7 +12,12 @@ import {
 } from "@/lib/quote-schedule";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { isCatalogOwnerValue } from "@/lib/catalog-owner";
-import type { CloneBlock, QuoteStructurePayload } from "@/lib/quote-structure";
+import {
+  fitImportedZones,
+  MAX_QUOTE_ZONES,
+  type CloneBlock,
+  type QuoteStructurePayload,
+} from "@/lib/quote-structure";
 
 export type {
   CloneBlock,
@@ -187,4 +192,81 @@ export async function createQuoteFromStructure(
   });
 
   return quote;
+}
+
+function blockCreate(zoneIds: string[], block: CloneBlock, index: number) {
+  const zi = Math.min(Math.max(0, block.zoneIndex), Math.max(0, zoneIds.length - 1));
+  return {
+    zoneId: zoneIds[zi],
+    type: block.type as BlockType,
+    sortOrder: block.sortOrder ?? index,
+    title: block.title ?? null,
+    name: block.name ?? null,
+    qty: block.qty ?? 0,
+    unitPrice: block.unitPrice ?? 0,
+    cashlessOverride: block.cashlessOverride ?? null,
+    dayMode: toPrismaDayMode(block.dayMode ?? "HALF_EXTRA") as DayMode,
+    dayCoefOverride: block.dayCoefOverride ?? null,
+    catalogItemId: block.catalogItemId ?? null,
+    kitId: block.kitId ?? null,
+    itemKind: parseItemKind(block.itemKind),
+  };
+}
+
+/** Кладёт разобранную Голову или Excel в уже существующую смету. Спеку не трогает. */
+export async function applyStructureToQuote(input: {
+  quoteId: string;
+  structure: QuoteStructurePayload;
+  mode: "replace" | "append";
+}) {
+  await ensureQuoteSchemaColumns();
+  const quote = await prisma.quote.findUnique({
+    where: { id: input.quoteId },
+    select: { id: true, _count: { select: { zones: true } } },
+  });
+  if (!quote) return null;
+
+  const taken = input.mode === "replace" ? 0 : quote._count.zones;
+  const budget = MAX_QUOTE_ZONES - taken;
+  if (budget < 1) {
+    return {
+      folded: [] as string[],
+      error: `В смете уже ${MAX_QUOTE_ZONES} вкладок. Выберите «Заменить всё» или уберите вкладку.`,
+    };
+  }
+  const fitted = fitImportedZones(input.structure, budget);
+
+  await prisma.$transaction(async (tx) => {
+    if (input.mode === "replace") {
+      await tx.quoteBlock.deleteMany({ where: { quoteId: quote.id } });
+      await tx.quoteZone.deleteMany({ where: { quoteId: quote.id } });
+    }
+    const start = input.mode === "replace" ? 0 : taken;
+    const created = [];
+    for (let i = 0; i < fitted.structure.zones.length; i += 1) {
+      const zone = fitted.structure.zones[i];
+      created.push(
+        await tx.quoteZone.create({
+          data: {
+            quoteId: quote.id,
+            name: zone.name,
+            sortOrder: start + i,
+            ...(zone.pricing ? { pricing: zone.pricing as Prisma.InputJsonValue } : {}),
+          },
+          select: { id: true },
+        }),
+      );
+    }
+    const zoneIds = created.map((zone) => zone.id);
+    if (fitted.structure.blocks.length > 0) {
+      await tx.quoteBlock.createMany({
+        data: fitted.structure.blocks.map((block, index) => ({
+          quoteId: quote.id,
+          ...blockCreate(zoneIds, block, index),
+        })),
+      });
+    }
+  });
+
+  return { folded: fitted.folded, error: null as string | null };
 }

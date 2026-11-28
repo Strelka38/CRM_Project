@@ -47,24 +47,35 @@ assert.match(columnWidthsCss("quotes", { event: 240 }), /min-width:240px/);
 assert.match(columnWidthsCss("quotes", { event: 240 }), /table-layout:fixed/);
 assert.equal(columnWidthsCss("bad id", { event: 240 }), "");
 
-assert.deepEqual(normalizeHiddenColumns(["stock-r", "client"]), ["client", "stock"]);
-assert.deepEqual(normalizeHiddenColumns(["stock", "stock-t"]), ["stock"]);
+assert.deepEqual(normalizeHiddenColumns(["stock-r", "client"]), ["stock-r", "client"]);
+assert.deepEqual(normalizeHiddenColumns(["stock", "stock-t"]), [
+  "stock-r",
+  "stock-rt",
+  "stock-t",
+]);
 assert.deepEqual(normalizeHiddenColumns(["event"]), ["event"]);
 assert.match(
   hiddenColumnsCss("quote.estimate", ["stock"]),
   /data-col="stock-r".*data-col="stock-rt".*data-col="stock-t"/,
 );
-assert.equal(hiddenColumnsCss("quote.estimate", ["stock-rt"]).includes("stock-r"), true);
+assert.equal(
+  hiddenColumnsCss("quote.estimate", ["stock-rt"]).includes('[data-col="stock-r"]'),
+  false,
+);
 
-assert.deepEqual(normalizeColumnWidths({ "stock-r": 40, "stock-rt": 40, "stock-t": 40, event: 200 }), {
-  event: 200,
-  stock: 120,
+assert.deepEqual(
+  normalizeColumnWidths({ "stock-r": 40, "stock-rt": 48, "stock-t": 56, event: 200 }),
+  { "stock-r": 40, "stock-rt": 48, "stock-t": 56, event: 200 },
+);
+assert.deepEqual(normalizeColumnWidths({ stock: 180, "stock-r": 40 }), {
+  "stock-r": 40,
+  "stock-rt": 60,
+  "stock-t": 60,
 });
-assert.deepEqual(normalizeColumnWidths({ stock: 180, "stock-r": 40 }), { stock: 180 });
-const stockCss = columnWidthsCss("spec.lines", { stock: 180 });
-assert.match(stockCss, /data-col="stock-r"\]\{width:60px/);
-assert.match(stockCss, /data-col="stock-rt"\]\{width:60px/);
-assert.match(stockCss, /data-col="stock-t"\]\{width:60px/);
+const stockCss = columnWidthsCss("spec.lines", { "stock-r": 72, "stock-rt": 64 });
+assert.match(stockCss, /data-col="stock-r"\]\{width:72px/);
+assert.match(stockCss, /data-col="stock-rt"\]\{width:64px/);
+assert.equal(stockCss.includes("stock-t"), false);
 assert.equal(stockCss.includes('[data-col="stock"]'), false);
 
 console.log("table-columns.test.ts ok");

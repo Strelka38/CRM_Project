@@ -9,8 +9,15 @@ import type { QuoteImportSource } from "@/lib/quote-excel-import";
 type Props = {
   open: boolean;
   busy?: boolean;
+  /** Импорт внутрь уже открытой сметы: заменить вкладки или добавить. */
+  intoQuote?: boolean;
   onClose: () => void;
-  onConfirm: (choice: { source: QuoteImportSource; cashless: boolean }) => void;
+  onConfirm: (choice: {
+    source: QuoteImportSource;
+    cashless: boolean;
+    mode?: "replace" | "append";
+    file?: File;
+  }) => void;
 };
 
 function Choice({
@@ -39,9 +46,11 @@ function Choice({
   );
 }
 
-export function QuoteImportModal({ open, busy, onClose, onConfirm }: Props) {
+export function QuoteImportModal({ open, busy, intoQuote = false, onClose, onConfirm }: Props) {
   const [source, setSource] = useState<QuoteImportSource>("excel");
   const [cashless, setCashless] = useState(true);
+  const [mode, setMode] = useState<"replace" | "append">("append");
+  const [file, setFile] = useState<File | null>(null);
 
   return (
     <Modal open={open} onClose={onClose} title="Импорт сметы" className="max-w-md">
@@ -66,6 +75,37 @@ export function QuoteImportModal({ open, busy, onClose, onConfirm }: Props) {
         </div>
       </fieldset>
 
+      {intoQuote ? (
+        <fieldset className="mt-4">
+          <legend className="text-caption text-[var(--muted)]">Куда положить</legend>
+          <div className="mt-1.5 flex rounded-[var(--radius-sm)] border border-[var(--line)] p-0.5">
+            <Choice
+              label="Добавить вкладки"
+              pressed={mode === "append"}
+              onClick={() => setMode("append")}
+            />
+            <Choice
+              label="Заменить всё"
+              pressed={mode === "replace"}
+              onClick={() => setMode("replace")}
+            />
+          </div>
+          <p className="mt-2 text-xs text-[var(--muted)]">
+            Спецификация от импорта не пересобирается. Если листов больше, чем
+            вмещает смета, лишние соберутся в одну вкладку.
+          </p>
+          <label className="mt-3 block text-sm">
+            <span className="text-caption text-[var(--muted)]">Файл .xlsx</span>
+            <input
+              type="file"
+              accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              className="mt-1.5 block w-full text-sm"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            />
+          </label>
+        </fieldset>
+      ) : null}
+
       <fieldset className="mt-4">
         <legend className="text-caption text-[var(--muted)]">Расчёт</legend>
         <div className="mt-1.5 flex rounded-[var(--radius-sm)] border border-[var(--line)] p-0.5">
@@ -88,10 +128,16 @@ export function QuoteImportModal({ open, busy, onClose, onConfirm }: Props) {
         </Button>
         <Button
           size="sm"
-          disabled={busy}
-          onClick={() => onConfirm({ source, cashless })}
+          disabled={busy || (intoQuote && !file)}
+          onClick={() =>
+            onConfirm(
+              intoQuote
+                ? { source, cashless, mode, file: file ?? undefined }
+                : { source, cashless },
+            )
+          }
         >
-          Выбрать файл
+          {intoQuote ? "Импортировать" : "Выбрать файл"}
         </Button>
       </div>
     </Modal>

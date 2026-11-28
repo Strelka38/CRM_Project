@@ -1,0 +1,2008 @@
+[
+  {
+    "command": "text.loadFont",
+    "params": {
+      "path": "/Users/rite_nuto/CRM_Project/design/figcraft/fonts/GolosText-variable.ttf"
+    }
+  },
+  {
+    "command": "page.rename",
+    "params": {
+      "name": "Чат"
+    }
+  },
+  {
+    "command": "page.setBackground",
+    "params": {
+      "color": "#101114"
+    }
+  },
+  {
+    "command": "variable.createCollection",
+    "params": {
+      "name": "Цвет"
+    }
+  },
+  {
+    "command": "variable.create",
+    "params": {
+      "collection": "Цвет",
+      "name": "bg",
+      "type": "color",
+      "value": "#0b0c0e"
+    }
+  },
+  {
+    "command": "variable.create",
+    "params": {
+      "collection": "Цвет",
+      "name": "panel",
+      "type": "color",
+      "value": "#161719"
+    }
+  },
+  {
+    "command": "variable.create",
+    "params": {
+      "collection": "Цвет",
+      "name": "mutedSurface",
+      "type": "color",
+      "value": "#1c1d20"
+    }
+  },
+  {
+    "command": "variable.create",
+    "params": {
+      "collection": "Цвет",
+      "name": "ink",
+      "type": "color",
+      "value": "#f4f5f6"
+    }
+  },
+  {
+    "command": "variable.create",
+    "params": {
+      "collection": "Цвет",
+      "name": "muted",
+      "type": "color",
+      "value": "#8a8f98"
+    }
+  },
+  {
+    "command": "variable.create",
+    "params": {
+      "collection": "Цвет",
+      "name": "line",
+      "type": "color",
+      "value": "#26272b"
+    }
+  },
+  {
+    "command": "variable.create",
+    "params": {
+      "collection": "Цвет",
+      "name": "accent",
+      "type": "color",
+      "value": "#009ee3"
+    }
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "01 Десктоп",
+      "props": {
+        "layout": "vertical",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 12,
+        "clip": true,
+        "fill": {
+          "$var": "Цвет/bg"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside"
+      },
+      "width": 1440,
+      "height": 900,
+      "x": 80,
+      "y": 80
+    },
+    "as": "01_Десктоп_1"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "stage",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "fill"
+      },
+      "parent": {
+        "$ref": "01_Десктоп_1"
+      }
+    },
+    "as": "stage_2"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "calendar",
+      "props": {
+        "layout": "vertical",
+        "gap": 0,
+        "padding": 20,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": "#101114",
+        "sizingH": "fill",
+        "sizingV": "fill"
+      },
+      "parent": {
+        "$ref": "stage_2"
+      }
+    },
+    "as": "calendar_3"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "calendar_3"
+      },
+      "name": "t",
+      "text": "ноябрь 2026",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Medium",
+        "fontSize": 22,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_4"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "calendar_3"
+      },
+      "name": "t",
+      "text": "Календарь остаётся. Чат — колонка справа, не на весь монитор.",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 14,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "140%",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "textAutoResize": "height"
+      }
+    },
+    "as": "t_5"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "chat",
+      "props": {
+        "layout": "vertical",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 0,
+        "clip": true,
+        "fill": {
+          "$var": "Цвет/bg"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside",
+        "sizingH": "fixed",
+        "sizingV": "fill"
+      },
+      "parent": {
+        "$ref": "stage_2"
+      },
+      "width": 420
+    },
+    "as": "chat_6"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "head",
+      "props": {
+        "layout": "horizontal",
+        "gap": 8,
+        "padding": [
+          8,
+          12
+        ],
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/panel"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside",
+        "sizingH": "fill",
+        "sizingV": "fixed",
+        "crossAlign": "center"
+      },
+      "parent": {
+        "$ref": "chat_6"
+      },
+      "height": 56
+    },
+    "as": "head_7"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "back",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 8,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fixed",
+        "sizingV": "fixed",
+        "crossAlign": "center",
+        "mainAlign": "center"
+      },
+      "parent": {
+        "$ref": "head_7"
+      },
+      "width": 36,
+      "height": 36
+    },
+    "as": "back_8"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "back_8"
+      },
+      "name": "t",
+      "text": "‹",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 22,
+        "fill": {
+          "$var": "Цвет/ink"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_9"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "copy",
+      "props": {
+        "layout": "vertical",
+        "gap": 1,
+        "padding": 0,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug"
+      },
+      "parent": {
+        "$ref": "head_7"
+      }
+    },
+    "as": "copy_10"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "copy_10"
+      },
+      "name": "t",
+      "text": "НЕС_Юность_Ревматологи",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Medium",
+        "fontSize": 16,
+        "fill": {
+          "$var": "Цвет/ink"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_11"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "copy_10"
+      },
+      "name": "t",
+      "text": "чат мероприятия",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 12,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_12"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "thread",
+      "props": {
+        "layout": "vertical",
+        "gap": 8,
+        "padding": 12,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/bg"
+        },
+        "sizingH": "fill",
+        "sizingV": "fill"
+      },
+      "parent": {
+        "$ref": "chat_6"
+      }
+    },
+    "as": "thread_13"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "day",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "mainAlign": "center"
+      },
+      "parent": {
+        "$ref": "thread_13"
+      }
+    },
+    "as": "day_14"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "day_14"
+      },
+      "name": "t",
+      "text": "сегодня",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 12,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_15"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "msg",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "mainAlign": "min"
+      },
+      "parent": {
+        "$ref": "thread_13"
+      }
+    },
+    "as": "msg_16"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "bubble",
+      "props": {
+        "layout": "vertical",
+        "gap": 2,
+        "padding": [
+          8,
+          10
+        ],
+        "cornerRadius": 16,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/panel"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside",
+        "sizingH": "fixed",
+        "sizingV": "hug"
+      },
+      "parent": {
+        "$ref": "msg_16"
+      },
+      "width": 250
+    },
+    "as": "bubble_17"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_17"
+      },
+      "name": "t",
+      "text": "Харченко",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Medium",
+        "fontSize": 12,
+        "fill": {
+          "$var": "Цвет/accent"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_18"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_17"
+      },
+      "name": "t",
+      "text": "Монтаж с 10, местный проектор уже стоит.",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 14,
+        "fill": {
+          "$var": "Цвет/ink"
+        },
+        "lineHeight": "140%",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "textAutoResize": "height"
+      }
+    },
+    "as": "t_19"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_17"
+      },
+      "name": "t",
+      "text": "10:14",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 10,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%",
+        "textAlign": "right"
+      }
+    },
+    "as": "t_20"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "msg",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "mainAlign": "max"
+      },
+      "parent": {
+        "$ref": "thread_13"
+      }
+    },
+    "as": "msg_21"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "bubble",
+      "props": {
+        "layout": "vertical",
+        "gap": 2,
+        "padding": [
+          8,
+          10
+        ],
+        "cornerRadius": 16,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/accent"
+        },
+        "sizingH": "fixed",
+        "sizingV": "hug"
+      },
+      "parent": {
+        "$ref": "msg_21"
+      },
+      "width": 220
+    },
+    "as": "bubble_22"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_22"
+      },
+      "name": "t",
+      "text": "Беру два монитора на трибуну.",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 14,
+        "fill": "#ffffff",
+        "lineHeight": "140%",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "textAutoResize": "height"
+      }
+    },
+    "as": "t_23"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_22"
+      },
+      "name": "t",
+      "text": "10:16",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 10,
+        "fill": "#ffffffbf",
+        "lineHeight": "130%",
+        "textAlign": "right"
+      }
+    },
+    "as": "t_24"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "compose",
+      "props": {
+        "layout": "horizontal",
+        "gap": 8,
+        "padding": [
+          10,
+          12
+        ],
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/panel"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside",
+        "sizingH": "fill",
+        "sizingV": "fixed",
+        "crossAlign": "center"
+      },
+      "parent": {
+        "$ref": "chat_6"
+      },
+      "height": 64
+    },
+    "as": "compose_25"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "clip",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 8,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fixed",
+        "sizingV": "fixed",
+        "crossAlign": "center",
+        "mainAlign": "center"
+      },
+      "parent": {
+        "$ref": "compose_25"
+      },
+      "width": 36,
+      "height": 36
+    },
+    "as": "clip_26"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "clip_26"
+      },
+      "name": "t",
+      "text": "с",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 16,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_27"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "field",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": [
+          0,
+          12
+        ],
+        "cornerRadius": 18,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/bg"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside",
+        "sizingH": "fill",
+        "sizingV": "fixed",
+        "crossAlign": "center"
+      },
+      "parent": {
+        "$ref": "compose_25"
+      },
+      "height": 40
+    },
+    "as": "field_28"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "field_28"
+      },
+      "name": "t",
+      "text": "Сообщение",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 14,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_29"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "send",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 8,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/accent"
+        },
+        "sizingH": "fixed",
+        "sizingV": "fixed",
+        "crossAlign": "center",
+        "mainAlign": "center"
+      },
+      "parent": {
+        "$ref": "compose_25"
+      },
+      "width": 36,
+      "height": 36
+    },
+    "as": "send_30"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "send_30"
+      },
+      "name": "t",
+      "text": "→",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Medium",
+        "fontSize": 16,
+        "fill": "#ffffff",
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_31"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "02 Телефон",
+      "props": {
+        "layout": "vertical",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 28,
+        "clip": true,
+        "fill": {
+          "$var": "Цвет/bg"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside"
+      },
+      "width": 390,
+      "height": 844,
+      "x": 1600,
+      "y": 80
+    },
+    "as": "02_Телефон_32"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "head",
+      "props": {
+        "layout": "horizontal",
+        "gap": 8,
+        "padding": [
+          8,
+          12
+        ],
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/panel"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside",
+        "sizingH": "fill",
+        "sizingV": "fixed",
+        "crossAlign": "center"
+      },
+      "parent": {
+        "$ref": "02_Телефон_32"
+      },
+      "height": 56
+    },
+    "as": "head_33"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "back",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 8,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fixed",
+        "sizingV": "fixed",
+        "crossAlign": "center",
+        "mainAlign": "center"
+      },
+      "parent": {
+        "$ref": "head_33"
+      },
+      "width": 36,
+      "height": 36
+    },
+    "as": "back_34"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "back_34"
+      },
+      "name": "t",
+      "text": "‹",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 22,
+        "fill": {
+          "$var": "Цвет/ink"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_35"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "copy",
+      "props": {
+        "layout": "vertical",
+        "gap": 1,
+        "padding": 0,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug"
+      },
+      "parent": {
+        "$ref": "head_33"
+      }
+    },
+    "as": "copy_36"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "copy_36"
+      },
+      "name": "t",
+      "text": "НЕС_Юность",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Medium",
+        "fontSize": 16,
+        "fill": {
+          "$var": "Цвет/ink"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_37"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "copy_36"
+      },
+      "name": "t",
+      "text": "чат мероприятия",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 12,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_38"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "thread",
+      "props": {
+        "layout": "vertical",
+        "gap": 8,
+        "padding": 12,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/bg"
+        },
+        "sizingH": "fill",
+        "sizingV": "fill"
+      },
+      "parent": {
+        "$ref": "02_Телефон_32"
+      }
+    },
+    "as": "thread_39"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "day",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "mainAlign": "center"
+      },
+      "parent": {
+        "$ref": "thread_39"
+      }
+    },
+    "as": "day_40"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "day_40"
+      },
+      "name": "t",
+      "text": "сегодня",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 12,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_41"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "msg",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "mainAlign": "min"
+      },
+      "parent": {
+        "$ref": "thread_39"
+      }
+    },
+    "as": "msg_42"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "bubble",
+      "props": {
+        "layout": "vertical",
+        "gap": 2,
+        "padding": [
+          8,
+          10
+        ],
+        "cornerRadius": 16,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/panel"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside",
+        "sizingH": "fixed",
+        "sizingV": "hug"
+      },
+      "parent": {
+        "$ref": "msg_42"
+      },
+      "width": 250
+    },
+    "as": "bubble_43"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_43"
+      },
+      "name": "t",
+      "text": "Харченко",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Medium",
+        "fontSize": 12,
+        "fill": {
+          "$var": "Цвет/accent"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_44"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_43"
+      },
+      "name": "t",
+      "text": "Монтаж с 10, местный проектор уже стоит.",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 14,
+        "fill": {
+          "$var": "Цвет/ink"
+        },
+        "lineHeight": "140%",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "textAutoResize": "height"
+      }
+    },
+    "as": "t_45"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_43"
+      },
+      "name": "t",
+      "text": "10:14",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 10,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%",
+        "textAlign": "right"
+      }
+    },
+    "as": "t_46"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "msg",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "mainAlign": "max"
+      },
+      "parent": {
+        "$ref": "thread_39"
+      }
+    },
+    "as": "msg_47"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "bubble",
+      "props": {
+        "layout": "vertical",
+        "gap": 2,
+        "padding": [
+          8,
+          10
+        ],
+        "cornerRadius": 16,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/accent"
+        },
+        "sizingH": "fixed",
+        "sizingV": "hug"
+      },
+      "parent": {
+        "$ref": "msg_47"
+      },
+      "width": 220
+    },
+    "as": "bubble_48"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_48"
+      },
+      "name": "t",
+      "text": "Беру два монитора на трибуну.",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 14,
+        "fill": "#ffffff",
+        "lineHeight": "140%",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "textAutoResize": "height"
+      }
+    },
+    "as": "t_49"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_48"
+      },
+      "name": "t",
+      "text": "10:16",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 10,
+        "fill": "#ffffffbf",
+        "lineHeight": "130%",
+        "textAlign": "right"
+      }
+    },
+    "as": "t_50"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "compose",
+      "props": {
+        "layout": "horizontal",
+        "gap": 8,
+        "padding": [
+          10,
+          12
+        ],
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/panel"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside",
+        "sizingH": "fill",
+        "sizingV": "fixed",
+        "crossAlign": "center"
+      },
+      "parent": {
+        "$ref": "02_Телефон_32"
+      },
+      "height": 64
+    },
+    "as": "compose_51"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "clip",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 8,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fixed",
+        "sizingV": "fixed",
+        "crossAlign": "center",
+        "mainAlign": "center"
+      },
+      "parent": {
+        "$ref": "compose_51"
+      },
+      "width": 36,
+      "height": 36
+    },
+    "as": "clip_52"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "clip_52"
+      },
+      "name": "t",
+      "text": "с",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 16,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_53"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "field",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": [
+          0,
+          12
+        ],
+        "cornerRadius": 18,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/bg"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside",
+        "sizingH": "fill",
+        "sizingV": "fixed",
+        "crossAlign": "center"
+      },
+      "parent": {
+        "$ref": "compose_51"
+      },
+      "height": 40
+    },
+    "as": "field_54"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "field_54"
+      },
+      "name": "t",
+      "text": "Сообщение",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 14,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_55"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "send",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 8,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/accent"
+        },
+        "sizingH": "fixed",
+        "sizingV": "fixed",
+        "crossAlign": "center",
+        "mainAlign": "center"
+      },
+      "parent": {
+        "$ref": "compose_51"
+      },
+      "width": 36,
+      "height": 36
+    },
+    "as": "send_56"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "send_56"
+      },
+      "name": "t",
+      "text": "→",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Medium",
+        "fontSize": 16,
+        "fill": "#ffffff",
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_57"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "03 Телефон закрыт",
+      "props": {
+        "layout": "vertical",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 28,
+        "clip": true,
+        "fill": {
+          "$var": "Цвет/bg"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside"
+      },
+      "width": 390,
+      "height": 844,
+      "x": 2060,
+      "y": 80
+    },
+    "as": "03_Телефон_закрыт_58"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "head",
+      "props": {
+        "layout": "horizontal",
+        "gap": 8,
+        "padding": [
+          8,
+          12
+        ],
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/panel"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside",
+        "sizingH": "fill",
+        "sizingV": "fixed",
+        "crossAlign": "center"
+      },
+      "parent": {
+        "$ref": "03_Телефон_закрыт_58"
+      },
+      "height": 56
+    },
+    "as": "head_59"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "back",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 8,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fixed",
+        "sizingV": "fixed",
+        "crossAlign": "center",
+        "mainAlign": "center"
+      },
+      "parent": {
+        "$ref": "head_59"
+      },
+      "width": 36,
+      "height": 36
+    },
+    "as": "back_60"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "back_60"
+      },
+      "name": "t",
+      "text": "‹",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 22,
+        "fill": {
+          "$var": "Цвет/ink"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_61"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "copy",
+      "props": {
+        "layout": "vertical",
+        "gap": 1,
+        "padding": 0,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug"
+      },
+      "parent": {
+        "$ref": "head_59"
+      }
+    },
+    "as": "copy_62"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "copy_62"
+      },
+      "name": "t",
+      "text": "НЕС_Юность",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Medium",
+        "fontSize": 16,
+        "fill": {
+          "$var": "Цвет/ink"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_63"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "copy_62"
+      },
+      "name": "t",
+      "text": "завершено · только чтение",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 12,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_64"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "thread",
+      "props": {
+        "layout": "vertical",
+        "gap": 8,
+        "padding": 12,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/bg"
+        },
+        "sizingH": "fill",
+        "sizingV": "fill"
+      },
+      "parent": {
+        "$ref": "03_Телефон_закрыт_58"
+      }
+    },
+    "as": "thread_65"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "day",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "mainAlign": "center"
+      },
+      "parent": {
+        "$ref": "thread_65"
+      }
+    },
+    "as": "day_66"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "day_66"
+      },
+      "name": "t",
+      "text": "сегодня",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 12,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_67"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "msg",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "mainAlign": "min"
+      },
+      "parent": {
+        "$ref": "thread_65"
+      }
+    },
+    "as": "msg_68"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "bubble",
+      "props": {
+        "layout": "vertical",
+        "gap": 2,
+        "padding": [
+          8,
+          10
+        ],
+        "cornerRadius": 16,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/panel"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside",
+        "sizingH": "fixed",
+        "sizingV": "hug"
+      },
+      "parent": {
+        "$ref": "msg_68"
+      },
+      "width": 250
+    },
+    "as": "bubble_69"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_69"
+      },
+      "name": "t",
+      "text": "Харченко",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Medium",
+        "fontSize": 12,
+        "fill": {
+          "$var": "Цвет/accent"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_70"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_69"
+      },
+      "name": "t",
+      "text": "Монтаж с 10, местный проектор уже стоит.",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 14,
+        "fill": {
+          "$var": "Цвет/ink"
+        },
+        "lineHeight": "140%",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "textAutoResize": "height"
+      }
+    },
+    "as": "t_71"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_69"
+      },
+      "name": "t",
+      "text": "10:14",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 10,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%",
+        "textAlign": "right"
+      }
+    },
+    "as": "t_72"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "msg",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": 0,
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": "none",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "mainAlign": "max"
+      },
+      "parent": {
+        "$ref": "thread_65"
+      }
+    },
+    "as": "msg_73"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "bubble",
+      "props": {
+        "layout": "vertical",
+        "gap": 2,
+        "padding": [
+          8,
+          10
+        ],
+        "cornerRadius": 16,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/accent"
+        },
+        "sizingH": "fixed",
+        "sizingV": "hug"
+      },
+      "parent": {
+        "$ref": "msg_73"
+      },
+      "width": 220
+    },
+    "as": "bubble_74"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_74"
+      },
+      "name": "t",
+      "text": "Беру два монитора на трибуну.",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 14,
+        "fill": "#ffffff",
+        "lineHeight": "140%",
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "textAutoResize": "height"
+      }
+    },
+    "as": "t_75"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "bubble_74"
+      },
+      "name": "t",
+      "text": "10:16",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 10,
+        "fill": "#ffffffbf",
+        "lineHeight": "130%",
+        "textAlign": "right"
+      }
+    },
+    "as": "t_76"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "lock",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": [
+          8,
+          10
+        ],
+        "cornerRadius": 8,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/mutedSurface"
+        },
+        "sizingH": "fill",
+        "sizingV": "hug",
+        "mainAlign": "center"
+      },
+      "parent": {
+        "$ref": "thread_65"
+      }
+    },
+    "as": "lock_77"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "lock_77"
+      },
+      "name": "t",
+      "text": "Мероприятие завершено. Писать нельзя.",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 13,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%"
+      }
+    },
+    "as": "t_78"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "frame",
+      "name": "closed",
+      "props": {
+        "layout": "horizontal",
+        "gap": 0,
+        "padding": [
+          12,
+          16
+        ],
+        "cornerRadius": 0,
+        "clip": false,
+        "fill": {
+          "$var": "Цвет/panel"
+        },
+        "stroke": {
+          "$var": "Цвет/line"
+        },
+        "strokeWeight": 1,
+        "strokeAlign": "inside",
+        "sizingH": "fill",
+        "sizingV": "fixed",
+        "crossAlign": "center",
+        "mainAlign": "center"
+      },
+      "parent": {
+        "$ref": "03_Телефон_закрыт_58"
+      },
+      "height": 64
+    },
+    "as": "closed_79"
+  },
+  {
+    "command": "node.create",
+    "params": {
+      "type": "text",
+      "parent": {
+        "$ref": "closed_79"
+      },
+      "name": "t",
+      "text": "Мероприятие завершено. Писать нельзя.",
+      "props": {
+        "fontFamily": "Golos Text",
+        "fontStyle": "Regular",
+        "fontSize": 13,
+        "fill": {
+          "$var": "Цвет/muted"
+        },
+        "lineHeight": "130%",
+        "textAlign": "center"
+      }
+    },
+    "as": "t_80"
+  }
+]

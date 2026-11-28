@@ -131,6 +131,8 @@ const patchSchema = z.object({
   notes: z.array(z.string()).optional(),
   estimateDisclaimer: z.string().max(4000).optional(),
   brief: z.string().max(8000).optional(),
+  clientBrief: z.string().max(8000).optional(),
+  clientBriefHidden: z.boolean().optional(),
   discountPercent: z.number().min(0).max(100).optional(),
   lifecycle: quoteLifecycleZod.optional(),
   invoiceRequired: z.boolean().optional(),
@@ -372,6 +374,11 @@ export async function PATCH(
         data: {
           ...meta,
           ...(meta.date !== undefined ? { eventDate } : {}),
+          ...(nextLifecycle === "COMPLETED" && existing.lifecycle !== "COMPLETED"
+            ? { completedAt: new Date() }
+            : nextLifecycle !== "COMPLETED" && existing.lifecycle === "COMPLETED"
+              ? { completedAt: null }
+              : {}),
         },
       });
       if (nextLifecycle === "COMPLETED") {

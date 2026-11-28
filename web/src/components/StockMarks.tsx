@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { lifecycleLabel } from "@/components/ui";
-import { STOCK_GROUP_KEY, STOCK_GROUP_LABEL } from "@/lib/table-columns";
 
 export type StockInfo = {
   catalogItemId: string;
@@ -169,9 +168,7 @@ export function StockHeaderCells() {
     <>
       <th
         data-col="stock-r"
-        data-col-group={STOCK_GROUP_KEY}
-        data-label={STOCK_GROUP_LABEL}
-        data-resize="off"
+        data-label="R"
         className="stock-head"
         title="Нужно в этом КП на дату"
       >
@@ -179,8 +176,7 @@ export function StockHeaderCells() {
       </th>
       <th
         data-col="stock-rt"
-        data-col-group={STOCK_GROUP_KEY}
-        data-resize="off"
+        data-label="RT"
         className="stock-head"
         title="Свободно на складе на эту дату"
       >
@@ -188,7 +184,7 @@ export function StockHeaderCells() {
       </th>
       <th
         data-col="stock-t"
-        data-col-group={STOCK_GROUP_KEY}
+        data-label="T"
         className="stock-head"
         title="Всего на складе"
       >

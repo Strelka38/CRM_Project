@@ -35,7 +35,12 @@ import {
   PAYROLL_SLICE_COLOR,
   payrollChartModel,
 } from "@/lib/payroll-charts";
-import { payrollGrandTotal } from "@/lib/payroll";
+import {
+  bothMountDuties,
+  coversBothDuties,
+  employeeEventPay,
+  payrollGrandTotal,
+} from "@/lib/payroll";
 import { dateSortValue } from "@/lib/table-sort";
 
 type Row = {
@@ -48,6 +53,11 @@ type Row = {
   shiftRate: number;
   bonus?: number;
   montageAmount?: number;
+  demontageAmount?: number;
+  fuelAmount?: number;
+  kind?: string | null;
+  onMount?: boolean | null;
+  onDemount?: boolean | null;
   employeeNote?: string;
   specialty: { id: string; name: string };
   quote: {
@@ -93,7 +103,7 @@ function payrollSortValue(r: Row, key: string) {
     case "payMode":
       return r.payMode;
     case "amount":
-      return r.pay + (r.montageAmount ?? 0);
+      return employeeEventPay(r);
     default:
       return null;
   }
@@ -121,6 +131,7 @@ type ReimbRow = {
   amount: number;
   name: string;
   detached?: boolean;
+  cancelled?: boolean;
   quote: {
     id: string;
     eventName: string;
@@ -141,6 +152,7 @@ type PayrollData = {
   confirmedAssignmentsTotal: number;
   pendingAssignmentsTotal: number;
   confirmedMontageTotal: number;
+  confirmedFuelTotal?: number;
   pendingMontageTotal: number;
   confirmedAgencyTotal: number;
   pendingAgencyTotal: number;
@@ -181,10 +193,14 @@ function payDetail(r: Row): string {
         ? `${r.hours ?? 0} ч × ${formatMoney(r.hourlyRate)}`
         : `смена ${formatMoney(r.shiftRate)}`,
   ];
-  if ((r.bonus ?? 0) > 0) bits.push(`премия ${formatMoney(r.bonus!)}`);
+  if (!bothMountDuties(r) && (r.bonus ?? 0) > 0) bits.push(`премия ${formatMoney(r.bonus!)}`);
   if ((r.montageAmount ?? 0) > 0) {
     bits.push(`монт. ${formatMoney(r.montageAmount!)}`);
   }
+  if (coversBothDuties(r) && (r.demontageAmount ?? 0) > 0) {
+    bits.push(`дем. ${formatMoney(r.demontageAmount!)}`);
+  }
+  if ((r.fuelAmount ?? 0) > 0) bits.push(`ГСМ ${formatMoney(r.fuelAmount!)}`);
   return bits.join(" · ");
 }
 
@@ -425,7 +441,7 @@ function PayrollDashboard({
         r.quote.date,
         r.specialty.name,
         r.payMode === "HOURLY" ? `${r.hours ?? 0} ч` : "смена",
-        String(r.pay + (r.montageAmount ?? 0)),
+        String(employeeEventPay(r)),
       ]),
       ...data.pending.map((r) => [
         "Ожидаемые",
@@ -433,7 +449,7 @@ function PayrollDashboard({
         r.quote.date,
         r.specialty.name,
         r.payMode === "HOURLY" ? `${r.hours ?? 0} ч` : "смена",
-        String(r.pay + (r.montageAmount ?? 0)),
+        String(employeeEventPay(r)),
       ]),
       ...(data.agencyConfirmed ?? []).map((r) => [
         "Агентские",
@@ -550,6 +566,9 @@ function PayrollDashboard({
             (data.confirmedMontageTotal ?? 0) > 0
               ? `монт. ${formatMoney(data.confirmedMontageTotal)}`
               : null,
+            (data.confirmedFuelTotal ?? 0) > 0
+              ? `ГСМ ${formatMoney(data.confirmedFuelTotal ?? 0)}`
+              : null,
             (data.confirmedAgencyTotal ?? 0) > 0
               ? `аг. ${formatMoney(data.confirmedAgencyTotal)}`
               : null,
@@ -628,7 +647,7 @@ function PayrollDashboard({
         reimbursements={data.pendingReimbursements ?? []}
         className="mt-3 md:mt-6"
       />
-      {(data.reimbursements?.length ?? 0) > 0 && (
+      {(data.reimbursements ?? []).some((r) => !r.cancelled) && (
         <ReimbSection
           title="Аренда и компенсации"
           rows={data.reimbursements ?? []}
@@ -751,7 +770,7 @@ function Section({
       href: `/quotes/${r.quote.id}`,
       trailing: (
         <span className="font-medium tabular-nums">
-          {formatMoney(r.pay + (r.montageAmount ?? 0))}
+          {formatMoney(employeeEventPay(r))}
         </span>
       ),
       fields: [
@@ -771,7 +790,7 @@ function Section({
         {rows.length > 0 && (
           <p className="text-sm tabular-nums text-[var(--muted)]">
             {formatMoney(
-              rows.reduce((s, r) => s + r.pay + (r.montageAmount ?? 0), 0),
+              rows.reduce((s, r) => s + employeeEventPay(r), 0),
             )}
           </p>
         )}
@@ -860,7 +879,7 @@ function Section({
                         </p>
                       ) : null}
                       {reimbursements
-                        .filter((x) => x.quote.id === r.quote.id)
+                        .filter((x) => x.quote.id === r.quote.id && !x.cancelled)
                         .map((x) => (
                           <p
                             key={x.id}
@@ -880,13 +899,17 @@ function Section({
                         : r.payMode === "HOURLY"
                           ? `${r.hours ?? 0} ч × ${formatMoney(r.hourlyRate)}`
                           : `смена ${formatMoney(r.shiftRate)}`}
-                      {(r.bonus ?? 0) > 0 &&
+                      {!bothMountDuties(r) && (r.bonus ?? 0) > 0 &&
                         ` + премия ${formatMoney(r.bonus!)}`}
                       {(r.montageAmount ?? 0) > 0 &&
                         ` · монт. ${formatMoney(r.montageAmount!)}`}
+                      {coversBothDuties(r) && (r.demontageAmount ?? 0) > 0 &&
+                        ` · дем. ${formatMoney(r.demontageAmount!)}`}
+                      {(r.fuelAmount ?? 0) > 0 &&
+                        ` · ГСМ ${formatMoney(r.fuelAmount!)}`}
                     </td>
                     <td data-col="amount" className="px-3 py-2.5 text-right font-medium tabular-nums">
-                      {formatMoney(r.pay + (r.montageAmount ?? 0))}
+                      {formatMoney(employeeEventPay(r))}
                     </td>
                     <td className="px-3 py-2.5 text-left">
                       <DirectoryCardLink href={`/quotes/${r.quote.id}`} />
@@ -912,8 +935,9 @@ function ReimbSection({
   rows: ReimbRow[];
   className?: string;
 }) {
-  const rental = rows.filter((r) => r.kind === "RENTAL");
-  const compensation = rows.filter((r) => r.kind !== "RENTAL");
+  const payable = rows.filter((r) => !r.cancelled);
+  const rental = payable.filter((r) => r.kind === "RENTAL");
+  const compensation = payable.filter((r) => r.kind !== "RENTAL");
   return (
     <section
       className={`rounded-xl border border-[var(--line)] bg-[var(--panel)] ${className}`}

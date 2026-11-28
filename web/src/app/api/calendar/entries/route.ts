@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
     let clientId: string | null = null;
     const span = entrySpanUtc(
       day,
-      body.kind === "DAY_OFF" ? body.durationDays : 1,
+      body.kind === "RENTAL" ? 1 : body.durationDays,
     );
 
     if (body.kind === "RENTAL" && body.clientId) {

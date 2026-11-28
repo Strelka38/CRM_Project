@@ -184,6 +184,7 @@ assert.deepEqual(parseStaffBreakdown({ monthlySalary: 30000 }), {
   montage: 0,
   rental: 0,
   agency: 0,
+  fuel: 0,
 });
 
 const ovcharov = {

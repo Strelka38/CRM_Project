@@ -19,6 +19,7 @@ export type PermissionKind = "group" | "section" | "function";
 export type PermissionId =
   | "group.calendar"
   | "section.calendar"
+  | "section.chats"
   | "fn.calendar.createProject"
   | "fn.calendar.createRental"
   | "fn.calendar.createTask"
@@ -40,6 +41,7 @@ export type PermissionId =
   | "section.roster"
   | "section.timesheet"
   | "section.payroll"
+  | "section.requests"
   | "section.payouts"
   | "section.statistics"
   | "section.calculations"
@@ -106,6 +108,14 @@ export const PERMISSION_TREE: PermissionNode[] = [
         href: "/calendar",
         defaultRoles: ALL,
         lockedRoles: ALL,
+      },
+      {
+        id: "section.chats",
+        label: "Чаты мероприятий",
+        hint: "Один чат на мероприятие или задачу. Виден назначенным и ведущему проекта.",
+        kind: "section",
+        href: "/chats",
+        defaultRoles: ALL,
       },
       {
         id: "fn.calendar.createProject",
@@ -245,6 +255,14 @@ export const PERMISSION_TREE: PermissionNode[] = [
         href: "/payroll",
         defaultRoles: ALL,
         lockedRoles: ALL,
+      },
+      {
+        id: "section.requests",
+        label: "Заявки",
+        hint: "Лента заявок на просчёт. У менеджера вместо «Моя ЗП» в нижнем меню.",
+        kind: "section",
+        href: "/requests",
+        defaultRoles: MANAGER,
       },
       {
         id: "section.payouts",

@@ -11,7 +11,12 @@ import {
   employeeCompensationComment,
   employeeRentalComment,
 } from "@/lib/rental-expense";
-import { payrollGrandTotal } from "@/lib/payroll";
+import {
+  bothMountDuties,
+  coversBothDuties,
+  employeeEventPay,
+  payrollGrandTotal,
+} from "@/lib/payroll";
 import { payrollChartModel } from "@/lib/payroll-charts";
 import {
   carryInFor,
@@ -24,6 +29,11 @@ type Shift = {
   pay: number;
   bonus?: number;
   montageAmount?: number;
+  demontageAmount?: number;
+  fuelAmount?: number;
+  kind?: string | null;
+  onMount?: boolean | null;
+  onDemount?: boolean | null;
   rateOverride?: number | null;
   employeeNote?: string;
   specialty: { name: string };
@@ -38,6 +48,7 @@ type Payroll = {
   confirmedAgencyTotal?: number;
   confirmedRentalTotal?: number;
   confirmedCompensationTotal?: number;
+  confirmedFuelTotal?: number;
   confirmed: Shift[];
   pending: Shift[];
   agencyConfirmed?: Array<{
@@ -56,6 +67,8 @@ type Payroll = {
     amount: number;
     name: string;
     detached?: boolean;
+    cancelled?: boolean;
+    cancelComment?: string;
     quote: { id: string; eventName: string; date: string };
   }>;
 };
@@ -96,6 +109,95 @@ type Sheet = {
 function signedMoney(value: number) {
   if (value < 0) return `−${formatMoney(Math.abs(value))}`;
   return formatMoney(value);
+}
+
+function MoneyField({
+  label,
+  title,
+  value,
+  disabled,
+  onCommit,
+}: {
+  label: string;
+  title?: string;
+  value: number | string;
+  disabled: boolean;
+  onCommit: (raw: string) => void;
+}) {
+  return (
+    <label className="text-caption text-[var(--muted)]" title={title}>
+      {label}
+      <input
+        type="number"
+        min={0}
+        className="field mt-1 w-full"
+        defaultValue={value}
+        disabled={disabled}
+        onBlur={(event) => onCommit(event.target.value)}
+      />
+    </label>
+  );
+}
+
+function ShiftPayFields({
+  row,
+  busy,
+  onSave,
+}: {
+  row: Shift;
+  busy: boolean;
+  onSave: (row: Shift, patch: Record<string, number | null>) => void;
+}) {
+  const mountOnly = bothMountDuties(row);
+  const bothDuties = coversBothDuties(row);
+  return (
+    <div className="mt-2 grid grid-cols-2 gap-2 pl-4 sm:grid-cols-4">
+      <MoneyField
+        label="Сопровождение"
+        value={row.rateOverride ?? ""}
+        disabled={busy}
+        onCommit={(raw) => {
+          const trimmed = raw.trim();
+          void onSave(row, {
+            rateOverride: trimmed === "" ? null : Math.max(0, Number(trimmed) || 0),
+          });
+        }}
+      />
+      {mountOnly ? null : (
+        <MoneyField
+          label="Премия"
+          value={row.bonus || ""}
+          disabled={busy}
+          onCommit={(raw) => void onSave(row, { bonus: Math.max(0, Number(raw) || 0) })}
+        />
+      )}
+      <MoneyField
+        label="Монтаж"
+        value={row.montageAmount || ""}
+        disabled={busy}
+        onCommit={(raw) =>
+          void onSave(row, { montageAmount: Math.max(0, Number(raw) || 0) })
+        }
+      />
+      {bothDuties ? (
+        <MoneyField
+          label="Демонтаж"
+          value={row.demontageAmount || ""}
+          disabled={busy}
+          onCommit={(raw) =>
+            void onSave(row, { demontageAmount: Math.max(0, Number(raw) || 0) })
+          }
+        />
+      ) : null}
+      <MoneyField
+        label="ГСМ"
+        title="Дополнительный доход по мероприятию. В калькуляцию не входит."
+        value={row.fuelAmount || ""}
+        disabled={busy}
+        onCommit={(raw) => void onSave(row, { fuelAmount: Math.max(0, Number(raw) || 0) })}
+      />
+    </div>
+  );
 }
 
 function PayNote({ text }: { text: string }) {
@@ -170,6 +272,8 @@ export function PersonPayPanel({
   const [pay, setPay] = useState("");
   const [advance, setAdvance] = useState("");
   const [advanceKind, setAdvanceKind] = useState<"ADVANCE" | "BONUS" | "PENALTY">("ADVANCE");
+  const [cancelId, setCancelId] = useState<string | null>(null);
+  const [cancelNote, setCancelNote] = useState("");
   const [agencyMode, setAgencyMode] = useState<"sum" | "firms">("sum");
   const shiftScope = `${userId}:${periodYm}`;
   const [openShifts, setOpenShifts] = useState<{ scope: string; ids: Set<string> }>({
@@ -266,6 +370,7 @@ export function PersonPayPanel({
     ["Агентские", payroll?.confirmedAgencyTotal ?? 0],
     ["Аренда", payroll?.confirmedRentalTotal ?? 0],
     ["Компенсация", payroll?.confirmedCompensationTotal ?? 0],
+    ["ГСМ", payroll?.confirmedFuelTotal ?? 0],
   ].filter(([, value]) => Number(value) > 0);
   const chart = payroll ? payrollChartModel(payroll) : null;
 
@@ -279,7 +384,7 @@ export function PersonPayPanel({
         body: JSON.stringify({ assignmentId: row.id, ...patch }),
       });
       if (!res.ok) {
-        setError("Не удалось записать сумму в калькуляцию");
+        setError("Не удалось записать сумму");
         return;
       }
       await load();
@@ -329,6 +434,38 @@ export function PersonPayPanel({
         setError("Не удалось выдать");
         return;
       }
+      await load();
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelFreeExpense(id: string) {
+    const comment = cancelNote.trim();
+    if (!comment) {
+      setError("Напишите причину отмены");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/payouts/timesheet", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId,
+          voidFreeExpenseId: id,
+          cancelComment: comment,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(typeof data.error === "string" ? data.error : "Не удалось отменить");
+        return;
+      }
+      setCancelId(null);
+      setCancelNote("");
       await load();
       onChanged();
     } finally {
@@ -455,7 +592,7 @@ export function PersonPayPanel({
                 const open = openShifts.ids.has(row.id);
                 return (
                   <div
-                    key={`${row.id}:${row.rateOverride ?? ""}:${row.bonus ?? 0}:${row.montageAmount ?? 0}`}
+                    key={`${row.id}:${row.rateOverride ?? ""}:${row.bonus ?? 0}:${row.montageAmount ?? 0}:${row.demontageAmount ?? 0}:${row.fuelAmount ?? 0}`}
                     className="py-2"
                   >
                     <div className="flex items-baseline gap-2">
@@ -478,7 +615,7 @@ export function PersonPayPanel({
                             {row.quote.eventName || "Без названия"}
                           </span>
                           <span className="shrink-0 text-sm tabular-nums">
-                            {formatMoney(row.pay + (row.montageAmount ?? 0))}
+                            {formatMoney(employeeEventPay(row))}
                           </span>
                         </span>
                         <span className="mt-0.5 block pl-4 text-xs text-[var(--muted)]">
@@ -496,54 +633,7 @@ export function PersonPayPanel({
                       <PayNote text={row.employeeNote ?? ""} />
                     </div>
                     {open ? (
-                      <div className="mt-2 grid grid-cols-3 gap-2 pl-4">
-                        <label className="text-caption text-[var(--muted)]">
-                          База
-                          <input
-                            type="number"
-                            min={0}
-                            className="field mt-1 w-full"
-                            defaultValue={row.rateOverride ?? ""}
-                            disabled={busy}
-                            onBlur={(event) => {
-                              const raw = event.target.value.trim();
-                              void saveShift(row, {
-                                rateOverride: raw === "" ? null : Math.max(0, Number(raw) || 0),
-                              });
-                            }}
-                          />
-                        </label>
-                        <label className="text-caption text-[var(--muted)]">
-                          Премия
-                          <input
-                            type="number"
-                            min={0}
-                            className="field mt-1 w-full"
-                            defaultValue={row.bonus || ""}
-                            disabled={busy}
-                            onBlur={(event) =>
-                              void saveShift(row, {
-                                bonus: Math.max(0, Number(event.target.value) || 0),
-                              })
-                            }
-                          />
-                        </label>
-                        <label className="text-caption text-[var(--muted)]">
-                          Монтаж
-                          <input
-                            type="number"
-                            min={0}
-                            className="field mt-1 w-full"
-                            defaultValue={row.montageAmount || ""}
-                            disabled={busy}
-                            onBlur={(event) =>
-                              void saveShift(row, {
-                                montageAmount: Math.max(0, Number(event.target.value) || 0),
-                              })
-                            }
-                          />
-                        </label>
-                      </div>
+                      <ShiftPayFields row={row} busy={busy} onSave={saveShift} />
                     ) : null}
                   </div>
                 );
@@ -651,17 +741,28 @@ export function PersonPayPanel({
             <ul className="mt-2 space-y-1 text-sm">
               {compensations.map((row) => {
                 const paidLine = paidCompensationIds.has(row.id);
+                const cancelled = Boolean(row.cancelled);
                 return (
                   <li
                     key={row.id}
                     className={
-                      row.detached
-                        ? "rounded-md border border-dashed border-[var(--warning)] px-2 py-1.5"
-                        : undefined
+                      cancelled
+                        ? "rounded-md bg-[var(--table-head)] px-2 py-1.5 text-[var(--muted)]"
+                        : row.detached
+                          ? "rounded-md border border-dashed border-[var(--warning)] px-2 py-1.5"
+                          : undefined
                     }
                   >
                     <div className="flex justify-between gap-2">
-                      <span className={row.detached ? "text-[var(--warning)]" : undefined}>
+                      <span
+                        className={
+                          cancelled
+                            ? undefined
+                            : row.detached
+                              ? "text-[var(--warning)]"
+                              : undefined
+                        }
+                      >
                         {row.detached
                           ? "Вне учёта"
                           : row.quote.eventName || "Без названия"}
@@ -669,11 +770,71 @@ export function PersonPayPanel({
                       <span className="text-right tabular-nums">
                         {formatMoney(row.amount)}
                         <span className="block text-caption text-[var(--muted)]">
-                          {paidLine ? "Выдано" : "В сумме месяца"}
+                          {cancelled
+                            ? "Отменено"
+                            : paidLine
+                              ? "Выдано"
+                              : "В сумме месяца"}
                         </span>
                       </span>
                     </div>
-                    <PayNote text={employeeCompensationComment(row.name)} />
+                    {cancelled ? (
+                      <p className="mt-1 text-xs">{row.cancelComment}</p>
+                    ) : (
+                      <PayNote text={employeeCompensationComment(row.name)} />
+                    )}
+                    {row.detached && !cancelled && !close?.closedAt ? (
+                      cancelId === row.id ? (
+                        <div className="mt-2 space-y-2">
+                          <p className="text-xs text-[var(--ink)]">
+                            Сумма уйдёт из оплаты за месяц. В табеле строка
+                            останется серой, с этой причиной.
+                          </p>
+                          <textarea
+                            value={cancelNote}
+                            onChange={(event) => setCancelNote(event.target.value)}
+                            rows={2}
+                            maxLength={500}
+                            placeholder="Причина отмены"
+                            className="w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-sm text-[var(--ink)]"
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              className="rounded-md bg-[var(--ink)] px-3 py-1.5 text-xs text-[var(--panel)] disabled:opacity-40"
+                              disabled={busy || !cancelNote.trim()}
+                              onClick={() => void cancelFreeExpense(row.id)}
+                            >
+                              Отменить расход
+                            </button>
+                            <button
+                              type="button"
+                              className="px-2 py-1.5 text-xs text-[var(--muted)]"
+                              disabled={busy}
+                              onClick={() => {
+                                setCancelId(null);
+                                setCancelNote("");
+                              }}
+                            >
+                              Назад
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="mt-1 text-xs text-[var(--muted)] underline-offset-2 hover:underline"
+                          disabled={busy}
+                          onClick={() => {
+                            setCancelId(row.id);
+                            setCancelNote("");
+                            setError("");
+                          }}
+                        >
+                          Отменить
+                        </button>
+                      )
+                    ) : null}
                   </li>
                 );
               })}

@@ -29,6 +29,74 @@ export function calcAssignmentPay(a: AssignmentPayInput): number {
   );
 }
 
+type MountDutyRow = {
+  kind?: string | null;
+  onMount?: boolean | null;
+  onDemount?: boolean | null;
+};
+
+/** Был и на монтаже, и на демонтаже. */
+export function coversBothDuties(row: MountDutyRow): boolean {
+  let onMount = row.onMount !== false;
+  let onDemount = row.onDemount !== false;
+  if (!onMount && !onDemount) {
+    onMount = true;
+    onDemount = true;
+  }
+  return onMount && onDemount;
+}
+
+/** Только монтаж и демонтаж, без смены на мероприятии. Премия в оплату не входит. */
+export function bothMountDuties(row: MountDutyRow): boolean {
+  return row.kind === "MOUNT" && coversBothDuties(row);
+}
+
+function money(value: number | null | undefined): number {
+  return Math.max(0, Number(value) || 0);
+}
+
+/**
+ * Смена в доходе сотрудника.
+ * На монтаже и демонтаже вместе премия в эту сумму не входит.
+ */
+export function employeeShiftPay(row: MountDutyRow & {
+  pay: number;
+  bonus?: number | null;
+}): number {
+  const pay = money(row.pay);
+  if (!bothMountDuties(row)) return pay;
+  return Math.max(0, pay - money(row.bonus));
+}
+
+/** Демонтаж отдельной суммой, если сотрудник был и на монтаже, и на демонтаже. */
+export function countedDemontageAmount(row: MountDutyRow & {
+  demontageAmount?: number | null;
+}): number {
+  if (!coversBothDuties(row)) return 0;
+  return money(row.demontageAmount);
+}
+
+/** ГСМ — доп. доход по мероприятию, в калькуляцию не входит. */
+export function countedFuelAmount(row: { fuelAmount?: number | null }): number {
+  return money(row.fuelAmount);
+}
+
+/** Доход сотрудника по одному мероприятию: смена, монтаж, демонтаж и ГСМ. */
+export function employeeEventPay(row: MountDutyRow & {
+  pay: number;
+  bonus?: number | null;
+  montageAmount?: number | null;
+  demontageAmount?: number | null;
+  fuelAmount?: number | null;
+}): number {
+  return Math.round(
+    employeeShiftPay(row) +
+      money(row.montageAmount) +
+      countedDemontageAmount(row) +
+      countedFuelAmount(row),
+  );
+}
+
 /**
  * Итог «Моя ЗП»: оклад + estimatedSalary.
  * estimatedSalary — это confirmedTotal страницы зарплаты

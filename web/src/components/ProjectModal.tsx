@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { EventChat } from "@/components/EventChat";
 import {
   FILE_ACCEPT,
   IconAttachPlus,
-  IconPaperclip,
-  isChatImageFile,
   useFileDrop,
 } from "@/components/FileDrop";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -23,7 +22,7 @@ import {
   parseEventDate,
 } from "@/lib/dates";
 import { applyAutoMountDemount } from "@/lib/quote-schedule";
-import { isQuoteOwnerRole, roleLabelRu } from "@/lib/roles";
+import { isQuoteOwnerRole } from "@/lib/roles";
 import {
   toWhoWorksLine,
   whoWorksView,
@@ -76,16 +75,6 @@ type Project = {
   canEditSchedule?: boolean;
   canEditSpec?: boolean;
   canManageAttachments?: boolean;
-};
-
-type Comment = {
-  id: string;
-  body: string;
-  hasImage?: boolean;
-  imageMime?: string | null;
-  imageName?: string | null;
-  createdAt: string;
-  author: { id: string; name: string; role: string };
 };
 
 type Attachment = {
@@ -303,21 +292,13 @@ export function ProjectModal({
 }) {
   const [project, setProject] = useState<Project | null>(null);
   const [brief, setBrief] = useState("");
-  const [comments, setComments] = useState<Comment[]>([]);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [filesError, setFilesError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [commentText, setCommentText] = useState("");
-  const [pendingImage, setPendingImage] = useState<File | null>(null);
-  const [pendingPreview, setPendingPreview] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [preview, setPreview] = useState<Attachment | null>(null);
-  const [chatImage, setChatImage] = useState<{
-    url: string;
-    name: string;
-  } | null>(null);
   const [editing, setEditing] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -332,8 +313,6 @@ export function ProjectModal({
   const [scheduleSaving, setScheduleSaving] = useState(false);
   const [specPreview, setSpecPreview] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const chatImageRef = useRef<HTMLInputElement>(null);
-  const chatEndRef = useRef<HTMLDivElement>(null);
   const savedBriefRef = useRef("");
 
   const load = useCallback(async () => {
@@ -342,9 +321,8 @@ export function ProjectModal({
     setError("");
     setFilesError("");
     try {
-      const [pRes, cRes, aRes] = await Promise.all([
+      const [pRes, aRes] = await Promise.all([
         fetch(`/api/quotes/${quoteId}/project`),
-        fetch(`/api/quotes/${quoteId}/comments`),
         fetch(`/api/quotes/${quoteId}/attachments`),
       ]);
       if (!pRes.ok) {
@@ -368,12 +346,6 @@ export function ProjectModal({
       setProject(p);
       setBrief(p.brief || "");
       savedBriefRef.current = p.brief || "";
-      if (cRes.ok) {
-        const data: unknown = await cRes.json().catch(() => []);
-        setComments(Array.isArray(data) ? (data as Comment[]) : []);
-      } else {
-        setComments([]);
-      }
       if (aRes.ok) {
         const data: unknown = await aRes.json().catch(() => []);
         setAttachments(Array.isArray(data) ? (data as Attachment[]) : []);
@@ -401,6 +373,7 @@ export function ProjectModal({
     setDeleteOpen(false);
     setDeleteError("");
     setScheduleError("");
+    setChatOpen(false);
   }, [quoteId, open]);
 
   useEffect(() => {
@@ -432,40 +405,9 @@ export function ProjectModal({
   }, [open, project?.isManager]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [comments]);
-
-  useEffect(() => {
-    if (!open || !quoteId) return;
-    const tick = async () => {
-      const res = await fetch(`/api/quotes/${quoteId}/comments`);
-      if (!res.ok) return;
-      const data = (await res.json()) as Comment[];
-      setComments((prev) => {
-        if (
-          prev.length === data.length &&
-          prev.every(
-            (c, i) =>
-              c.id === data[i]?.id &&
-              Boolean(c.hasImage) === Boolean(data[i]?.hasImage),
-          )
-        ) {
-          return prev;
-        }
-        return data;
-      });
-    };
-    const id = window.setInterval(() => void tick(), 8000);
-    return () => window.clearInterval(id);
-  }, [quoteId, open]);
-
-  useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
-      if (chatImage) {
-        setChatImage(null);
-        return;
-      }
+      if (chatOpen) return;
       if (preview) {
         setPreview(null);
         return;
@@ -474,7 +416,7 @@ export function ProjectModal({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, preview, chatImage]);
+  }, [onClose, preview, chatOpen]);
 
   useEffect(() => {
     if (!editing || !project?.canEditBrief) return;
@@ -497,67 +439,6 @@ export function ProjectModal({
     }, 700);
     return () => clearTimeout(t);
   }, [brief, editing, project?.canEditBrief, quoteId]);
-
-  useEffect(() => {
-    return () => {
-      if (pendingPreview) URL.revokeObjectURL(pendingPreview);
-    };
-  }, [pendingPreview]);
-
-  function clearPendingImage() {
-    if (pendingPreview) URL.revokeObjectURL(pendingPreview);
-    setPendingImage(null);
-    setPendingPreview(null);
-  }
-
-  function onPickChatImage(file: File) {
-    if (!isChatImageFile(file)) {
-      alert("Можно прикрепить только изображение (png, jpg)");
-      return;
-    }
-    if (pendingPreview) URL.revokeObjectURL(pendingPreview);
-    setPendingImage(file);
-    setPendingPreview(URL.createObjectURL(file));
-  }
-
-  async function sendComment() {
-    const body = commentText.trim();
-    if ((!body && !pendingImage) || sending) return;
-    setSending(true);
-    try {
-      let res: Response;
-      if (pendingImage) {
-        const fd = new FormData();
-        fd.set("body", body);
-        fd.set("image", pendingImage);
-        res = await fetch(`/api/quotes/${quoteId}/comments`, {
-          method: "POST",
-          body: fd,
-        });
-      } else {
-        res = await fetch(`/api/quotes/${quoteId}/comments`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ body }),
-        });
-      }
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        alert(
-          typeof data.error === "string"
-            ? data.error
-            : "Не удалось отправить",
-        );
-        return;
-      }
-      const created = (await res.json()) as Comment;
-      setComments((prev) => [...prev, created]);
-      setCommentText("");
-      clearPendingImage();
-    } finally {
-      setSending(false);
-    }
-  }
 
   async function uploadFiles(list: File[]) {
     if (list.length === 0) return;
@@ -622,12 +503,8 @@ export function ProjectModal({
   const fileUrl = (a: Attachment) =>
     `/api/quotes/${quoteId}/attachments/${a.id}/file`;
 
-  const commentImageUrl = (c: Comment) =>
-    `/api/quotes/${quoteId}/comments/${c.id}/file`;
-
   const managerLabel = project ? projectManagerName(project) : "";
   const periodLabel = project ? eventPeriodLabel(project) : "";
-  const canSend = Boolean(commentText.trim() || pendingImage);
   const canManageAttachments =
     editing &&
     Boolean(project?.canManageAttachments ?? project?.isManager);
@@ -711,33 +588,11 @@ export function ProjectModal({
     }
   }
 
-  function handleChatFiles(list: File[]) {
-    if (list.length === 0) return;
-    const images = list.filter(isChatImageFile);
-    const docs = list.filter((f) => !isChatImageFile(f));
-    if (images[0]) onPickChatImage(images[0]);
-    const rest = [...images.slice(1), ...docs];
-    if (rest.length === 0) return;
-    if (canManageAttachments) {
-      void uploadFiles(rest);
-      return;
-    }
-    if (!images[0]) {
-      alert(
-        "В чат можно перетащить фото (png, jpg). PDF и Excel — в блок «Файлы».",
-      );
-    }
-  }
-
   const { dragOver: fileDragOver, dropProps: fileDropProps } = useFileDrop(
     canManageAttachments && !uploading,
     (list) => {
       void uploadFiles(list);
     },
-  );
-  const { dragOver: chatDragOver, dropProps: chatDropProps } = useFileDrop(
-    Boolean(project),
-    handleChatFiles,
   );
 
   return (
@@ -1120,149 +975,35 @@ export function ProjectModal({
                       Спецификация
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className="rounded-md bg-[var(--solid)] px-3 py-2 text-sm text-[var(--on-solid)]"
+                    onClick={() => setChatOpen(true)}
+                  >
+                    Чат
+                  </button>
+                  <Link
+                    href={`/chats?quote=${project.id}`}
+                    className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
+                  >
+                    Открыть в чатах
+                  </Link>
                 </div>
               </div>
 
-              <div
-                className={cn(
-                  "shrink-0 border-t px-2 py-3 transition-colors",
-                  chatDragOver
-                    ? "border-[var(--accent)] bg-[var(--accent)]/10"
-                    : "border-[var(--line)]",
-                )}
-                {...chatDropProps}
-              >
-                <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-[var(--muted)]">
-                  Комментарии
-                </h3>
-                {chatDragOver ? (
-                  <p className="mb-2 text-caption text-[var(--accent)]">
-                    Отпустите фото или файл
-                  </p>
-                ) : null}
-
-                {comments.length > 0 && (
-                  <div className="mb-3 max-h-48 space-y-2 overflow-y-auto rounded-lg border border-[var(--line)] bg-[var(--bg)] p-2">
-                    {comments.map((c) => (
-                      <div
-                        key={c.id}
-                        className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-2.5 py-2 text-sm"
-                      >
-                        <div className="mb-0.5 flex items-baseline justify-between gap-2">
-                          <span className="text-xs font-medium">
-                            {c.author.name}
-                            <span className="ml-1 font-normal text-[var(--muted)]">
-                              {roleLabelRu(c.author.role)}
-                            </span>
-                          </span>
-                          <span className="text-caption text-[var(--muted)]">
-                            {new Date(c.createdAt).toLocaleString("ru-RU", {
-                              day: "2-digit",
-                              month: "2-digit",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </span>
-                        </div>
-                        {c.body?.trim() && (
-                          <p className="whitespace-pre-wrap">{c.body}</p>
-                        )}
-                        {c.hasImage && (
-                          <button
-                            type="button"
-                            className="mt-1.5 block overflow-hidden rounded-md border border-[var(--line)]"
-                            onClick={() =>
-                              setChatImage({
-                                url: commentImageUrl(c),
-                                name: c.imageName || "Фото",
-                              })
-                            }
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={commentImageUrl(c)}
-                              alt={c.imageName || "Фото"}
-                              className="max-h-40 max-w-full object-contain"
-                            />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                    <div ref={chatEndRef} />
-                  </div>
-                )}
-
-                {pendingPreview && (
-                  <div className="mb-2 flex items-start gap-2">
-                    <div className="relative overflow-hidden rounded-md border border-[var(--line)]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={pendingPreview}
-                        alt="Превью"
-                        className="max-h-24 max-w-[10rem] object-contain"
-                      />
-                      <button
-                        type="button"
-                        onClick={clearPendingImage}
-                        className="absolute right-1 top-1 rounded bg-black/60 px-1.5 text-caption text-white"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex gap-2">
-                  <input
-                    ref={chatImageRef}
-                    type="file"
-                    multiple
-                    accept={FILE_ACCEPT}
-                    className="hidden"
-                    onChange={(e) => {
-                      handleChatFiles(Array.from(e.target.files ?? []));
-                      e.target.value = "";
-                    }}
-                  />
-                  <button
-                    type="button"
-                    title="Прикрепить фото или файл"
-                    aria-label="Прикрепить фото или файл"
-                    onClick={() => chatImageRef.current?.click()}
-                    className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-[var(--line)] text-[var(--muted)] hover:text-[var(--ink)]"
-                  >
-                    <IconPaperclip />
-                  </button>
-                  <input
-                    className="field flex-1"
-                    placeholder={
-                      comments.length === 0
-                        ? "Написать первый комментарий…"
-                        : "Написать комментарий…"
-                    }
-                    value={commentText}
-                    onChange={(e) => setCommentText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        void sendComment();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    disabled={sending || !canSend}
-                    onClick={() => void sendComment()}
-                    className="rounded-md bg-[var(--accent)] px-3 py-2 text-sm text-white disabled:opacity-40"
-                  >
-                    →
-                  </button>
-                </div>
-              </div>
             </div>
           )}
         </div>
       </SideDrawer>
+
+      {chatOpen && quoteId && project ? (
+        <EventChat
+          quoteId={quoteId}
+          title={project.eventName || project.client || "Мероприятие"}
+          audience="staff"
+          onClose={() => setChatOpen(false)}
+        />
+      ) : null}
 
       {specPreview && quoteId ? (
         <SpecPdfPreview
@@ -1324,37 +1065,6 @@ export function ProjectModal({
                   </a>
                 </div>
               )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {chatImage && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
-          onClick={() => setChatImage(null)}
-        >
-          <div
-            className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-[var(--line)] px-4 py-2">
-              <p className="truncate text-sm font-medium">{chatImage.name}</p>
-              <button
-                type="button"
-                className="text-sm text-[var(--muted)]"
-                onClick={() => setChatImage(null)}
-              >
-                Закрыть
-              </button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-auto p-4">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={chatImage.url}
-                alt={chatImage.name}
-                className="mx-auto max-h-[75vh] max-w-full object-contain"
-              />
             </div>
           </div>
         </div>

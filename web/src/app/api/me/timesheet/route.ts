@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { ROSTER_LIFECYCLES } from "@/lib/lifecycle";
-import { isQuoteOwnerRole } from "@/lib/roles";
+import { isManager, isQuoteOwnerRole } from "@/lib/roles";
 import { requireSession } from "@/lib/session";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import {
@@ -383,11 +383,10 @@ export async function GET() {
         locked: periodYm ? closed.has(periodYm) : false,
       };
     }));
-    const assignedQuoteIds = new Set(assignments.map((a) => a.quoteId));
     const noteByQuote = new Map(ownerNotes.map((row) => [row.quoteId, row.note]));
     const briefSeenByQuote = new Map(ownerNotes.map((row) => [row.quoteId, row.briefSeenHash]));
+    // Смена на своём мероприятии остаётся в «Смене», карточка ведущего — в «Веду».
     const managedEvents = await Promise.all(ownedQuotes
-      .filter((quote) => !assignedQuoteIds.has(quote.id))
       .map(async (quote) => {
         const periodYm = ymOf(quote.eventDate);
         const rentalRows = expenses.filter(
@@ -501,6 +500,8 @@ export async function GET() {
       comment: row.comment,
       createdAt: row.createdAt.toISOString(),
       periodYm: irkutskDayKey(row.createdAt).slice(0, 7),
+      cancelledAt: row.cancelledAt?.toISOString() ?? null,
+      cancelComment: row.cancelComment,
     }));
     return NextResponse.json({
       events,
@@ -509,6 +510,7 @@ export async function GET() {
       carryDebt: carry,
       closes,
       freeExpenses,
+      canLead: isManager(session.user.role),
     });
   } catch (e) {
     if (e instanceof Response) return e;

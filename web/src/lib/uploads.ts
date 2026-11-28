@@ -50,6 +50,29 @@ export function resolveUploadMime(file: { type: string; name: string }) {
 
 export const IMAGE_MIME = new Set(["image/png", "image/jpeg"]);
 
+/** Папка задачи в чате. Id без слэшей — путь не выходит из UPLOAD_ROOT. */
+export function isSafeUploadId(id: string) {
+  return /^[A-Za-z0-9_-]{8,64}$/.test(id);
+}
+
+export async function saveTaskChatUpload(
+  entryId: string,
+  mimeType: string,
+  data: Buffer,
+): Promise<{ storagePath: string; absPath: string }> {
+  if (!isSafeUploadId(entryId)) {
+    throw new Error("Invalid storage id");
+  }
+  const ext = EXT_BY_MIME[mimeType] || "";
+  const dir = path.join(UPLOAD_ROOT, "tasks", entryId);
+  await mkdir(dir, { recursive: true });
+  const filename = `${Date.now()}-${randomBytes(8).toString("hex")}${ext}`;
+  const absPath = path.join(dir, filename);
+  await writeFile(absPath, data);
+  const storagePath = path.join("tasks", entryId, filename);
+  return { storagePath, absPath };
+}
+
 export async function saveQuoteUpload(
   quoteId: string,
   mimeType: string,
