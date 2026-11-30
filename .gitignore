@@ -6,6 +6,11 @@ dist/
 *.tar.gz
 .DS_Store
 *.log
+*.tsbuildinfo
+# Lock-файлы Office (~$Каталог.xlsx) и одноразовые скрипты/куки отладки
+~$*
+.tmp-*
+web/tmp-*
 .env
 .env.local
 .env*.local

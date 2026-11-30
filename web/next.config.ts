@@ -1,7 +1,12 @@
 import type { NextConfig } from "next";
 
-/** Skip heavy typecheck inside Docker builds (do it locally / in CI). */
 const isDockerBuild = process.env.DOCKER_BUILD === "1";
+/**
+ * Set only where `next typegen && tsc --noEmit` already ran as its own step
+ * (Dockerfile), so the 2–4 GB VPS never holds tsc and webpack in memory at
+ * once. Type errors still fail the build — in that earlier step.
+ */
+const typecheckDoneSeparately = process.env.NEXT_TYPECHECK_DONE === "1";
 /** Cap workers on tiny VPS builds (2 vCPU) to cut thrashing / swap. */
 const dockerCpus = Math.max(
   1,
@@ -27,7 +32,7 @@ const nextConfig: NextConfig = {
   // Silence Next 16 Turbopack vs webpack-config conflict in `next dev`
   turbopack: {},
   typescript: {
-    ignoreBuildErrors: isDockerBuild,
+    ignoreBuildErrors: typecheckDoneSeparately,
   },
   serverExternalPackages: [
     "@prisma/client",

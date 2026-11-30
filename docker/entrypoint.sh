@@ -14,14 +14,31 @@ until node -e "const n=require('net');const h=process.env.POSTGRES_HOST||'db';co
   sleep 1
 done
 
-echo "==> Applying migrations..."
+# Prisma migrations are the source of truth for the schema. A failure must
+# not keep the app down (the safety net below patches known columns), but it
+# has to be impossible to miss in `docker compose logs app`.
+echo "==> Applying migrations (prisma migrate deploy)..."
 if ! npx prisma migrate deploy; then
-  echo "WARN: migrate deploy failed — continuing" >&2
+  cat >&2 <<'EOF'
+
+########################################################################
+##  ERROR: prisma migrate deploy FAILED — DB schema may lag the code.
+##  The app still starts; the ensure-schema safety net runs next.
+##
+##  Inspect:   docker compose exec app npx prisma migrate status
+##  A migration failed because its column/type already exists
+##  (added earlier by ensure-schema) -> mark it applied:
+##    docker compose exec app npx prisma migrate resolve --applied <name>
+##  Then:      docker compose restart app
+########################################################################
+
+EOF
+  npx prisma migrate status >&2 || true
 fi
 
-echo "==> Ensuring quote schedule / chat image columns..."
+echo "==> Schema safety net (frozen; new changes go into prisma/migrations)..."
 if ! npx prisma db execute --schema prisma/schema.prisma --file prisma/ensure-columns.sql; then
-  echo "WARN: db execute failed — trying TS ensure-schema" >&2
+  echo "WARN: ensure-columns.sql failed — trying TS ensure-schema" >&2
 fi
 if ! npx tsx prisma/ensure-schema.ts; then
   echo "WARN: ensure-schema failed — app will still start" >&2
