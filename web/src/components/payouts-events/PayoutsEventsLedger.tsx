@@ -10,7 +10,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { EmptyState, useConfirm, useNotify } from "@/components/ui";
+import { Button, EmptyState, useConfirm, useNotify } from "@/components/ui";
 import { IconLock, IconPlus } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import {
@@ -39,7 +39,15 @@ import {
   type LedgerSummary,
   type PayoutEventsLedger,
 } from "@/lib/payouts-events";
-import { assignSlot, createSlot, fetchLedger, patchShift, type ShiftPatch } from "./api";
+import {
+  assignSlot,
+  createSlot,
+  fetchLedger,
+  patchShift,
+  unassignSlot,
+  type LedgerMode,
+  type ShiftPatch,
+} from "./api";
 import { NewSlotForm, type NewSlotInput } from "./NewSlotForm";
 import { ShiftEditor } from "./ShiftEditor";
 import { SlotPicker } from "./SlotPicker";
@@ -53,9 +61,17 @@ type PickTarget = {
   specialty: { id: string | null; name: string } | null;
 };
 
+type PersonTarget = {
+  key: string;
+  ref: LedgerSlotRef;
+  name: string;
+  subtitle: string;
+};
+
 type OpenPanel =
   | { quoteId: string; mode: "shift"; slotId: string }
   | { quoteId: string; mode: "pick"; target: PickTarget }
+  | { quoteId: string; mode: "person"; target: PersonTarget }
   | { quoteId: string; mode: "new" };
 
 type Bar = {
@@ -147,12 +163,15 @@ export function PayoutsEventsLedger({
   firm,
   query,
   onChanged,
+  mode = "pay",
 }: {
   ym: string;
   firm: CatalogOwnerValue | "all";
   query: string;
   onChanged: () => void;
+  mode?: LedgerMode;
 }) {
+  const roster = mode === "roster";
   const confirm = useConfirm();
   const notify = useNotify();
   const [ledger, setLedger] = useState<PayoutEventsLedger | null>(null);
@@ -163,7 +182,7 @@ export function PayoutsEventsLedger({
   const [panelWidth, setPanelWidth] = useState(0);
 
   async function reload() {
-    const result = await fetchLedger(ym);
+    const result = await fetchLedger(ym, mode);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -175,7 +194,7 @@ export function PayoutsEventsLedger({
   useEffect(() => {
     if (!ym) return;
     let alive = true;
-    void fetchLedger(ym).then((result) => {
+    void fetchLedger(ym, mode).then((result) => {
       if (!alive) return;
       if (!result.ok) {
         setError(result.error);
@@ -188,7 +207,7 @@ export function PayoutsEventsLedger({
     return () => {
       alive = false;
     };
-  }, [ym]);
+  }, [ym, mode]);
 
   const view = useMemo(
     () => (ledger ? buildRows(ledger, firm, query) : null),
@@ -252,7 +271,34 @@ export function PayoutsEventsLedger({
         target.ref,
         { kind: person.kind, id: person.id },
         event.past,
+        mode,
       );
+      if (!result.ok) {
+        notify({ title: result.error, tone: "danger" });
+        return;
+      }
+      setOpen(null);
+      await reload();
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function unassign(event: LedgerEvent, target: PersonTarget) {
+    if (
+      !(await confirm({
+        title: `Снять ${target.name} со смены?`,
+        description: event.past ? "Мероприятие уже прошло." : undefined,
+        confirmLabel: "Снять",
+        tone: "danger",
+      }))
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await unassignSlot(target.ref, event.past);
       if (!result.ok) {
         notify({ title: result.error, tone: "danger" });
         return;
@@ -268,7 +314,7 @@ export function PayoutsEventsLedger({
   async function addSlot(event: LedgerEvent, input: NewSlotInput) {
     setBusy(true);
     try {
-      const result = await createSlot({ quoteId: event.quoteId, ...input });
+      const result = await createSlot({ quoteId: event.quoteId, ...input }, mode);
       if (!result.ok) {
         notify({ title: result.error, tone: "danger" });
         return;
@@ -300,20 +346,27 @@ export function PayoutsEventsLedger({
 
   return (
     <div>
-      <div className="mb-3 grid grid-cols-3 gap-2 md:max-w-2xl">
-        <Stat label="Зарплаты" value={formatMoney(totals.total)} accent />
+      <div
+        className={cn(
+          "mb-3 grid gap-2",
+          roster ? "grid-cols-2 md:max-w-sm" : "grid-cols-3 md:max-w-2xl",
+        )}
+      >
+        {roster ? null : <Stat label="Зарплаты" value={formatMoney(totals.total)} accent />}
         <Stat label="Мероприятий" value={String(view.rows.length)} />
-        <Stat label="Вакансий" value={String(totals.vacant)} />
+        <Stat label="Вакансий" value={String(totals.vacant)} accent={roster && totals.vacant > 0} />
       </div>
       <p className="mb-3 text-xs text-[var(--muted)]">
-        {ledger.fullAccess
+        {roster
+          ? "Пунктир — вакансия: нажмите, чтобы поставить человека. Нажмите на человека, чтобы снять. Посчитанные сметы — только просмотр."
+          : ledger.fullAccess
           ? "Нажмите на человека, чтобы внести суммы смены. Пунктир — вакансия."
           : scopeFirms.length > 0
             ? `Суммы видны и правятся только у сотрудников ${scopeFirms
                 .map((owner) => OWNER_SHORT[owner])
                 .join(", ")}. Остальные — без сумм.`
             : "У вас в карточке нет фирмы — суммы смен скрыты."}
-        {totals.hidden > 0 ? ` Скрыто смен: ${totals.hidden}.` : ""}
+        {!roster && totals.hidden > 0 ? ` Скрыто смен: ${totals.hidden}.` : ""}
       </p>
       {error ? <p className="mb-2 text-sm text-[var(--danger)]">{error}</p> : null}
 
@@ -367,7 +420,10 @@ export function PayoutsEventsLedger({
                 row={row}
                 template={template}
                 days={view.days}
-                canAssign={ledger.canAssign}
+                canAssign={
+                  ledger.canAssign && !(roster && row.event.lifecycle === "CALCULATED")
+                }
+                roster={roster}
                 open={open?.quoteId === row.event.quoteId ? open : null}
                 onOpen={setOpen}
                 panelWidth={panelWidth}
@@ -382,6 +438,7 @@ export function PayoutsEventsLedger({
                       onClose={() => setOpen(null)}
                       onSaveShift={saveShift}
                       onPick={(target, person) => void pick(row.event, target, person)}
+                      onUnassign={(target) => void unassign(row.event, target)}
                       onAddSlot={(input) => void addSlot(row.event, input)}
                     />
                   ) : null
@@ -440,6 +497,7 @@ function EventRow({
   template,
   days,
   canAssign,
+  roster,
   open,
   onOpen,
   panel,
@@ -449,6 +507,7 @@ function EventRow({
   template: string;
   days: LedgerDay[];
   canAssign: boolean;
+  roster: boolean;
   open: OpenPanel | null;
   onOpen: (panel: OpenPanel | null) => void;
   panel: ReactNode;
@@ -478,6 +537,11 @@ function EventRow({
             {event.date || shortDate(event.eventStart)}
             <span className="hidden md:inline"> · №{event.proposalNumber}</span>
           </p>
+          {roster ? (
+            event.lifecycle === "CALCULATED" ? (
+              <p className="mt-1 text-xs text-[var(--muted)]">посчитано, не подтверждено</p>
+            ) : null
+          ) : (
           <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums">
             {formatMoney(summary.total)}
             {summary.hidden > 0 ? (
@@ -490,12 +554,17 @@ function EventRow({
               </span>
             ) : null}
           </p>
+          )}
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <Link
-              href={`/calculations/${event.quoteId}?tab=staff#event-staff`}
+              href={
+                roster
+                  ? `/quotes/${event.quoteId}?tab=team`
+                  : `/calculations/${event.quoteId}?tab=staff#event-staff`
+              }
               className="text-[var(--accent)]"
             >
-              в смету
+              {roster ? "команда" : "в смету"}
             </Link>
             {canAssign ? (
               <button
@@ -578,9 +647,27 @@ function EventRow({
               key={bar.key}
               bar={bar}
               canAssign={canAssign}
+              roster={roster}
               active={
                 (open?.mode === "shift" && open.slotId === bar.slot.id) ||
-                (open?.mode === "pick" && open.target.key === bar.key)
+                ((open?.mode === "pick" || open?.mode === "person") &&
+                  open.target.key === bar.key)
+              }
+              onPerson={() =>
+                onOpen(
+                  open?.mode === "person" && open.target.key === bar.key
+                    ? null
+                    : {
+                        quoteId: event.quoteId,
+                        mode: "person",
+                        target: {
+                          key: bar.key,
+                          ref: bar.ref,
+                          name: bar.slot.name,
+                          subtitle: `${bar.role} · ${rangeLabel(bar.start, bar.end)}`,
+                        },
+                      },
+                )
               }
               onShift={() =>
                 onOpen(
@@ -621,15 +708,19 @@ function EventRow({
 function SlotBar({
   bar,
   canAssign,
+  roster,
   active,
   onShift,
   onPick,
+  onPerson,
 }: {
   bar: Bar;
   canAssign: boolean;
+  roster: boolean;
   active: boolean;
   onShift: () => void;
   onPick: () => void;
+  onPerson: () => void;
 }) {
   const { slot } = bar;
   const place = { gridColumn: `${bar.col + 1} / span ${bar.span}`, gridRow: bar.lane + 2 };
@@ -680,6 +771,42 @@ function SlotBar({
       {slot.freelancer ? <span className="text-[var(--muted)]"> · ф</span> : null}
     </span>
   );
+
+  if (roster) {
+    const body = (
+      <>
+        {name}
+        <span className="flex min-w-0 justify-between gap-1.5 text-caption text-[var(--muted)]">
+          <span className="truncate">{bar.role}</span>
+          {firm ? <span className="shrink-0">{firm}</span> : null}
+        </span>
+      </>
+    );
+    if (!canAssign) {
+      return (
+        <div className={cn(base, "border-[var(--line)] bg-[var(--panel)]")} style={place}>
+          {body}
+        </div>
+      );
+    }
+    return (
+      <button
+        type="button"
+        className={cn(
+          base,
+          active
+            ? "border-[var(--accent)] bg-[var(--selected)]"
+            : "border-[var(--line)] bg-[var(--panel)] hover:border-[var(--hairline-strong)]",
+        )}
+        style={place}
+        onClick={onPerson}
+        aria-expanded={active}
+        title={`${slot.name} · ${slot.specialtyName}${firm ? ` · ${firm}` : ""}`}
+      >
+        {body}
+      </button>
+    );
+  }
 
   if (!slot.pay) {
     return (
@@ -738,6 +865,7 @@ function Panel({
   onClose,
   onSaveShift,
   onPick,
+  onUnassign,
   onAddSlot,
 }: {
   open: OpenPanel;
@@ -748,8 +876,31 @@ function Panel({
   onClose: () => void;
   onSaveShift: (slot: LedgerSlot, patch: ShiftPatch) => Promise<void>;
   onPick: (target: PickTarget, person: LedgerPerson) => void;
+  onUnassign: (target: PersonTarget) => void;
   onAddSlot: (input: NewSlotInput) => void;
 }) {
+  if (open.mode === "person") {
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{open.target.name}</p>
+          <p className="mt-0.5 truncate text-xs text-[var(--muted)]">{open.target.subtitle}</p>
+        </div>
+        <Button
+          type="button"
+          variant="danger-ghost"
+          size="sm"
+          disabled={busy}
+          onClick={() => onUnassign(open.target)}
+        >
+          Снять со смены
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+          Закрыть
+        </Button>
+      </div>
+    );
+  }
   if (open.mode === "shift") {
     const slot = row.event.slots.find((s) => s.id === open.slotId);
     if (!slot?.pay) return null;

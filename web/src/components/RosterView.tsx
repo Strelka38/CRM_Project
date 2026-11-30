@@ -94,8 +94,26 @@ import {
   readStoredRosterZoom,
   rosterVisibleDaysForZoom,
 } from "./roster/zoom";
+import { RosterBoard, RosterViewToggle } from "./roster/RosterBoard";
 
 export function RosterView() {
+  const { showingDesktop } = useLayoutDensity();
+  const [view, setView] = useRememberedState<"board" | "lanes">("roster.view", "board");
+  const toggle = <RosterViewToggle value={view} onChange={setView} />;
+  if (view === "board") {
+    return <RosterBoard showingDesktop={showingDesktop} viewToggle={toggle} />;
+  }
+  return (
+    <>
+      <div className={cn("flex justify-end", showingDesktop ? "px-5 pt-4 md:px-7" : "px-4 pt-2")}>
+        {toggle}
+      </div>
+      <RosterLanesView />
+    </>
+  );
+}
+
+function RosterLanesView() {
   const { showingDesktop } = useLayoutDensity();
   const [viewStart, setViewStart] = useState(() => startOfWeekMonday(new Date()));
   const [viewReady, setViewReady] = useState(false);

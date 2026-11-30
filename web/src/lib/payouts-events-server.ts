@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { addDays, formatDateKey, parseEventDate } from "@/lib/dates";
 import { resolveEventColor } from "@/lib/event-color";
 import { payoutViewFromGrant, readUserFinanceGrant } from "@/lib/finance-grant";
-import { STATS_LIFECYCLES } from "@/lib/lifecycle";
+import { ROSTER_LIFECYCLES, STATS_LIFECYCLES } from "@/lib/lifecycle";
 import { calcAssignmentBasePay, employeeEventPay } from "@/lib/payroll";
 import { ensurePayoutsSchemaOnce } from "@/lib/payouts-server";
 import {
@@ -55,6 +55,9 @@ import {
   type RosterSlotRef,
 } from "@/lib/roster-server";
 import { isAdmin } from "@/lib/roles";
+
+/** Срост: все фирмы, суммы смен не отдаются. */
+export const ROSTER_SCOPE: PayoutEventsScope = { owners: null, staff: false };
 
 export class PayoutEventsError extends Error {
   constructor(
@@ -172,9 +175,12 @@ export async function buildPayoutEventsLedger(opts: {
   viewer: PayoutEventsViewer;
   ym: string;
   canAssign: boolean;
+  /** roster — срост: все люди и мероприятия, без сумм. */
+  mode?: "pay" | "roster";
 }): Promise<PayoutEventsLedger> {
   await ensurePayoutsSchemaOnce();
-  const scope = await readPayoutEventsScope(opts.viewer);
+  const roster = opts.mode === "roster";
+  const scope = roster ? ROSTER_SCOPE : await readPayoutEventsScope(opts.viewer);
   const month = parseYearMonth(opts.ym || null);
   const range = getYearMonthRange(month);
   const todayKey = formatDateKey(new Date());
@@ -183,7 +189,7 @@ export async function buildPayoutEventsLedger(opts: {
     prisma.quote.findMany({
       where: {
         eventDate: { gte: range.from, lt: range.to },
-        lifecycle: { in: [...STATS_LIFECYCLES] },
+        lifecycle: { in: roster ? [...ROSTER_LIFECYCLES] : [...STATS_LIFECYCLES] },
       },
       orderBy: [{ eventDate: "asc" }, { createdAt: "asc" }],
       select: {
@@ -442,8 +448,9 @@ export async function assignPayoutEventSlot(opts: {
   slot: LedgerSlotRef;
   person: { kind: "staff" | "freelancer"; id: string };
   forcePast: boolean;
+  scope?: PayoutEventsScope;
 }) {
-  const scope = await readPayoutEventsScope(opts.viewer);
+  const scope = opts.scope ?? (await readPayoutEventsScope(opts.viewer));
   const quote = await ledgerQuote(opts.slot.quoteId);
   const rows = opts.slot.assignmentIds.length
     ? await prisma.quoteAssignment.findMany({
@@ -514,8 +521,9 @@ export async function createPayoutEventSlot(opts: {
   dayIndex?: number | null;
   duty?: "mount" | "demount" | "both";
   owners: CatalogOwnerValue[];
+  scope?: PayoutEventsScope;
 }) {
-  const scope = await readPayoutEventsScope(opts.viewer);
+  const scope = opts.scope ?? (await readPayoutEventsScope(opts.viewer));
   const quote = await ledgerQuote(opts.quoteId);
   const owners = normalizeOwners(opts.owners);
   const allowed = scopeSlotOwners(scope);

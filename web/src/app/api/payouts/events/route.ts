@@ -1,32 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  PayoutEventsError,
   assignPayoutEventSlot,
   buildPayoutEventsLedger,
   createPayoutEventSlot,
   updatePayoutEventShift,
 } from "@/lib/payouts-events-server";
-import { rosterErrorStatus } from "@/lib/roster-server";
 import { canManageAssignments } from "@/lib/roles";
 import { requirePaymentsAccess } from "@/lib/session";
-import { catalogOwnerZod } from "@/lib/zod-enums";
-
-function failure(e: unknown, fallback: string) {
-  if (e instanceof Response) return e;
-  if (e instanceof z.ZodError) {
-    return NextResponse.json({ error: e.flatten() }, { status: 400 });
-  }
-  if (e instanceof PayoutEventsError) {
-    return NextResponse.json({ error: e.message }, { status: e.status });
-  }
-  if (e instanceof Error) {
-    const { status, error } = rosterErrorStatus(e);
-    return NextResponse.json({ error }, { status });
-  }
-  console.error(fallback, e);
-  return NextResponse.json({ error: fallback }, { status: 500 });
-}
+import { ledgerFailure, postSchema } from "@/lib/payouts-events-http";
 
 export async function GET(req: NextRequest) {
   try {
@@ -70,42 +52,9 @@ export async function PATCH(req: NextRequest) {
     });
     return NextResponse.json({ ok: true, pay });
   } catch (e) {
-    return failure(e, "Не удалось сохранить смену");
+    return ledgerFailure(e, "Не удалось сохранить смену");
   }
 }
-
-const slotRefSchema = z.object({
-  source: z.literal("quote"),
-  quoteId: z.string().min(1),
-  assignmentIds: z.array(z.string().min(1)).max(50),
-  userId: z.string().min(1).nullable(),
-  entryRole: z.enum(["vacant", "assignee"]),
-  dayIndexStart: z.number().int().min(1).nullable(),
-  dayIndexEnd: z.number().int().min(1).nullable(),
-  eventDays: z.number().int().min(1),
-  mountDuty: z.enum(["mount", "demount"]).nullable(),
-});
-
-const postSchema = z.discriminatedUnion("action", [
-  z.object({
-    action: z.literal("assign"),
-    slot: slotRefSchema,
-    person: z.object({
-      kind: z.enum(["staff", "freelancer"]),
-      id: z.string().min(1),
-    }),
-    forcePast: z.boolean().optional(),
-  }),
-  z.object({
-    action: z.literal("slot"),
-    quoteId: z.string().min(1),
-    kind: z.enum(["EVENT", "MOUNT"]),
-    specialtyId: z.string().min(1).nullable().optional(),
-    dayIndex: z.number().int().min(1).nullable().optional(),
-    duty: z.enum(["mount", "demount", "both"]).optional(),
-    owners: z.array(catalogOwnerZod).max(3),
-  }),
-]);
 
 export async function POST(req: NextRequest) {
   try {
@@ -135,6 +84,6 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ ok: true, id: created.id }, { status: 201 });
   } catch (e) {
-    return failure(e, "Не удалось изменить слот");
+    return ledgerFailure(e, "Не удалось изменить слот");
   }
 }

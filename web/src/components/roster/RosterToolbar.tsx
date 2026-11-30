@@ -39,7 +39,7 @@ export function RosterToolbar({
         )}
       >
         <div className="min-w-0">
-          <h1 className="font-display capitalize text-2xl tracking-tight text-[var(--ink)]">
+          <h1 className="font-display text-2xl tracking-tight first-letter:uppercase text-[var(--ink)]">
             {rangeLabel}
           </h1>
           <p className="mt-0.5 text-xs text-[var(--muted)]">
