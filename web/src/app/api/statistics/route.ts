@@ -193,6 +193,7 @@ export async function GET(req: NextRequest) {
           payMode: a.payMode,
           hours: a.hours,
           rateOverride: a.rateOverride,
+          payCoef: a.payCoef,
           hourlyRate: rates?.hourlyRate ?? 0,
           shiftRate: rates?.shiftRate ?? 0,
         });
@@ -327,6 +328,7 @@ export async function GET(req: NextRequest) {
           payMode: a.payMode,
           hours: a.hours,
           rateOverride: a.rateOverride,
+          payCoef: a.payCoef,
           hourlyRate: rates?.hourlyRate ?? 0,
           shiftRate: rates?.shiftRate ?? 0,
         });
@@ -512,6 +514,7 @@ async function buildWorkloadStats({
       payMode: a.payMode,
       hours: a.hours,
       rateOverride: a.rateOverride,
+      payCoef: a.payCoef,
       hourlyRate: rates?.hourlyRate ?? 0,
       shiftRate: rates?.shiftRate ?? 0,
       bonus: a.bonus,

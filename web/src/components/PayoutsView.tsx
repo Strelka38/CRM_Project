@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useState,
@@ -24,8 +25,16 @@ import {
   shiftYearMonth,
   toYearMonthParam,
 } from "@/lib/period";
+import { PayoutsEventsLedger } from "@/components/payouts-events/PayoutsEventsLedger";
 
-type Tab = "desk" | "freelancers" | "compensations" | "vendors" | "events" | "history";
+type Tab =
+  | "desk"
+  | "freelancers"
+  | "compensations"
+  | "vendors"
+  | "events"
+  | "ledger"
+  | "history";
 
 type DeskRow = {
   userId: string;
@@ -106,6 +115,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: "compensations", label: "Компенсации" },
   { id: "vendors", label: "Подрядчики" },
   { id: "events", label: "Мероприятия" },
+  { id: "ledger", label: "По мероприятиям" },
   { id: "history", label: "История" },
 ];
 
@@ -169,6 +179,22 @@ const PAYOUT_TAB_KEY = "payouts.tab";
 const PAYOUT_YM_KEY = "payouts.ym";
 const PAYOUT_USER_KEY = "payouts.user";
 
+function rememberedTab(initialTab: string, fallback: Tab): Tab {
+  if (isTab(initialTab)) return initialTab;
+  const stored = readViewMemory<Tab>(PAYOUT_TAB_KEY);
+  return stored && isTab(stored) ? stored : fallback;
+}
+
+function rememberedString(key: string, initial: string, fallback: string) {
+  return initial || readViewMemory<string>(key) || fallback;
+}
+
+function requestBoard(period: string) {
+  const params = new URLSearchParams();
+  if (period) params.set("ym", period);
+  return fetch(`/api/payouts?${params}`);
+}
+
 export function PayoutsView({
   canDeleteHistory = false,
   initialTab = "",
@@ -186,9 +212,23 @@ export function PayoutsView({
   const router = useRouter();
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTabState] = useState<Tab>(isTab(initialTab) ? initialTab : "desk");
-  const [ym, setYmState] = useState(initialYm);
-  const [userId, setUserIdState] = useState(initialUserId);
+  const [tab, setTabState] = useState<Tab>(() =>
+    rememberedTab(initialTab, "desk"),
+  );
+  const [ym, setYmState] = useState(() =>
+    rememberedString(PAYOUT_YM_KEY, initialYm, ""),
+  );
+  const [userId, setUserIdState] = useState(() =>
+    rememberedString(PAYOUT_USER_KEY, initialUserId, ""),
+  );
+  const initialKey = [initialTab, initialYm, initialUserId].join("\n");
+  const [seenInitialKey, setSeenInitialKey] = useState(initialKey);
+  if (seenInitialKey !== initialKey) {
+    setSeenInitialKey(initialKey);
+    setTabState(rememberedTab(initialTab, tab));
+    setYmState(rememberedString(PAYOUT_YM_KEY, initialYm, ym));
+    setUserIdState(rememberedString(PAYOUT_USER_KEY, initialUserId, userId));
+  }
   const [firm, setFirm] = useRememberedState<CatalogOwnerValue | "all">(
     "payouts.firm",
     "all",
@@ -226,27 +266,9 @@ export function PayoutsView({
   }, [firm, allowedOwners, setFirm]);
 
   useLayoutEffect(() => {
-    if (isTab(initialTab)) {
-      writeViewMemory(PAYOUT_TAB_KEY, initialTab);
-      setTabState(initialTab);
-    } else {
-      const stored = readViewMemory<Tab>(PAYOUT_TAB_KEY);
-      if (stored && isTab(stored)) setTabState(stored);
-    }
-    if (initialYm) {
-      writeViewMemory(PAYOUT_YM_KEY, initialYm);
-      setYmState(initialYm);
-    } else {
-      const stored = readViewMemory<string>(PAYOUT_YM_KEY);
-      if (stored) setYmState(stored);
-    }
-    if (initialUserId) {
-      writeViewMemory(PAYOUT_USER_KEY, initialUserId);
-      setUserIdState(initialUserId);
-    } else {
-      const stored = readViewMemory<string>(PAYOUT_USER_KEY);
-      if (stored) setUserIdState(stored);
-    }
+    if (isTab(initialTab)) writeViewMemory(PAYOUT_TAB_KEY, initialTab);
+    if (initialYm) writeViewMemory(PAYOUT_YM_KEY, initialYm);
+    if (initialUserId) writeViewMemory(PAYOUT_USER_KEY, initialUserId);
   }, [initialTab, initialYm, initialUserId]);
   const [busy, setBusy] = useState(false);
   const [payAsk, setPayAsk] = useState<{
@@ -256,9 +278,10 @@ export function PayoutsView({
   } | null>(null);
 
   async function load(period = ym) {
-    const params = new URLSearchParams();
-    if (period) params.set("ym", period);
-    const res = await fetch(`/api/payouts?${params}`);
+    await applyBoard(await requestBoard(period));
+  }
+
+  async function applyBoard(res: Response) {
     if (!res.ok) {
       setError("Нет доступа или не удалось загрузить оплаты");
       return;
@@ -269,8 +292,10 @@ export function PayoutsView({
     setError("");
   }
 
+  const onBoardLoaded = useEffectEvent((res: Response) => applyBoard(res));
+
   useEffect(() => {
-    void load(ym);
+    void requestBoard(ym).then((res) => onBoardLoaded(res));
   }, [ym]);
 
   useEffect(() => {
@@ -350,6 +375,7 @@ export function PayoutsView({
     compensations: formatMoney(compensationRows.reduce((sum, row) => sum + row.amount, 0)),
     vendors: formatMoney(board?.queue.expenseTotal ?? 0),
     events: String(eventRows.filter((row) => row.tone === "red").length || ""),
+    ledger: "",
     history: "",
   };
 
@@ -501,7 +527,8 @@ export function PayoutsView({
     }
   }
 
-  const showMonthTools = tab === "desk" || tab === "compensations" || tab === "events";
+  const showMonthTools =
+    tab === "desk" || tab === "compensations" || tab === "events" || tab === "ledger";
 
   return (
     <div className="w-full px-4 py-6 md:px-6">
@@ -609,7 +636,7 @@ export function PayoutsView({
                   className="data-table-shell overflow-x-auto rounded-xl border border-[var(--line)]"
                 >
                   <table className="data-table w-full text-left text-sm">
-                    <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+                    <thead className="bg-[var(--table-head)] text-caption text-[var(--muted)] font-medium">
                       <tr>
                         <SortableTh label="Сотрудник" sortKey="name" state={deskSort} onSort={onDeskSort} className="px-3 py-2" />
                         <th data-col="firm" data-label="Фирма" className="px-3 py-2">Фирма</th>
@@ -700,7 +727,7 @@ export function PayoutsView({
             className="data-table-shell overflow-x-auto rounded-xl border border-[var(--line)]"
           >
             <table className="data-table w-full text-left text-sm">
-              <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+              <thead className="bg-[var(--table-head)] text-caption text-[var(--muted)] font-medium">
                 <tr>
                   <th data-col="person" data-label="Сотрудник" className="px-3 py-2">Сотрудник</th>
                   <th data-col="event" data-label="Мероприятие" className="px-3 py-2">Мероприятие</th>
@@ -742,6 +769,15 @@ export function PayoutsView({
         />
       ) : null}
 
+      {tab === "ledger" ? (
+        <PayoutsEventsLedger
+          ym={ym || board?.ym || ""}
+          firm={firm}
+          query={query}
+          onChanged={() => void load()}
+        />
+      ) : null}
+
       {board && tab === "vendors" ? (
         <QueueTable
           rows={board.queue.expenses ?? []}
@@ -767,7 +803,7 @@ export function PayoutsView({
             className="data-table-shell overflow-x-auto rounded-xl border border-[var(--line)]"
           >
             <table className="data-table w-full text-left text-sm">
-              <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+              <thead className="bg-[var(--table-head)] text-caption text-[var(--muted)] font-medium">
                 <tr>
                   <SortableTh label="Когда" sortKey="when" state={historySort} onSort={onHistorySort} className="px-3 py-2" />
                   <SortableTh label="Кому" sortKey="who" state={historySort} onSort={onHistorySort} className="px-3 py-2" />
@@ -890,7 +926,7 @@ function Kpi({
   const text = signed && value < 0 ? `−${formatMoney(Math.abs(value))}` : formatMoney(value);
   return (
     <div className="rounded-xl border border-[var(--line)] px-3 py-2">
-      <p className="text-caption uppercase tracking-[0.12em] text-[var(--muted)]">{label}</p>
+      <p className="ui-label">{label}</p>
       <p className={`mt-1 text-lg tabular-nums ${accent ? "text-[var(--accent-deep)]" : ""}`}>{text}</p>
     </div>
   );
@@ -915,7 +951,7 @@ function EventsTable({
       className="data-table-shell overflow-x-auto rounded-xl border border-[var(--line)]"
     >
       <table className="data-table w-full text-left text-sm">
-        <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+        <thead className="bg-[var(--table-head)] text-caption text-[var(--muted)] font-medium">
           <tr>
             <th data-col="number" data-label="№" className="px-3 py-2">№</th>
             <th data-col="event" data-label="Мероприятие" className="px-3 py-2">Мероприятие</th>
@@ -989,7 +1025,7 @@ function QueueTable({
   return (
     <TableColumns tableId={memoryKey} className="data-table-shell overflow-x-auto rounded-xl border border-[var(--line)]">
       <table className="data-table w-full text-left text-sm">
-        <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+        <thead className="bg-[var(--table-head)] text-caption text-[var(--muted)] font-medium">
           <tr>
             <SortableTh label="Кому" sortKey="name" state={sort} onSort={onSort} className="px-3 py-2" />
             <SortableTh label="Мероприятие" sortKey="event" state={sort} onSort={onSort} className="px-3 py-2" />

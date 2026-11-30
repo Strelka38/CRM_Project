@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { PeekHeader } from "@/components/ui";
+import { PeekHeader, useConfirm } from "@/components/ui";
 import { SideDrawer } from "@/components/ui/SideDrawer";
 import {
   ENTRY_KIND_LABELS,
@@ -77,13 +77,20 @@ export function CalendarEntryModal({
   const [entry, setEntry] = useState<EntryDetail | null>(null);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const confirm = useConfirm();
 
-  useEffect(() => {
-    if (!open || !entryId) {
+  const shownEntryId = open && entryId ? entryId : null;
+  const [prevShownEntryId, setPrevShownEntryId] = useState(shownEntryId);
+  if (prevShownEntryId !== shownEntryId) {
+    setPrevShownEntryId(shownEntryId);
+    if (!shownEntryId) {
       setEntry(null);
       setError("");
-      return;
     }
+  }
+
+  useEffect(() => {
+    if (!open || !entryId) return;
     let cancelled = false;
     void fetch(`/api/calendar/entries/${entryId}`)
       .then(async (r) => {
@@ -136,7 +143,11 @@ export function CalendarEntryModal({
     : "";
 
   async function remove() {
-    if (!entry || !confirm("Удалить запись?")) return;
+    if (!entry) return;
+    if (
+      !(await confirm({ title: "Удалить запись?", confirmLabel: "Удалить", tone: "danger" }))
+    )
+      return;
     setDeleting(true);
     try {
       const res = await fetch(`/api/calendar/entries/${entry.id}`, {

@@ -22,6 +22,7 @@ import { EquipmentQrScannerModal } from "@/components/EquipmentQrScannerModal";
 import { formatUnitId } from "@/lib/equipment-id";
 import { faultTypeLabel } from "@/lib/equipment-repairs";
 import { dateSortValue } from "@/lib/table-sort";
+import { ICON_SIZE, IconQrcode } from "@/components/ui/icons";
 
 type RepairRow = {
   id: string;
@@ -63,26 +64,7 @@ function reporterName(u: RepairRow["reportedBy"]) {
 }
 
 function QrScanIcon() {
-  return (
-    <svg viewBox="0 0 20 20" className="size-4" fill="none" aria-hidden>
-      <path
-        d="M3 7V4.5A1.5 1.5 0 0 1 4.5 3H7M17 7V4.5A1.5 1.5 0 0 0 15.5 3H13M3 13v2.5A1.5 1.5 0 0 0 4.5 17H7M17 13v2.5a1.5 1.5 0 0 1-1.5 1.5H13"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-      <rect x="6" y="6" width="3.2" height="3.2" rx="0.5" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="10.8" y="6" width="3.2" height="3.2" rx="0.5" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="6" y="10.8" width="3.2" height="3.2" rx="0.5" stroke="currentColor" strokeWidth="1.3" />
-      <path
-        d="M11 11h1.4v1.4H11zM14.2 11H15v2.2h-2.2v-.8M11 13.8h1.6V15"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+  return <IconQrcode size={ICON_SIZE.md} />;
 }
 
 function unitTitle(row: RepairRow) {
@@ -122,6 +104,19 @@ function scrollToRepairRow(id: string) {
   visible?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
+async function fetchRepairs(): Promise<{ rows: RepairRow[]; error: string }> {
+  try {
+    const res = await fetch("/api/repairs", { credentials: "same-origin" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      return { rows: [], error: data.error || "Не удалось загрузить раздел" };
+    }
+    return { rows: (await res.json()) as RepairRow[], error: "" };
+  } catch {
+    return { rows: [], error: "Не удалось загрузить раздел" };
+  }
+}
+
 export function RepairsAdmin() {
   const [rows, setRows] = useState<RepairRow[]>([]);
   const [error, setError] = useState("");
@@ -130,6 +125,9 @@ export function RepairsAdmin() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [highlightId, setHighlightId] = useState("");
   const [pendingHighlightUnitId, setPendingHighlightUnitId] = useState("");
+  const [scrollTarget, setScrollTarget] = useState<{ id: string; seq: number } | null>(
+    null,
+  );
   const [returnTargets, setReturnTargets] = useState<RepairRow[]>([]);
   const [resolutionComment, setResolutionComment] = useState("");
   const [returnError, setReturnError] = useState("");
@@ -141,33 +139,27 @@ export function RepairsAdmin() {
   const { sorted, sort, onSort } = useTableSort(rows, repairSortValue);
   const applyRange = useShiftRange();
 
+  function applyRepairs(result: { rows: RepairRow[]; error: string }) {
+    setRows(result.rows);
+    if (result.error) {
+      setError(result.error);
+    } else {
+      setSelectedIds((prev) => {
+        const ids = new Set(result.rows.map((r) => r.id));
+        return new Set([...prev].filter((id) => ids.has(id)));
+      });
+    }
+    setLoading(false);
+  }
+
   async function load() {
     setLoading(true);
     setError("");
-    try {
-      const res = await fetch("/api/repairs", { credentials: "same-origin" });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setError(data.error || "Не удалось загрузить раздел");
-        setRows([]);
-        return;
-      }
-      const next = (await res.json()) as RepairRow[];
-      setRows(next);
-      setSelectedIds((prev) => {
-        const ids = new Set(next.map((r) => r.id));
-        return new Set([...prev].filter((id) => ids.has(id)));
-      });
-    } catch {
-      setError("Не удалось загрузить раздел");
-      setRows([]);
-    } finally {
-      setLoading(false);
-    }
+    applyRepairs(await fetchRepairs());
   }
 
   useEffect(() => {
-    void load();
+    void fetchRepairs().then(applyRepairs);
   }, []);
 
   useEffect(() => {
@@ -176,21 +168,25 @@ export function RepairsAdmin() {
     return () => window.clearTimeout(t);
   }, [highlightId]);
 
-  useEffect(() => {
-    if (!pendingHighlightUnitId || loading) return;
+  if (pendingHighlightUnitId && !loading) {
     const row = rows.find((r) => r.unit.id === pendingHighlightUnitId);
-    if (!row) {
-      setPendingHighlightUnitId("");
-      setError("Единица в ремонте, но в списке её нет — обновите страницу");
-      return;
-    }
-    setSelectedIds((prev) => new Set(prev).add(row.id));
-    setHighlightId(row.id);
     setPendingHighlightUnitId("");
-    window.requestAnimationFrame(() => {
-      scrollToRepairRow(row.id);
+    if (!row) {
+      setError("Единица в ремонте, но в списке её нет — обновите страницу");
+    } else {
+      setSelectedIds((prev) => new Set(prev).add(row.id));
+      setHighlightId(row.id);
+      setScrollTarget((prev) => ({ id: row.id, seq: (prev?.seq ?? 0) + 1 }));
+    }
+  }
+
+  useEffect(() => {
+    if (!scrollTarget) return;
+    const frame = window.requestAnimationFrame(() => {
+      scrollToRepairRow(scrollTarget.id);
     });
-  }, [pendingHighlightUnitId, loading, rows]);
+    return () => window.cancelAnimationFrame(frame);
+  }, [scrollTarget]);
 
   function toggleRow(id: string, shiftKey = false) {
     setSelectedIds((prev) =>
@@ -317,7 +313,6 @@ export function RepairsAdmin() {
   return (
     <div className="w-full px-3 py-4 md:px-6 md:py-6">
       <PageHeader
-        eyebrow="Склад"
         title="Ремонт"
         subtitle="Единицы, списанные со склада. История поломки закреплена за ID единицы."
         actions={scanButton}
@@ -398,7 +393,7 @@ export function RepairsAdmin() {
               className="data-table-shell hidden overflow-x-auto md:block"
             >
               <table className="data-table w-full text-left text-sm">
-              <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+              <thead className="bg-[var(--table-head)] text-caption text-[var(--muted)] font-medium">
                 <tr>
                   <th className="w-12 px-4 py-3">
                     <input

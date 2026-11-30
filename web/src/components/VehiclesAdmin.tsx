@@ -16,11 +16,14 @@ import {
   DirectoryCsvMenu,
   DirectoryMobileBar,
   DirectorySelectionActions,
-  IconPlusFolder,
   downloadCsvExport,
   postBulkAction,
   uploadCsvImport,
 } from "@/components/DirectoryToolbar";
+import {
+  ICON_SIZE,
+  IconFolder,
+} from "@/components/ui/icons";
 
 type VehicleRow = {
   id: string;
@@ -73,6 +76,13 @@ const emptyForm = {
   comment: "",
 };
 
+function requestVehicles(search: string) {
+  const params = new URLSearchParams();
+  params.set("active", "0");
+  if (search.trim()) params.set("q", search.trim());
+  return fetch(`/api/vehicles?${params}`);
+}
+
 export function VehiclesAdmin() {
   const [vehicles, setVehicles] = useState<VehicleRow[]>([]);
   const [form, setForm] = useState(emptyForm);
@@ -89,10 +99,10 @@ export function VehiclesAdmin() {
   const applyRange = useShiftRange();
 
   async function load(search = q) {
-    const params = new URLSearchParams();
-    params.set("active", "0");
-    if (search.trim()) params.set("q", search.trim());
-    const res = await fetch(`/api/vehicles?${params}`);
+    await applyLoaded(await requestVehicles(search));
+  }
+
+  async function applyLoaded(res: Response) {
     if (!res.ok) {
       setError("Не удалось загрузить транспорт");
       setVehicles([]);
@@ -107,8 +117,7 @@ export function VehiclesAdmin() {
   }
 
   useEffect(() => {
-    void load("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void requestVehicles("").then(applyLoaded);
   }, []);
 
   useEffect(() => {
@@ -214,7 +223,7 @@ export function VehiclesAdmin() {
   return (
     <div className="w-full px-4 py-6 md:px-6">
       <header className="mb-8 animate-fade-up">
-        <p className="text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+        <p className="ui-label">
           Склад
         </p>
         <h1 className="mt-1 text-2xl font-medium tracking-tight md:text-3xl">
@@ -251,7 +260,7 @@ export function VehiclesAdmin() {
         <div className="hidden w-full items-center gap-2 border-b border-[var(--line)] px-4 py-3 md:flex">
           <DirectoryAddButton
             title="+ Транспорт"
-            icon={<IconPlusFolder />}
+            icon={<IconFolder size={ICON_SIZE.bar} />}
             onClick={() => setShowCreate((v) => !v)}
           />
           <input
@@ -439,7 +448,7 @@ export function VehiclesAdmin() {
           className="data-table-shell hidden overflow-x-auto md:block"
         >
           <table className="data-table w-full min-w-[60rem] text-left text-sm">
-            <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+            <thead className="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)]">
               <tr>
                 <th className="w-10 px-3 py-2 text-left">
                   <input

@@ -284,6 +284,8 @@ model QuoteAssignment {
   payMode      PayMode   @default(SHIFT)
   hours        Float?
   rateOverride Float?
+  /// Коэффициент смены: ставка × коэф, как смена продана в смете. null = 1.
+  payCoef      Float?
   /// Премиальные за мероприятие (в калькуляции)
   bonus        Float     @default(0)
   /// Монтажные по факту (в калькуляции, на сотрудника)

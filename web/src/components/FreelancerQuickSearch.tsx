@@ -7,6 +7,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
+import { useDebouncedSearch } from "@/lib/use-debounced-search";
 
 export type PickedFreelancer = {
   id: string;
@@ -42,39 +43,27 @@ export function FreelancerQuickSearch({
   placeholder = "Начните вводить ФИО…",
   inputClassName = "field mt-1 w-full",
 }: Props) {
-  const [items, setItems] = useState<PickedFreelancer[]>([]);
-  const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const trimmed = value.trim();
-    if (trimmed.length < 1) {
-      setItems([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    const t = setTimeout(async () => {
+  const trimmedValue = value.trim();
+  const { items, loading } = useDebouncedSearch<PickedFreelancer>(
+    trimmedValue,
+    async () => {
       const params = new URLSearchParams();
-      params.set("q", trimmed);
+      params.set("q", trimmedValue);
       params.set("suggest", "1");
       const res = await fetch(`/api/freelancers?${params}`);
       const data: unknown = await res.json().catch(() => []);
-      setItems(
-        Array.isArray(data)
-          ? (data as PickedFreelancer[]).map((f) => ({
-              id: f.id,
-              name: f.name,
-            }))
-          : [],
-      );
-      setLoading(false);
-      setHighlight(0);
-    }, 180);
-    return () => clearTimeout(t);
-  }, [value]);
+      return Array.isArray(data)
+        ? (data as PickedFreelancer[]).map((f) => ({
+            id: f.id,
+            name: f.name,
+          }))
+        : [];
+    },
+    () => setHighlight(0),
+  );
 
   const ranked = useMemo(() => {
     const trimmed = value.trim();

@@ -3,6 +3,7 @@
 import { type ReactNode } from "react";
 import { SideDrawer } from "@/components/ui/SideDrawer";
 import { cn } from "@/lib/cn";
+import { ICON_SIZE, IconX } from "./icons";
 
 export type ActionSheetItem = {
   /** Подпись действия. На мобильном это единственный способ понять кнопку. */
@@ -64,17 +65,7 @@ export function ActionSheet({
             aria-label="Закрыть"
             className="tap-target -mr-1 flex items-center justify-center rounded-md px-2 text-[var(--muted)] hover:bg-[var(--header-hover)] hover:text-[var(--ink)]"
           >
-            <svg
-              viewBox="0 0 24 24"
-              className="size-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              aria-hidden
-            >
-              <path d="M6 6l12 12M18 6 6 18" />
-            </svg>
+            <IconX size={ICON_SIZE.lg} />
           </button>
         </div>
 
@@ -82,7 +73,7 @@ export function ActionSheet({
           {visible.map((group, gi) => (
             <div key={group.title ?? gi} className={gi > 0 ? "mt-2" : undefined}>
               {group.title ? (
-                <p className="px-2 pb-1 pt-2 text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
+                <p className="ui-label px-2 pb-1 pt-2">
                   {group.title}
                 </p>
               ) : null}

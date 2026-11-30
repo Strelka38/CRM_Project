@@ -513,7 +513,7 @@ export function whoWorksView(
   durationDays: unknown,
   eventStart?: Date | string | null,
   zones?: ZoneWorkingDays[] | null,
-): WhoWorksView {
+): Extract<WhoWorksView, { split: false }> {
   const lines = staffCoverageLines(
     eventAssignments(assignments),
     durationDays,

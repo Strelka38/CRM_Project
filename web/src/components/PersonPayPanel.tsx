@@ -1,11 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   PayrollCompositionChart,
   PayrollEventsChart,
 } from "@/components/StatisticsCharts";
+import { useConfirm } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import {
   employeeCompensationComment,
@@ -20,6 +27,7 @@ import {
 import { payrollChartModel } from "@/lib/payroll-charts";
 import {
   carryInFor,
+  monthAdjustment,
   remainingToHand,
   type MonthCloseBalance,
 } from "@/lib/timesheet-balance";
@@ -35,6 +43,7 @@ type Shift = {
   onMount?: boolean | null;
   onDemount?: boolean | null;
   rateOverride?: number | null;
+  payCoef?: number | null;
   employeeNote?: string;
   specialty: { name: string };
   quote: { id: string; eventName: string; date: string };
@@ -77,6 +86,8 @@ type CloseRow = {
   periodYm: string;
   paidAmount: number;
   advanceAmount: number;
+  bonusAmount?: number;
+  penaltyAmount?: number;
   importedSalary?: number | null;
   closedAt: string | null;
   managerNote?: string;
@@ -139,6 +150,41 @@ function MoneyField({
   );
 }
 
+/** Коэффициент смены: сопровождение × коэф. Пусто — 1. */
+function CoefField({
+  value,
+  disabled,
+  onCommit,
+}: {
+  value: number | null;
+  disabled: boolean;
+  onCommit: (payCoef: number | null) => void;
+}) {
+  return (
+    <label
+      className="text-caption text-[var(--muted)]"
+      title="Коэффициент, с которым смена продана в смете: сопровождение × коэф"
+    >
+      Коэф
+      <input
+        key={value ?? "none"}
+        type="text"
+        inputMode="decimal"
+        className="field mt-1 w-full"
+        placeholder="1"
+        defaultValue={value == null ? "" : String(value).replace(".", ",")}
+        disabled={disabled}
+        onBlur={(event) => {
+          const raw = event.target.value.trim().replace(",", ".");
+          const n = Number(raw);
+          const next = raw === "" || !(n > 0) ? null : n;
+          if (next !== value) onCommit(next);
+        }}
+      />
+    </label>
+  );
+}
+
 function ShiftPayFields({
   row,
   busy,
@@ -163,6 +209,13 @@ function ShiftPayFields({
           });
         }}
       />
+      {row.kind === "MOUNT" ? null : (
+        <CoefField
+          value={row.payCoef ?? null}
+          disabled={busy}
+          onCommit={(payCoef) => void onSave(row, { payCoef })}
+        />
+      )}
       {mountOnly ? null : (
         <MoneyField
           label="Премия"
@@ -226,6 +279,8 @@ function amountDue(sheet: Sheet, payroll: Payroll | null, periodYm: string) {
     importedSalary: row.importedSalary ?? null,
     paidAmount: row.paidAmount,
     advanceAmount: row.advanceAmount,
+    bonusAmount: row.bonusAmount,
+    penaltyAmount: row.penaltyAmount,
     closedAt: row.closedAt,
   }));
   const liveAccrued = payroll
@@ -239,6 +294,7 @@ function amountDue(sheet: Sheet, payroll: Payroll | null, periodYm: string) {
     carryInFor(periodYm, balances),
     close?.advanceAmount ?? 0,
     close?.paidAmount ?? 0,
+    monthAdjustment(close),
   );
 }
 
@@ -247,6 +303,18 @@ const MONEY_LABEL: Record<string, string> = {
   BONUS: "Премия",
   PENALTY: "Штраф",
 };
+
+function requestPersonPay(userId: string, periodYm: string) {
+  const payParams = new URLSearchParams({
+    period: "month",
+    ym: periodYm,
+    userId,
+  });
+  return Promise.all([
+    fetch(`/api/payouts/timesheet?userId=${userId}&periodYm=${periodYm}&series=1`),
+    fetch(`/api/me/payroll?${payParams}`),
+  ]);
+}
 
 export function PersonPayPanel({
   userId,
@@ -267,6 +335,7 @@ export function PersonPayPanel({
   const [payroll, setPayroll] = useState<Payroll | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
   const [note, setNote] = useState("");
   const [noteReady, setNoteReady] = useState("");
   const [pay, setPay] = useState("");
@@ -285,15 +354,10 @@ export function PersonPayPanel({
   }
 
   async function load() {
-    const payParams = new URLSearchParams({
-      period: "month",
-      ym: periodYm,
-      userId,
-    });
-    const [sheetRes, payRes] = await Promise.all([
-      fetch(`/api/payouts/timesheet?userId=${userId}&periodYm=${periodYm}&series=1`),
-      fetch(`/api/me/payroll?${payParams}`),
-    ]);
+    await applyLoaded(await requestPersonPay(userId, periodYm));
+  }
+
+  async function applyLoaded([sheetRes, payRes]: Response[]) {
     if (!sheetRes.ok) {
       setError("Не удалось открыть отчёт");
       return;
@@ -311,8 +375,14 @@ export function PersonPayPanel({
     setError("");
   }
 
+  const onLoaded = useEffectEvent((responses: Response[]) =>
+    applyLoaded(responses),
+  );
+
   useEffect(() => {
-    void load();
+    void requestPersonPay(userId, periodYm).then((responses) =>
+      onLoaded(responses),
+    );
   }, [userId, periodYm]);
 
   const close = sheet?.closes.find((row) => row.periodYm === periodYm) ?? null;
@@ -321,6 +391,8 @@ export function PersonPayPanel({
     importedSalary: row.importedSalary ?? null,
     paidAmount: row.paidAmount,
     advanceAmount: row.advanceAmount,
+    bonusAmount: row.bonusAmount,
+    penaltyAmount: row.penaltyAmount,
     closedAt: row.closedAt,
   }));
   const liveAccrued = payroll
@@ -331,8 +403,12 @@ export function PersonPayPanel({
   const carry = carryInFor(periodYm, balances);
   const advances = close?.advanceAmount ?? 0;
   const paid = close?.paidAmount ?? 0;
+  const bonuses = Math.max(0, close?.bonusAmount ?? 0);
+  const penalties = Math.max(0, close?.penaltyAmount ?? 0);
   const toHand =
-    balanceSalary == null ? null : remainingToHand(balanceSalary, carry, advances, paid);
+    balanceSalary == null
+      ? null
+      : remainingToHand(balanceSalary, carry, advances, paid, bonuses - penalties);
 
   useEffect(() => {
     if (!sheet || note === noteReady) return;
@@ -496,9 +572,11 @@ export function PersonPayPanel({
 
   async function closeMonth() {
     if (
-      !window.confirm(
-        "Закрыть месяц? Табель за этот месяц больше нельзя будет править.",
-      )
+      !(await confirm({
+        title: "Закрыть месяц?",
+        description: "Табель за этот месяц больше нельзя будет править.",
+        confirmLabel: "Закрыть месяц",
+      }))
     ) {
       return;
     }
@@ -539,9 +617,7 @@ export function PersonPayPanel({
             <p className="text-sm text-[var(--muted)]">{periodLabel}</p>
           </div>
           <div className="text-right">
-            <p className="text-caption uppercase tracking-[0.12em] text-[var(--muted)]">
-              К выдаче
-            </p>
+            <p className="ui-label">К выдаче</p>
             <p
               className={`text-2xl font-medium tabular-nums ${
                 toHand != null && toHand < 0 ? "text-[var(--danger)]" : "text-[var(--accent-deep)]"
@@ -553,9 +629,16 @@ export function PersonPayPanel({
         </div>
         {balanceSalary != null ? (
           <p className="mt-2 text-xs text-[var(--muted)] tabular-nums">
-            {formatMoney(balanceSalary)}
-            {carry < 0 ? " − " : " + "}
-            {formatMoney(Math.abs(carry))} − {formatMoney(advances)} − {formatMoney(paid)}
+            {[
+              `начислено ${formatMoney(balanceSalary)}`,
+              bonuses > 0 ? ` + премии ${formatMoney(bonuses)}` : "",
+              penalties > 0 ? ` − штрафы ${formatMoney(penalties)}` : "",
+              carry !== 0
+                ? ` ${carry < 0 ? "−" : "+"} перенос ${formatMoney(Math.abs(carry))}`
+                : "",
+              advances > 0 ? ` − авансы ${formatMoney(advances)}` : "",
+              paid > 0 ? ` − выдано ${formatMoney(paid)}` : "",
+            ].join("")}
           </p>
         ) : null}
         {close?.closedAt ? (

@@ -2,24 +2,7 @@
 
 import { useLayoutDensity } from "@/components/LayoutDensityProvider";
 import { cn } from "@/lib/cn";
-
-function PhoneIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden
-    >
-      <rect x="7" y="2.5" width="10" height="19" rx="2" />
-      <path d="M11 18.5h2" />
-    </svg>
-  );
-}
+import { ICON_SIZE, IconDeviceMobile } from "@/components/ui/icons";
 
 export function LayoutDensityToggle({
   className,
@@ -48,7 +31,7 @@ export function LayoutDensityToggle({
               ),
         )}
       >
-        {toMobile ? <PhoneIcon className="h-5 w-5" /> : "Полная версия"}
+        {toMobile ? <IconDeviceMobile size={ICON_SIZE.lg} /> : "Полная версия"}
       </button>
       {!compact && mode !== "auto" ? (
         <button

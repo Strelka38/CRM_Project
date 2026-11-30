@@ -42,7 +42,8 @@ export async function PATCH(
     const oldPath = current.path;
 
     if (newPath === oldPath && body.name === current.name) {
-      const { name: _name, ...rest } = body;
+      const rest = { ...body };
+      delete rest.name;
       const category = await prisma.catalogCategory.update({
         where: { id },
         data: rest,

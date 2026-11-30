@@ -67,7 +67,10 @@ export function VenueEditor({ venueId }: { venueId: string }) {
   const { sorted, sort, onSort } = useTableSort(quotes, venueQuoteSortValue);
 
   async function load() {
-    const res = await fetch(`/api/venues/${venueId}`);
+    await applyLoaded(await fetch(`/api/venues/${venueId}`));
+  }
+
+  async function applyLoaded(res: Response) {
     if (!res.ok) {
       setError("Площадка не найдена");
       setVenue(null);
@@ -77,8 +80,7 @@ export function VenueEditor({ venueId }: { venueId: string }) {
   }
 
   useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void fetch(`/api/venues/${venueId}`).then(applyLoaded);
   }, [venueId]);
 
   async function saveProfile() {
@@ -172,7 +174,7 @@ export function VenueEditor({ venueId }: { venueId: string }) {
         >
           ← Назад
         </button>
-        <h1 className="font-display text-center text-2xl uppercase tracking-wide md:text-3xl">
+        <h1 className="font-display text-center text-2xl md:text-3xl">
           Профиль площадки
         </h1>
         <button
@@ -336,7 +338,7 @@ export function VenueEditor({ venueId }: { venueId: string }) {
         ) : (
           <TableColumns tableId="venue.quotes" className="data-table-shell overflow-x-auto">
             <table className="data-table w-full min-w-[600px] text-sm">
-              <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+              <thead className="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)]">
                 <tr>
                   <SortableTh
                     label="КП"

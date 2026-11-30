@@ -42,7 +42,10 @@ export function UserPersonalAccess() {
   const seq = useRef<Record<string, number>>({});
 
   async function load() {
-    const res = await fetch("/api/settings/personal-access");
+    await applyLoaded(await fetch("/api/settings/personal-access"));
+  }
+
+  async function applyLoaded(res: Response) {
     if (!res.ok) {
       setError("Не удалось загрузить доступы");
       return;
@@ -52,7 +55,7 @@ export function UserPersonalAccess() {
   }
 
   useEffect(() => {
-    void load();
+    void fetch("/api/settings/personal-access").then(applyLoaded);
   }, []);
 
   const visible = useMemo(() => {
@@ -103,7 +106,6 @@ export function UserPersonalAccess() {
   return (
     <>
       <PageHeader
-        eyebrow="Настройки"
         title="Личные доступы"
         subtitle="Оплаты и калькуляции открываются конкретному человеку, не роли. Это окно видите только вы."
       />
@@ -200,7 +202,7 @@ function UserBlock({
             />
             {row.canAccessPayments ? (
               <div className="space-y-1">
-                <span className="mb-1 block text-caption uppercase text-[var(--muted)]">
+                <span className="ui-label mb-1">
                   В оплатах
                 </span>
                 <Flag

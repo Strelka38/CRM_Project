@@ -170,7 +170,8 @@ export async function PATCH(
     }
 
     const body = patchSchema.parse(await req.json());
-    const { blocks, zones, forceStock: _forceStock, ...meta } = body;
+    const { blocks, zones, ...meta } = body;
+    delete meta.forceStock;
     if (meta.calendarOwners) {
       meta.calendarOwners = normalizeOwners(meta.calendarOwners);
     }

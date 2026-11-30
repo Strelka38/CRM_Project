@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import ExcelJS from "exceljs";
 import {
   allocateAmountByOwners,
   allocateExpenseInputs,

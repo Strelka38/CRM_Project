@@ -94,7 +94,7 @@ export function VehicleEditor({ vehicleId }: { vehicleId: string }) {
         >
           ← Назад
         </button>
-        <h1 className="font-display text-center text-2xl uppercase tracking-wide md:text-3xl">
+        <h1 className="font-display text-center text-2xl uppercase md:text-3xl">
           {vehicle.plateNumber}
         </h1>
         <button

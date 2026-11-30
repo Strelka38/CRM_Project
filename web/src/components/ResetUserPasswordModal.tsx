@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 
@@ -26,15 +26,19 @@ export function ResetUserPasswordModal({
   const [success, setSuccess] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    setNewPassword("");
-    setConfirmPassword("");
-    setShowPasswords(false);
-    setError("");
-    setSuccess(false);
-    setBusy(false);
-  }, [open, userId]);
+  const resetKey = open ? userId : null;
+  const [prevResetKey, setPrevResetKey] = useState<string | null>(null);
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey);
+    if (resetKey !== null) {
+      setNewPassword("");
+      setConfirmPassword("");
+      setShowPasswords(false);
+      setError("");
+      setSuccess(false);
+      setBusy(false);
+    }
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();

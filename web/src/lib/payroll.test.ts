@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import {
   bothMountDuties,
+  calcAssignmentBasePay,
   calcAssignmentPay,
   coversBothDuties,
   employeeEventPay,
+  payCoefValue,
 } from "./payroll";
 
 assert.equal(
@@ -90,5 +92,17 @@ assert.equal(
   }),
   14200,
 );
+
+// Коэффициент смены: база × коэф, премия сверху без коэфа; null и мусор — 1.
+{
+  const shift = { payMode: "SHIFT" as const, hourlyRate: 0, shiftRate: 4000, rateOverride: null };
+  assert.equal(calcAssignmentBasePay(shift), 4000);
+  assert.equal(calcAssignmentBasePay({ ...shift, payCoef: 1.5 }), 6000);
+  assert.equal(calcAssignmentBasePay({ ...shift, rateOverride: 7000, payCoef: 1.5 }), 10500);
+  assert.equal(calcAssignmentPay({ ...shift, payCoef: 1.5, bonus: 500 }), 6500);
+  assert.equal(payCoefValue(null), 1);
+  assert.equal(payCoefValue(0), 1);
+  assert.equal(payCoefValue(-1), 1);
+}
 
 console.log("payroll tests ok");

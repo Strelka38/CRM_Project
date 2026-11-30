@@ -13,7 +13,9 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useSession } from "next-auth/react";
-import { cn } from "@/lib/cn";
+import { cn } from "./cn";
+import { ICON_SIZE, IconColumns3 } from "./icons";
+import { useIsClient } from "./useIsClient";
 import {
   columnPrefsKey,
   columnWidthsCss,
@@ -79,6 +81,23 @@ function writeWidths(
 }
 
 const RESIZE_EDGE = 7;
+const MENU_WIDTH = 220;
+
+type ColumnPrefs = {
+  scope: string;
+  hidden: string[];
+  widths: Record<string, number>;
+};
+
+const EMPTY_PREFS: ColumnPrefs = { scope: "", hidden: [], widths: {} };
+
+type MenuAnchor = { anchor: Element; top: number; left: number };
+
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
+  if (!ref) return;
+  if (typeof ref === "function") ref(value);
+  else (ref as { current: T | null }).current = value;
+}
 
 function scanColumns(root: HTMLElement): ColumnMeta[] {
   const table = root.querySelector(":scope > table");
@@ -110,26 +129,38 @@ export function TableColumns({
 }) {
   const { data: session } = useSession();
   const userId = session?.user?.id ?? "";
+  const isClient = useIsClient();
+  const scope = isClient && userId ? `${userId}\0${tableId}` : "";
   const localRef = useRef<HTMLDivElement>(null);
-  const [hidden, setHidden] = useState<string[]>([]);
-  const [widths, setWidths] = useState<Record<string, number>>({});
+  const [prefs, setPrefs] = useState<ColumnPrefs>(EMPTY_PREFS);
+  let current = prefs;
+  if (scope && prefs.scope !== scope) {
+    current = {
+      scope,
+      hidden: normalizeHiddenColumns(readHidden(userId, tableId)),
+      widths: normalizeColumnWidths(readWidths(userId, tableId)),
+    };
+    setPrefs(current);
+  }
+  const { hidden, widths } = current;
   const widthsRef = useRef(widths);
-  widthsRef.current = widths;
   const userIdRef = useRef(userId);
-  userIdRef.current = userId;
   const suppressClickRef = useRef(false);
-  const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const [columns, setColumns] = useState<ColumnMeta[]>([]);
   const menuId = useId();
 
   useLayoutEffect(() => {
+    widthsRef.current = widths;
+    userIdRef.current = userId;
+  });
+
+  useEffect(() => {
     if (!userId) return;
     const hiddenRaw = readHidden(userId, tableId);
     const hiddenNext = normalizeHiddenColumns(hiddenRaw);
     const widthsRaw = readWidths(userId, tableId);
     const widthsNext = normalizeColumnWidths(widthsRaw);
-    setHidden(hiddenNext);
-    setWidths(widthsNext);
     if (hiddenNext.join("\0") !== hiddenRaw.join("\0")) {
       writeHidden(userId, tableId, hiddenNext);
     }
@@ -138,30 +169,45 @@ export function TableColumns({
     }
   }, [userId, tableId]);
 
-  function setRoot(node: HTMLDivElement | null) {
-    localRef.current = node;
-    if (!rootRef) return;
-    if (typeof rootRef === "function") rootRef(node);
-    else (rootRef as { current: HTMLDivElement | null }).current = node;
+  function setWidths(next: Record<string, number>) {
+    widthsRef.current = next;
+    setPrefs((prev) => ({ ...prev, widths: next }));
   }
 
-  function refreshColumns() {
+  function setRoot(node: HTMLDivElement | null) {
+    localRef.current = node;
+    assignRef(rootRef, node);
+  }
+
+  function toggleMenu() {
+    if (menu) {
+      setMenu(null);
+      return;
+    }
     const root = localRef.current;
-    if (!root) return;
+    const anchor = root?.querySelector("[data-column-picker]");
+    const rect = anchor?.getBoundingClientRect();
+    if (!root || !anchor || !rect) return;
     setColumns(scanColumns(root));
+    const left = Math.max(
+      8,
+      Math.min(rect.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8),
+    );
+    const top = Math.min(rect.bottom + 4, window.innerHeight - 16);
+    setMenu({ anchor, top, left });
   }
 
   function toggle(key: string) {
     const hideable = columns.map((column) => column.key);
-    setHidden((prev) => {
-      const next = nextHiddenColumns(hideable, prev, key);
+    setPrefs((prev) => {
+      const next = nextHiddenColumns(hideable, prev.hidden, key);
       if (userId) writeHidden(userId, tableId, next);
-      return next;
+      return { ...prev, hidden: next };
     });
   }
 
   function showAll() {
-    setHidden([]);
+    setPrefs((prev) => ({ ...prev, hidden: [] }));
     if (userId) writeHidden(userId, tableId, []);
   }
 
@@ -198,25 +244,23 @@ export function TableColumns({
     const startX = event.clientX;
     const startW = widthsRef.current[edge.key] ?? edge.width;
     const key = edge.key;
-    let current = {
+    let dragged = {
       ...widthsRef.current,
       [key]: clampColumnWidth(startW),
     };
-    widthsRef.current = current;
-    setWidths(current);
+    setWidths(dragged);
     const move = (e: PointerEvent) => {
-      current = {
-        ...current,
+      dragged = {
+        ...dragged,
         [key]: clampColumnWidth(startW + e.clientX - startX),
       };
-      widthsRef.current = current;
-      setWidths(current);
+      setWidths(dragged);
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       const id = userIdRef.current;
-      if (id) writeWidths(id, tableId, current);
+      if (id) writeWidths(id, tableId, dragged);
       suppressClickRef.current = true;
     };
     window.addEventListener("pointermove", move);
@@ -230,7 +274,6 @@ export function TableColumns({
     event.stopPropagation();
     const next = { ...widthsRef.current };
     delete next[edge.key];
-    widthsRef.current = next;
     setWidths(next);
     if (userIdRef.current) writeWidths(userIdRef.current, tableId, next);
   }
@@ -257,25 +300,19 @@ export function TableColumns({
     >
       {css ? <style>{css}</style> : null}
       <ColumnPickerButton
-        open={open}
+        open={menu !== null}
         menuId={menuId}
         hiddenCount={hidden.length}
-        onToggle={() => {
-          setOpen((value) => {
-            const next = !value;
-            if (next) refreshColumns();
-            return next;
-          });
-        }}
+        onToggle={toggleMenu}
       />
       {children}
-      {open ? (
+      {menu ? (
         <ColumnMenu
           menuId={menuId}
           columns={columns}
           hidden={hidden}
-          anchor={localRef.current?.querySelector("[data-column-picker]")}
-          onClose={() => setOpen(false)}
+          anchor={menu}
+          onClose={() => setMenu(null)}
           onToggle={toggle}
           onShowAll={showAll}
         />
@@ -300,31 +337,16 @@ function ColumnPickerButton({
       type="button"
       data-column-picker=""
       className={cn(
-        "absolute right-1.5 top-1.5 z-20 flex size-7 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--line)] bg-[var(--table-head)] text-[var(--muted)] hover:border-[var(--hairline-strong)] hover:text-[var(--ink)]",
-        (open || hiddenCount > 0) && "text-[var(--accent-deep)]",
+        "absolute right-1.5 top-1.5 z-20 flex size-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] transition-colors hover:bg-[var(--header-hover)] hover:text-[var(--ink)]",
+        (open || hiddenCount > 0) && "text-[var(--accent)]",
       )}
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-controls={open ? menuId : undefined}
-      title={
-        hiddenCount > 0
-          ? `Столбцы · скрыто ${hiddenCount}`
-          : "Столбцы"
-      }
+      title={hiddenCount > 0 ? `Столбцы, скрыто ${hiddenCount}` : "Столбцы"}
       onClick={onToggle}
     >
-      <svg
-        viewBox="0 0 16 16"
-        className="size-3.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        aria-hidden
-      >
-        <rect x="1.5" y="2.5" width="3.2" height="11" rx="0.6" />
-        <rect x="6.4" y="2.5" width="3.2" height="11" rx="0.6" />
-        <rect x="11.3" y="2.5" width="3.2" height="11" rx="0.6" />
-      </svg>
+      <IconColumns3 size={ICON_SIZE.sm} />
     </button>
   );
 }
@@ -341,29 +363,19 @@ function ColumnMenu({
   menuId: string;
   columns: ColumnMeta[];
   hidden: string[];
-  anchor: Element | null | undefined;
+  anchor: MenuAnchor;
   onClose: () => void;
   onToggle: (key: string) => void;
   onShowAll: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const hiddenSet = new Set(hidden);
-
-  useLayoutEffect(() => {
-    const rect = anchor?.getBoundingClientRect();
-    if (!rect) return;
-    const width = 220;
-    const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
-    const top = Math.min(rect.bottom + 4, window.innerHeight - 16);
-    setPos({ top, left });
-  }, [anchor]);
 
   useEffect(() => {
     function onDoc(event: MouseEvent) {
       const target = event.target as Node;
       if (panelRef.current?.contains(target)) return;
-      if (anchor?.contains(target)) return;
+      if (anchor.anchor.contains(target)) return;
       onClose();
     }
     function onKey(event: KeyboardEvent) {
@@ -377,20 +389,16 @@ function ColumnMenu({
     };
   }, [anchor, onClose]);
 
-  if (!pos || typeof document === "undefined") return null;
-
   return createPortal(
     <div
       ref={panelRef}
       id={menuId}
       role="dialog"
       aria-label="Столбцы"
-      className="fixed z-[80] w-[13.75rem] rounded-lg border border-[var(--line)] bg-[var(--panel)] py-1 shadow-xl"
-      style={{ top: pos.top, left: pos.left }}
+      className="fixed z-[80] rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--panel)] py-1 shadow-[var(--shadow-overlay)]"
+      style={{ top: anchor.top, left: anchor.left, width: MENU_WIDTH }}
     >
-      <p className="px-3 py-1.5 text-caption uppercase tracking-wider text-[var(--muted)]">
-        Столбцы
-      </p>
+      <p className="ui-label px-3 py-1.5">Столбцы</p>
       <ul className="max-h-72 overflow-y-auto">
         {columns.map((column) => {
           const visible = !hiddenSet.has(column.key);

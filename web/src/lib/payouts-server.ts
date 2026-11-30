@@ -53,6 +53,7 @@ import {
 import {
   carryInFor,
   previousPeriodYm,
+  monthAdjustment,
   remainingToHand,
   type MonthCloseBalance,
 } from "@/lib/timesheet-balance";
@@ -624,6 +625,8 @@ export async function buildPayoutBoard(opts?: {
       importedSalary: close.importedSalary,
       paidAmount: close.paidAmount,
       advanceAmount: close.advanceAmount,
+      bonusAmount: close.bonusAmount,
+      penaltyAmount: close.penaltyAmount,
       closedAt: close.closedAt ? close.closedAt.toISOString() : null,
     });
     closesByUser.set(close.userId, list);
@@ -682,7 +685,7 @@ export async function buildPayoutBoard(opts?: {
     const paidShown = partial ? 0 : paid;
     const toHand = partial
       ? scopedAccrued
-      : remainingToHand(balanceSalary, carry, advances, paid);
+      : remainingToHand(balanceSalary, carry, advances, paid, monthAdjustment(close));
     const hasComment = commentedUsers.has(userId);
     if (
       liveAccrued === 0 &&

@@ -167,6 +167,7 @@ export async function GET(req: NextRequest) {
           payMode: true,
           hours: true,
           rateOverride: true,
+          payCoef: true,
           bonus: true,
           montageAmount: true,
         },
@@ -205,6 +206,7 @@ export async function GET(req: NextRequest) {
           payMode: true,
           hours: true,
           rateOverride: true,
+          payCoef: true,
           bonus: true,
           montageAmount: true,
         },
@@ -293,6 +295,7 @@ export async function GET(req: NextRequest) {
           payMode: a.payMode,
           hours: a.hours,
           rateOverride: a.rateOverride,
+          payCoef: a.payCoef,
           bonus: a.bonus,
           ...rates,
         }) + Math.max(0, Number(a.montageAmount) || 0);

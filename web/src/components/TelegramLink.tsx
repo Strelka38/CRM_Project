@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 type LinkState = {
   linked: boolean;
@@ -31,9 +31,14 @@ export function TelegramLink({
   const [busy, setBusy] = useState(false);
   const [confirmUnlink, setConfirmUnlink] = useState(false);
 
-  useEffect(() => {
+  const [prevProps, setPrevProps] = useState({ linked, username });
+  if (prevProps.linked !== linked || prevProps.username !== username) {
+    setPrevProps({ linked, username });
     setState((prev) => ({ ...prev, linked, username }));
-  }, [linked, username]);
+  }
+  const syncLink = useEffectEvent(() => {
+    void post("sync");
+  });
 
   useEffect(() => {
     if (!self || !state.waiting || state.linked) return;
@@ -44,7 +49,7 @@ export function TelegramLink({
         window.clearInterval(timer);
         return;
       }
-      void post("sync");
+      syncLink();
     }, 4000);
     return () => window.clearInterval(timer);
   }, [self, state.waiting, state.linked, userId]);

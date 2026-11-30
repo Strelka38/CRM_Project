@@ -56,6 +56,7 @@ export async function GET(
         payMode: true,
         hours: true,
         rateOverride: true,
+        payCoef: true,
         bonus: true,
         montageAmount: true,
         specialty: { select: { name: true } },

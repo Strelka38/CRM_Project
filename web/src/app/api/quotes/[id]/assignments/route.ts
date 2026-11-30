@@ -19,6 +19,7 @@ import {
 } from "@/lib/quote-assignment-slots";
 import { normDayIndex } from "@/lib/quote-assignment-days";
 import { catalogOwnerZod } from "@/lib/zod-enums";
+import { fillFuturePayCoefs } from "@/lib/assignment-pay-coef";
 
 async function getAccessibleQuote(id: string, userId: string, role: string) {
   const quote = await prisma.quote.findUnique({ where: { id } });
@@ -47,7 +48,10 @@ function stripPay<T extends { pay: number }>(full: T) {
     ...full,
     hours: null,
     rateOverride: null,
+    payCoef: null,
     bonus: 0,
+    montageAmount: 0,
+    demontageAmount: 0,
     hourlyRate: 0,
     shiftRate: 0,
     pay: 0,
@@ -71,6 +75,7 @@ export async function GET(
     }
 
     await backfillAssignmentZones(prisma, id);
+    await fillFuturePayCoefs(prisma, id);
 
     const assignments = await prisma.quoteAssignment.findMany({
       where: { quoteId: id },

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { ICON_SIZE, IconChevronRight } from "./icons";
 import { RowCheckbox } from "./RowCheckbox";
 
 export type DataCardField = {
@@ -120,20 +121,7 @@ export function DataCards({
                   (() => {
                     const chevronClass =
                       "tap-target -my-1.5 -mr-2 flex shrink-0 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--header-hover)] hover:text-[var(--accent)]";
-                    const chevron = (
-                      <svg
-                        viewBox="0 0 24 24"
-                        className="size-5"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden
-                      >
-                        <path d="m9 6 6 6-6 6" />
-                      </svg>
-                    );
+                    const chevron = <IconChevronRight size={ICON_SIZE.lg} />;
                     return item.href ? (
                       <Link
                         href={item.href}
@@ -187,7 +175,7 @@ export function DataCards({
                         : "flex items-baseline justify-between gap-3",
                     )}
                   >
-                    <dt className="shrink-0 text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
+                    <dt className="shrink-0 text-caption font-medium text-[var(--muted)]">
                       {field.label}
                     </dt>
                     <dd

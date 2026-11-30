@@ -3,19 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ICON_SIZE, IconClipboardList } from "@/components/ui/icons";
 
 export const TIMESHEET_HREF = "/timesheet";
 export const TIMESHEET_REFRESH_EVENT = "timesheet-refresh";
-
-function IconClipboard() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
-      <rect x="6" y="4" width="12" height="16" rx="2" />
-      <path d="M9 4.5h6a1 1 0 0 0 1-1V3H8v.5a1 1 0 0 0 1 1z" />
-      <path d="M9 10h6M9 14h4" />
-    </svg>
-  );
-}
 
 export function TimesheetButton({
   placement = "header",
@@ -64,7 +55,7 @@ export function TimesheetButton({
       aria-label="Табель"
       aria-current={active ? "page" : undefined}
     >
-      <IconClipboard />
+      <IconClipboardList size={ICON_SIZE.lg} />
       {unseen > 0 ? (
         <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-caption font-semibold leading-none text-[var(--accent-ink)]">
           {unseen > 99 ? "99" : unseen}

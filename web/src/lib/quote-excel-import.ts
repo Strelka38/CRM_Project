@@ -1261,7 +1261,7 @@ function parseGolovaWorkbook(
     meta.date = dateFromFilename(opts.fileName);
   }
 
-  const structure =
+  const structure: QuoteStructurePayload =
     sheets.length > 1
       ? structureFromHallSheets(sheets)
       : sheets[0]
@@ -1290,7 +1290,10 @@ export async function parseArtemWorkbook(
   },
 ): Promise<ParsedExcelQuote> {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(Buffer.from(input));
+  const bytes =
+    input instanceof ArrayBuffer ? Buffer.from(input) : Buffer.from(input);
+  // exceljs types its Buffer as an ArrayBuffer; at runtime it takes a Node Buffer.
+  await wb.xlsx.load(bytes as unknown as Parameters<typeof wb.xlsx.load>[0]);
   const useGolova =
     opts?.source === "golova" ||
     (opts?.source !== "excel" && isGolovaWorkbook(wb));

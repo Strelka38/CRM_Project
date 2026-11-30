@@ -88,10 +88,15 @@ export function FreelancerEditor({ freelancerId }: { freelancerId: string }) {
   );
 
   async function load() {
-    const [fRes, sRes] = await Promise.all([
-      fetch(`/api/freelancers/${freelancerId}`),
-      fetch("/api/specialties"),
-    ]);
+    await applyFreelancer(
+      await Promise.all([
+        fetch(`/api/freelancers/${freelancerId}`),
+        fetch("/api/specialties"),
+      ]),
+    );
+  }
+
+  async function applyFreelancer([fRes, sRes]: Response[]) {
     if (!fRes.ok) {
       setError("Фрилансер не найден");
       setFreelancer(null);
@@ -111,8 +116,10 @@ export function FreelancerEditor({ freelancerId }: { freelancerId: string }) {
   }
 
   useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void Promise.all([
+      fetch(`/api/freelancers/${freelancerId}`),
+      fetch("/api/specialties"),
+    ]).then(applyFreelancer);
   }, [freelancerId]);
 
   async function saveProfile() {
@@ -210,7 +217,7 @@ export function FreelancerEditor({ freelancerId }: { freelancerId: string }) {
         >
           ← Назад
         </button>
-        <h1 className="font-display text-center text-2xl uppercase tracking-wide md:text-3xl">
+        <h1 className="font-display text-center text-2xl md:text-3xl">
           Профиль фрилансера
         </h1>
         <button
@@ -320,7 +327,7 @@ export function FreelancerEditor({ freelancerId }: { freelancerId: string }) {
           className="data-table-shell overflow-x-auto p-2"
         >
           <table className="data-table data-table--editable w-full min-w-[560px] text-sm">
-            <thead className="text-xs uppercase text-[var(--muted)]">
+            <thead className="ui-label">
               <tr>
                 <th data-col="name" data-label="Специальность" className="px-2 py-1 text-left">Специальность</th>
                 <th data-col="hour" data-label="Ставка час" className="px-2 py-1 text-right">Ставка час</th>
@@ -424,7 +431,7 @@ export function FreelancerEditor({ freelancerId }: { freelancerId: string }) {
         ) : (
           <TableColumns tableId="freelancer.assignments" className="data-table-shell overflow-x-auto">
             <table className="data-table w-full min-w-[720px] text-sm">
-              <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+              <thead className="bg-[var(--table-head)] text-xs text-[var(--muted)] font-medium">
                 <tr>
                   <SortableTh
                     label="КП"

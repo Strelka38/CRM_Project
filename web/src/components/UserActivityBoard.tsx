@@ -78,7 +78,7 @@ export function UserActivityBoard() {
     };
   }, []);
 
-  const users = board?.users ?? [];
+  const users = useMemo(() => board?.users ?? [], [board]);
   const onlineCount = users.filter((user) => isOnline(user.lastSeenAt, now)).length;
   const listed = useMemo(() => {
     const rows = users.filter((user) => {
@@ -110,7 +110,7 @@ export function UserActivityBoard() {
   return (
     <div className="w-full px-4 py-6 md:px-6">
       <header className="mb-8">
-        <p className="text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+        <p className="ui-label">
           База данных
         </p>
         <h1 className="mt-1 text-2xl font-medium tracking-tight md:text-3xl">
@@ -182,7 +182,7 @@ export function UserActivityBoard() {
 
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left text-sm">
-                <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+                <thead className="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)]">
                   <tr>
                     <th className="px-3 py-2 font-medium">Сотрудник</th>
                     <th className="px-3 py-2 font-medium">Сеть</th>
@@ -395,7 +395,7 @@ function UnreadList({
 }) {
   return (
     <div className="mt-2">
-      <p className="text-xs uppercase tracking-[0.08em] text-[var(--muted)]">{label}</p>
+      <p className="ui-label">{label}</p>
       {titles.length === 0 ? (
         <p className="mt-1 text-[var(--muted)]">{empty}</p>
       ) : (

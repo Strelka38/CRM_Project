@@ -8,6 +8,18 @@ import {
   type ReactNode,
 } from "react";
 import { ActionSheet, Button, type ActionSheetGroup } from "@/components/ui";
+import {
+  ICON_SIZE,
+  IconCopy,
+  IconDeviceFloppy,
+  IconDots,
+  IconFile,
+  IconFolder,
+  IconId,
+  IconPencil,
+  IconTrash as TrashGlyph,
+  IconUpload,
+} from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 
 const ICON_BTN =
@@ -64,134 +76,21 @@ export function DirectoryIconButton({
   );
 }
 
-export function IconPlusPerson() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <circle cx="12" cy="8" r="3.2" />
-      <path d="M5.5 19.2c1.6-3 4-4.4 6.5-4.4s4.9 1.4 6.5 4.4" />
-    </svg>
-  );
-}
-
-export function IconPlusFolder() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <path d="M3 7.5V6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8.5" />
-    </svg>
-  );
-}
-
+/* Прежние имена и размеры для CalculationEditor, пока он не перешёл на ui/icons. */
 export function IconPlusDoc() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <path d="M7 3.5h7.5L19.5 9v11A1.5 1.5 0 0 1 18 21.5H7A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5Z" />
-      <path d="M14.5 3.5V9h5" />
-    </svg>
-  );
+  return <IconFile size={ICON_SIZE.bar} />;
 }
 
 export function IconTrash() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <path d="M4 7h16" />
-      <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-      <path d="M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13" />
-      <path d="M10 11v6M14 11v6" />
-    </svg>
-  );
-}
-
-export function IconCopy() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <rect x="8" y="8" width="12" height="12" rx="2" />
-      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
-    </svg>
-  );
-}
-
-export function IconCard() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-      <path d="M7 3.5h10a3.5 3.5 0 0 1 3.5 3.5v7A3.5 3.5 0 0 1 17 17.5h-3.2L12 21l-1.8-3.5H7A3.5 3.5 0 0 1 3.5 14V7A3.5 3.5 0 0 1 7 3.5Z" />
-      <circle cx="12" cy="8" r="0.9" fill="currentColor" stroke="none" />
-      <path d="M12 11v4" />
-    </svg>
-  );
-}
-
-export function IconKey() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-      <circle cx="8" cy="14" r="3.2" />
-      <path d="M11 14h9v3M17 14v3" />
-    </svg>
-  );
+  return <TrashGlyph size={ICON_SIZE.bar} />;
 }
 
 export function IconSave() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-      <path d="M5 5h11l3 3v11H5V5Z" />
-      <path d="M8 5v5h8V5M8 19v-5h8v5" />
-    </svg>
-  );
+  return <IconDeviceFloppy size={ICON_SIZE.lg} />;
 }
 
 export function IconEdit() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-      <path d="M4 20h4L19 9l-4-4L4 16v4Z" />
-      <path d="M13.5 6.5 17.5 10.5" />
-    </svg>
-  );
-}
-
-export function IconTemplate() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <path d="M7 3.5h7.5L19.5 9v11A1.5 1.5 0 0 1 18 21.5H7A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5Z" />
-      <path d="M14.5 3.5V9h5M9 13h6M9 16.5h4" />
-    </svg>
-  );
-}
-
-export function IconExcel() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <path d="M7 3.5h7.5L19.5 9v11A1.5 1.5 0 0 1 18 21.5H7A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5Z" />
-      <path d="M14.5 3.5V9h5" />
-      <path d="m9 13.5 2.4 3.5L9 20.5M14.5 13.5 12.1 17l2.4 3.5" />
-    </svg>
-  );
-}
-
-export function IconCheck() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
-      <path d="m5 13 4.5 4.5L19 7" />
-    </svg>
-  );
-}
-
-export function IconSeed() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <ellipse cx="12" cy="7" rx="7" ry="3" />
-      <path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7" />
-      <path d="M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5" />
-    </svg>
-  );
-}
-
-function ExportIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <path d="M12 3v12" />
-      <path d="m8 7 4-4 4 4" />
-      <path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" />
-    </svg>
-  );
+  return <IconPencil size={ICON_SIZE.lg} />;
 }
 
 export function DirectoryAddButton({
@@ -216,7 +115,7 @@ export function DirectoryAddButton({
         "relative rounded-md p-1.5 text-[var(--muted)] transition-colors hover:bg-[var(--header-hover)] hover:text-[var(--ink)] disabled:opacity-40",
       )}
     >
-      {icon ?? <IconPlusFolder />}
+      {icon ?? <IconFolder size={ICON_SIZE.bar} />}
       <PlusBadge />
     </button>
   );
@@ -248,7 +147,7 @@ export function DirectorySelectionActions({
           disabled={disabled}
           onClick={onDelete}
         >
-          <IconTrash />
+          <TrashGlyph size={ICON_SIZE.bar} />
         </DirectoryIconButton>
       ) : null}
       {onCopy ? (
@@ -258,7 +157,7 @@ export function DirectorySelectionActions({
           onClick={onCopy}
           className="text-[var(--ink)]"
         >
-          <IconCopy />
+          <IconCopy size={ICON_SIZE.bar} />
         </DirectoryIconButton>
       ) : null}
     </div>
@@ -320,7 +219,7 @@ export function DirectoryCsvMenu({
         onClick={() => setOpen((v) => !v)}
         className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--header-hover)] hover:text-[var(--ink)]"
       >
-        <ExportIcon />
+        <IconUpload size={ICON_SIZE.bar} />
       </button>
       {open ? (
         <div className="absolute right-0 z-30 mt-1 min-w-56 rounded-md border border-[var(--line)] bg-[var(--panel)] py-1 shadow-lg">
@@ -366,16 +265,6 @@ export function DirectoryCsvMenu({
         </div>
       ) : null}
     </div>
-  );
-}
-
-function IconKebab() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden>
-      <circle cx="5" cy="12" r="1.6" />
-      <circle cx="12" cy="12" r="1.6" />
-      <circle cx="19" cy="12" r="1.6" />
-    </svg>
   );
 }
 
@@ -478,7 +367,7 @@ export function DirectoryMobileBar({
         aria-label="Ещё действия"
         onClick={() => setSheetOpen(true)}
       >
-        <IconKebab />
+        <IconDots size={ICON_SIZE.lg} />
       </Button>
     ) : null;
 
@@ -574,7 +463,7 @@ export function DirectoryCardLink({
       aria-label={label}
       className="inline-flex rounded-md p-1 text-[var(--accent)] hover:bg-[var(--header-hover)]"
     >
-      <IconCard />
+      <IconId size={ICON_SIZE.lg} />
     </Link>
   );
 }

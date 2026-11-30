@@ -416,7 +416,10 @@ export function RequestsView() {
   const [openingProject, setOpeningProject] = useState(false);
 
   async function load() {
-    const res = await fetch("/api/requests");
+    await applyRequests(await fetch("/api/requests"));
+  }
+
+  async function applyRequests(res: Response) {
     if (!res.ok) return;
     const data = (await res.json()) as { requests: RequestRow[]; managers?: Manager[] };
     setRows(data.requests);
@@ -424,7 +427,7 @@ export function RequestsView() {
   }
 
   useEffect(() => {
-    void load();
+    void fetch("/api/requests").then(applyRequests);
   }, []);
 
   async function submit(event: FormEvent) {

@@ -86,9 +86,11 @@ export function DateRangePicker({
   const calRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
+  const [prevInline, setPrevInline] = useState(inline);
+  if (prevInline !== inline) {
+    setPrevInline(inline);
     if (inline) setOpen(true);
-  }, [inline]);
+  }
 
   function closePopup() {
     if (inline) return;
@@ -257,7 +259,7 @@ export function DateRangePicker({
         </button>
       </div>
 
-      <div className="grid grid-cols-7 gap-px text-center text-caption uppercase tracking-wide text-[var(--muted)]">
+      <div className="grid grid-cols-7 gap-px text-center text-caption text-[var(--muted)]">
         {WEEKDAYS.map((w) => (
           <div key={w} className="py-0.5">
             {w}

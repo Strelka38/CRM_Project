@@ -1,0 +1,216 @@
+import assert from "node:assert/strict";
+import { emptyAmounts } from "@/lib/quote-calculation";
+import {
+  companyExpenses,
+  costPositions,
+  displayTotals,
+  extraExpensesTotal,
+  freelanceTotal,
+  laborPercent,
+  lineCost,
+  linesCogsTotal,
+  localStaffTotals,
+  rentalTotal,
+  staffLaborTotal,
+  staffMontageTotal,
+  staffPayableTotal,
+} from "./totals";
+import type {
+  AssignmentRow,
+  CalculationTotals,
+  ExpenseRow,
+  LineRow,
+} from "./types";
+
+function line(over: Partial<LineRow> = {}): LineRow {
+  return {
+    id: "l1",
+    name: "Пульт",
+    type: "ITEM",
+    lineTotal: 3000,
+    costTotal: 1800,
+    margin: 1200,
+    costOverride: null,
+    catalogOwners: ["SHOW_MASTER"],
+    owners: ["SHOW_MASTER"],
+    ownersCustom: false,
+    mode: "SHARE",
+    amounts: emptyAmounts(),
+    hasOverride: false,
+    ...over,
+  };
+}
+
+function person(over: Partial<AssignmentRow> = {}): AssignmentRow {
+  return {
+    id: "a1",
+    userId: "u1",
+    userName: "Иванов",
+    specialtyId: "s1",
+    specialtyName: "Звукорежиссёр",
+    kind: "EVENT",
+    payMode: "SHIFT",
+    hours: null,
+    owners: [],
+    isFreelancer: false,
+    basePay: 5000,
+    defaultBase: 5000,
+    rateOverride: null,
+    bonus: 1000,
+    montageAmount: 0,
+    pay: 6000,
+    ...over,
+  };
+}
+
+function expense(over: Partial<ExpenseRow> = {}): ExpenseRow {
+  return {
+    name: "Транспорт",
+    amount: 500,
+    mode: "SHARE",
+    company: null,
+    owners: [],
+    amounts: emptyAmounts(),
+    payeeKind: "NONE",
+    userId: null,
+    sortOrder: 0,
+    ...over,
+  };
+}
+
+function calc(over: Partial<CalculationTotals> = {}): CalculationTotals {
+  return {
+    subtotal: 3000,
+    discount: 0,
+    payable: 3000,
+    expensesTotal: 0,
+    netTotal: 0,
+    sharesCustom: false,
+    unassignedRevenue: 0,
+    autoShares: [],
+    breakdown: [],
+    ...over,
+  };
+}
+
+// Закуп: override важнее каталога, отрицательный не уменьшает закуп
+assert.equal(lineCost(line()), 1800);
+assert.equal(lineCost(line({ costOverride: 0 })), 0);
+assert.equal(lineCost(line({ costOverride: 2000 })), 2000);
+assert.equal(linesCogsTotal([line(), line({ id: "l2", costTotal: -50 })]), 1800);
+
+// Позиции с закупом: passthrough без своего закупа целиком уходит в расход
+assert.deepEqual(
+  costPositions([
+    line(),
+    line({ id: "pass", costSource: "passthrough", costTotal: 900 }),
+    line({ id: "pass-own", costSource: "passthrough", costOverride: 400, lineTotal: 300 }),
+    line({ id: "free", costTotal: 0 }),
+    line({
+      id: "split",
+      name: "",
+      mode: "AMOUNT",
+      costTotal: 100.4,
+      lineTotal: 99.6,
+      amounts: { SHOW_MASTER: 0, DIAKOM: 60, NE_EVENT: 40 },
+    }),
+  ]),
+  [
+    { id: "l1", name: "Пульт", cost: 1800, diff: 1200, owners: ["SHOW_MASTER"] },
+    { id: "pass-own", name: "Пульт", cost: 400, diff: -100, owners: ["SHOW_MASTER"] },
+    { id: "split", name: "Позиция", cost: 100, diff: 0, owners: ["DIAKOM", "NE_EVENT"] },
+  ],
+);
+
+// ЗП штата — без фриланса и монтажников; монтажники целиком в монтажные
+const staff = [
+  person(),
+  person({ id: "a2", userId: "u2", isFreelancer: true, basePay: 4000, bonus: 500, montageAmount: 300 }),
+  person({ id: "a3", userId: "u3", kind: "MOUNT", basePay: 3000, bonus: 0, pay: 3000, montageAmount: 200, demontageAmount: 100 }),
+  person({ id: "a4", userId: "u1", montageAmount: 700, demontageAmount: 50, bonus: -10, basePay: 2000 }),
+];
+assert.equal(staffLaborTotal(staff), 5000 + 1000 + 2000);
+assert.equal(staffMontageTotal(staff), 3000 + 200 + 100 + 700 + 50);
+assert.equal(freelanceTotal(staff), 4000 + 500 + 300);
+assert.equal(
+  staffPayableTotal(staff),
+  6000 + 4800 + 3300 + 2750,
+);
+assert.deepEqual(localStaffTotals(staff), {
+  labor: 8000,
+  montage: 4050,
+  payable: 16850,
+  freelance: 4800,
+});
+
+// Доля в ЗП: один знак после запятой, без ЗП — ноль
+assert.equal(laborPercent({ basePay: 5000, bonus: 1000 }, 8000), 75);
+assert.equal(laborPercent({ basePay: 1000, bonus: 0 }, 3000), 33.3);
+assert.equal(laborPercent({ basePay: 1000, bonus: 0 }, 0), 0);
+
+// Аренда — один раз на человека, последняя строка выигрывает
+assert.equal(
+  rentalTotal([
+    person({ userId: "u1", rentalAmount: 1000 }),
+    person({ id: "a2", userId: "u1", rentalAmount: 1500 }),
+    person({ id: "a3", userId: "u2", rentalAmount: 200 }),
+    person({ id: "a4", userId: "", rentalAmount: 999 }),
+  ]),
+  1700,
+);
+
+assert.equal(extraExpensesTotal([expense(), expense({ amount: -100 }), expense({ amount: 250 })]), 750);
+
+assert.equal(companyExpenses(undefined), 0);
+assert.equal(
+  companyExpenses({ cogs: 100, expenses: 20, laborCost: 3, montageCost: 4, agency: 5 }),
+  132,
+);
+
+// Выручка — только маржа: клиент 3000, закуп 1800 → 1200; закуп не вычитается повторно
+{
+  const lines = [line()];
+  const assignments = [person()];
+  const totals = displayTotals({
+    calc: calc(),
+    lines,
+    expenses: [expense()],
+    assignments,
+    autoExpenses: [],
+    agency: {
+      rate: 0.05,
+      total: 60,
+      deductedTotal: 40,
+      incomeOnlyTotal: 20,
+      managerOwners: [],
+      byCompany: [],
+    },
+    staff: localStaffTotals(assignments),
+    linesCogs: linesCogsTotal(lines),
+  });
+  assert.equal(totals.cogs, 1800);
+  assert.equal(totals.margin, 1200);
+  assert.equal(totals.laborTotal, 6000);
+  assert.equal(totals.netTotal, 3000 - 1800 - 500 - 0 - 6000 - 0 - 40);
+  assert.equal(totals.projectExpenses, 1800 + 500 + 6000 + 60);
+  assert.equal(totals.rentability, Math.round((1200 / 8360) * 100) / 100);
+}
+
+// Пока строк и назначений нет — серверные итоги
+{
+  const totals = displayTotals({
+    calc: calc({ payable: 10000, cogsTotal: 4000, laborTotal: 1000, montageTotal: 500 }),
+    lines: [],
+    expenses: [],
+    assignments: [],
+    autoExpenses: [{ name: "Фрилансер", amount: 700, owners: [] }],
+    agency: undefined,
+    staff: localStaffTotals([]),
+    linesCogs: 0,
+  });
+  assert.equal(totals.cogs, 4000);
+  assert.equal(totals.margin, 6000);
+  assert.equal(totals.freelance, 700);
+  assert.equal(totals.netTotal, 10000 - 4000 - 700 - 1000 - 500);
+  assert.equal(totals.agencyTotal, 0);
+}

@@ -1,4 +1,5 @@
-import { cn } from "@/lib/cn";
+import type { ReactNode } from "react";
+import { cn } from "./cn";
 import {
   LIFECYCLE_LABELS,
   type LifecycleStatus,
@@ -10,6 +11,9 @@ export {
   lifecycleLabel,
   type LifecycleStatus,
 } from "@/lib/lifecycle";
+
+const BADGE_BASE =
+  "inline-flex h-5 shrink-0 items-center gap-1 whitespace-nowrap rounded-[var(--radius-xs)] px-1.5 text-caption font-medium";
 
 const lifecycleStyles: Record<LifecycleStatus, string> = {
   CALCULATED:
@@ -39,13 +43,7 @@ export function StatusBadge({
   className?: string;
 }) {
   return (
-    <span
-      className={cn(
-        "inline-flex h-5 items-center rounded-[var(--radius-sm)] px-2 text-caption font-medium tracking-wide",
-        lifecycleStyles[status],
-        className,
-      )}
-    >
+    <span className={cn(BADGE_BASE, lifecycleStyles[status], className)}>
       {label ?? LIFECYCLE_LABELS[status]}
     </span>
   );
@@ -53,4 +51,27 @@ export function StatusBadge({
 
 export function lifecycleColor(status: LifecycleStatus) {
   return lifecycleColors[status];
+}
+
+export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger";
+
+const toneStyles: Record<BadgeTone, string> = {
+  neutral: "bg-[var(--panel-muted)] text-[var(--muted)]",
+  accent: "bg-[var(--selected)] text-[var(--accent-text)]",
+  success: "bg-[var(--success)]/15 text-[var(--success)]",
+  warning: "bg-[var(--warning)]/15 text-[var(--warning)]",
+  danger: "bg-[var(--danger)]/15 text-[var(--danger)]",
+};
+
+/** Метка-состояние: короткий текст на тонком тоне, без рамки и без таблетки. */
+export function Badge({
+  tone = "neutral",
+  className,
+  children,
+}: {
+  tone?: BadgeTone;
+  className?: string;
+  children: ReactNode;
+}) {
+  return <span className={cn(BADGE_BASE, toneStyles[tone], className)}>{children}</span>;
 }

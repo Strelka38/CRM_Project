@@ -16,12 +16,15 @@ import {
   DirectoryCsvMenu,
   DirectoryMobileBar,
   DirectorySelectionActions,
-  IconPlusDoc,
-  IconPlusPerson,
   downloadCsvExport,
   postBulkAction,
   uploadCsvImport,
 } from "@/components/DirectoryToolbar";
+import {
+  ICON_SIZE,
+  IconFile,
+  IconUser,
+} from "@/components/ui/icons";
 import { LegalCardImport } from "@/components/LegalCardImport";
 import { cn } from "@/lib/cn";
 import { useRememberedState } from "@/lib/use-view-memory";
@@ -201,7 +204,7 @@ export function ClientsAdmin() {
   return (
     <div className="w-full px-4 py-6 md:px-6">
       <header className="animate-fade-up mb-5 md:mb-8">
-        <p className="text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+        <p className="ui-label">
           База данных
         </p>
         <h1 className="mt-1 text-2xl font-medium tracking-tight md:text-3xl">
@@ -229,13 +232,13 @@ export function ClientsAdmin() {
                 {
                   label: "Клиент вручную",
                   hint: "Компания, контакт, телефон",
-                  icon: <IconPlusPerson />,
+                  icon: <IconUser size={ICON_SIZE.bar} />,
                   onSelect: () => setShowCreate(true),
                 },
                 {
                   label: "Из карточки предприятия",
                   hint: "Распознать реквизиты из файла",
-                  icon: <IconPlusDoc />,
+                  icon: <IconFile size={ICON_SIZE.bar} />,
                   onSelect: () => setShowCardImport(true),
                 },
               ],
@@ -257,12 +260,12 @@ export function ClientsAdmin() {
         <div className="hidden w-full items-center gap-2 border-b border-[var(--line)] px-4 py-3 md:flex">
           <DirectoryAddButton
             title="+ Клиент"
-            icon={<IconPlusPerson />}
+            icon={<IconUser size={ICON_SIZE.bar} />}
             onClick={() => setShowCreate((v) => !v)}
           />
           <DirectoryAddButton
             title="Карточка предприятия"
-            icon={<IconPlusDoc />}
+            icon={<IconFile size={ICON_SIZE.bar} />}
             onClick={() => setShowCardImport((v) => !v)}
           />
           <input
@@ -484,7 +487,7 @@ export function ClientsAdmin() {
           className="data-table-shell hidden overflow-x-auto md:block"
         >
           <table className="data-table w-full text-left text-sm">
-            <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+            <thead className="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)]">
               <tr>
                 <th className="w-10 px-3 py-2 text-left">
                   <input

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   CategorySelect,
   type CategoryOption,
@@ -8,7 +8,7 @@ import {
 import { type PickedCatalogItem } from "@/components/CatalogPicker";
 import { QuoteCatalogSidebar } from "@/components/QuoteCatalogSidebar";
 import { formatMoney } from "@/lib/format";
-import { TableColumns } from "@/components/ui";
+import { TableColumns, useNotify } from "@/components/ui";
 
 type KitComponentRow = {
   catalogItemId: string;
@@ -53,10 +53,21 @@ export function KitEditorModal({
   const [showInCatalog, setShowInCatalog] = useState(false);
   const [components, setComponents] = useState<KitComponentRow[]>([]);
   const [saving, setSaving] = useState(false);
+  const notify = useNotify();
 
-  useEffect(() => {
-    if (!open) return;
-    if (kit) {
+  const [formSource, setFormSource] = useState<{
+    open: boolean;
+    kit: Props["kit"];
+    categoryId: string | null;
+  } | null>(null);
+  if (
+    !formSource ||
+    formSource.open !== open ||
+    formSource.kit !== kit ||
+    formSource.categoryId !== categoryId
+  ) {
+    setFormSource({ open, kit, categoryId });
+    if (open && kit) {
       setName(kit.name);
       setSelectedCategoryId(kit.categoryId || categoryId || "");
       setShowInCatalog(kit.showInCatalog === true);
@@ -68,13 +79,13 @@ export function KitEditorModal({
           price: c.catalogItem.basePrice,
         })),
       );
-    } else {
+    } else if (open) {
       setName("");
       setSelectedCategoryId(categoryId || "");
       setShowInCatalog(false);
       setComponents([]);
     }
-  }, [open, kit, categoryId]);
+  }
 
   const currentQtyByItem = useMemo(
     () => new Map(components.map((c) => [c.catalogItemId, c.qty])),
@@ -128,11 +139,13 @@ export function KitEditorModal({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        alert(
-          typeof data.error === "string"
-            ? data.error
-            : "Не удалось сохранить комплект",
-        );
+        notify({
+          title:
+            typeof data.error === "string"
+              ? data.error
+              : "Не удалось сохранить комплект",
+          tone: "danger",
+        });
         return;
       }
       onSaved();
@@ -185,7 +198,7 @@ export function KitEditorModal({
           <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--bg)]/45 p-3">
             <div className="grid shrink-0 gap-3 xl:grid-cols-2">
               <label className="block">
-                <span className="text-caption uppercase text-[var(--muted)]">
+                <span className="ui-label">
                   Название
                 </span>
                 <input
@@ -208,7 +221,7 @@ export function KitEditorModal({
                 />
               ) : categoryPath ? (
                 <div className="text-sm">
-                  <span className="text-caption uppercase text-[var(--muted)]">
+                  <span className="ui-label">
                     Раздел / подраздел
                   </span>
                   <p className="field mt-1">{categoryPath}</p>
@@ -242,7 +255,7 @@ export function KitEditorModal({
                   <col className="w-28" />
                   <col className="w-12" />
                 </colgroup>
-                <thead className="sticky top-0 z-[1] bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+                <thead className="sticky top-0 z-[1] bg-[var(--table-head)] text-xs text-[var(--muted)] font-medium">
                   <tr>
                     <th data-col="name" data-label="Комплектующая позиция" className="px-3 py-2 text-left">Комплектующая позиция</th>
                     <th data-col="qty" data-label="Кол-во" className="px-2 py-2">Кол-во</th>

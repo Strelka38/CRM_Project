@@ -26,6 +26,7 @@ export type AssignmentLike = {
   payMode: "SHIFT" | "HOURLY";
   hours: number | null;
   rateOverride: number | null;
+  payCoef?: number | null;
   bonus?: number | null;
   montageAmount?: number | null;
   demontageAmount?: number | null;
@@ -77,7 +78,12 @@ export function isVacantAssignment(a: {
   return !a.userId && !a.isFreelancer;
 }
 
-export function assignmentDisplayName(a: AssignmentLike): string {
+export function assignmentDisplayName(a: {
+  isFreelancer?: boolean | null;
+  userId?: string | null;
+  freelancerName?: string | null;
+  user?: { name?: string; firstName?: string; lastName?: string } | null;
+}): string {
   if (isVacantAssignment(a)) return "";
   if (isFreelancerAssignment(a) || !a.userId) {
     const name = (a.freelancerName || "").trim();
@@ -119,6 +125,7 @@ export function serializeAssignmentPay(a: AssignmentLike) {
     payMode: a.payMode,
     hours: a.hours,
     rateOverride: a.rateOverride,
+    payCoef: a.payCoef,
     hourlyRate: rates.hourlyRate,
     shiftRate: rates.shiftRate,
     bonus,
@@ -134,8 +141,10 @@ export function serializeAssignmentPay(a: AssignmentLike) {
     payMode: a.payMode,
     hours: a.hours,
     rateOverride: a.rateOverride,
+    payCoef: a.payCoef ?? null,
     bonus,
     montageAmount: Math.max(0, Number(a.montageAmount) || 0),
+    demontageAmount: Math.max(0, Number(a.demontageAmount) || 0),
     isFreelancer: Boolean(a.isFreelancer),
     freelancerName: a.freelancerName || "",
     owners,

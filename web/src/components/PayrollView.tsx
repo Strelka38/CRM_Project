@@ -403,9 +403,6 @@ function PayrollDashboard({
     (data.confirmedAgencyTotal ?? 0) > 0 ||
     (data.pendingAgencyTotal ?? 0) > 0;
 
-  const assignmentsTotal = data.confirmedAssignmentsTotal ?? 0;
-  const montageTotal = data.confirmedMontageTotal ?? 0;
-  const agencyTotal = data.confirmedAgencyTotal ?? 0;
   const grandTotal = payrollGrandTotal(data.monthlySalary ?? 0, data.estimatedSalary ?? 0);
   const { slices: composition, eventRows } = useMemo(
     () => payrollChartModel(data),
@@ -475,9 +472,6 @@ function PayrollDashboard({
     <div className="mx-auto max-w-6xl px-3 py-3 md:px-6 md:py-6">
       <header className="mb-3 flex items-end justify-between gap-3 md:mb-6">
         <div className="min-w-0">
-          <p className="hidden font-mono text-caption uppercase tracking-[0.1em] text-[var(--muted)] md:block">
-            CRM
-          </p>
           <h1 className="text-xl font-medium tracking-tight text-[var(--ink)] md:mt-1 md:text-[length:var(--fs-h1)] md:leading-[var(--lh-h1)]">
             Моя зарплата
           </h1>
@@ -487,11 +481,11 @@ function PayrollDashboard({
           </p>
         </div>
         <div className="min-w-0 shrink-0 text-right">
-          <p className="hidden text-caption uppercase tracking-[0.12em] text-[var(--muted)] md:block">
+          <p className="hidden text-dense font-medium text-[var(--muted)] md:block">
             Итого
           </p>
           <p className="flex items-baseline justify-end gap-2 text-2xl font-medium tracking-tight text-[var(--accent-deep)] tabular-nums md:text-4xl">
-            <span className="text-caption uppercase tracking-[0.12em] text-[var(--muted)] md:hidden">
+            <span className="text-caption font-medium tracking-normal text-[var(--muted)] md:hidden">
               Итого
             </span>
             {formatMoney(grandTotal)}
@@ -724,9 +718,7 @@ function KpiCard({
     share && share > 0 ? Math.round((value / share) * 100) : null;
   return (
     <Card className="p-3 md:p-5">
-      <p className="text-caption uppercase tracking-[0.12em] text-[var(--muted)] md:text-xs md:tracking-[0.15em]">
-        {label}
-      </p>
+      <p className="ui-label">{label}</p>
       <p className="mt-0.5 text-xl font-medium tracking-tight tabular-nums md:mt-1 md:text-3xl">
         {formatMoney(value)}
       </p>
@@ -809,7 +801,7 @@ function Section({
             className="data-table-shell hidden overflow-x-auto md:block"
           >
             <table className="data-table w-full min-w-[600px] text-sm">
-            <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+            <thead className="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)]">
               <tr>
                 <SortableTh
                   label="Мероприятие"
@@ -960,9 +952,7 @@ function ReimbSection({
 function ReimbList({ heading, rows }: { heading: string; rows: ReimbRow[] }) {
   return (
     <div className="px-4 py-3">
-      <p className="text-caption uppercase tracking-wider text-[var(--muted)]">
-        {heading}
-      </p>
+      <p className="ui-label">{heading}</p>
       <ul className="mt-2 space-y-1.5">
         {rows.map((r) => (
           <li
@@ -1058,7 +1048,7 @@ function AgencySection({
             className="data-table-shell hidden overflow-x-auto md:block"
           >
           <table className="data-table w-full min-w-[560px] text-sm">
-            <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+            <thead className="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)]">
               <tr>
                 <SortableTh
                   label="Мероприятие"

@@ -20,8 +20,8 @@ if [[ ! -f "$IMAGE_TAR" ]]; then
     echo "Образ в корне не найден — беру $IMAGE_TAR"
   else
     echo "Нет образа: $IMAGE_TAR" >&2
-    echo "Сначала: DOCKER_BUILDKIT=1 docker build --platform linux/amd64 -t crm-app:latest -f Dockerfile ." >&2
-    echo "Потом:   docker save crm-app:latest | gzip -1 > crm-app.tar.gz" >&2
+    echo "Сначала: ./scripts/docker-build-export.sh" >&2
+    echo "         (npm run check → сборка linux/amd64 с проверкой типов → crm-app.tar.gz)" >&2
     exit 1
   fi
 fi

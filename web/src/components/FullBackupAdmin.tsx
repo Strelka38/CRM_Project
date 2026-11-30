@@ -23,6 +23,17 @@ function formatWhen(iso: string) {
   return d.toLocaleString("ru-RU");
 }
 
+async function fetchBackups(): Promise<FullBackupListItem[]> {
+  const res = await fetch("/api/database/full-backup", {
+    credentials: "same-origin",
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || "Не удалось получить список снимков");
+  }
+  return Array.isArray(data.backups) ? data.backups : [];
+}
+
 export function FullBackupAdmin() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -31,20 +42,13 @@ export function FullBackupAdmin() {
   const [backups, setBackups] = useState<FullBackupListItem[]>([]);
 
   const refresh = useCallback(async () => {
-    const res = await fetch("/api/database/full-backup", {
-      credentials: "same-origin",
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || "Не удалось получить список снимков");
-    }
-    setBackups(Array.isArray(data.backups) ? data.backups : []);
+    setBackups(await fetchBackups());
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    refresh()
+    fetchBackups()
+      .then(setBackups)
       .catch((err: unknown) => {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Ошибка загрузки");
@@ -56,7 +60,7 @@ export function FullBackupAdmin() {
     return () => {
       cancelled = true;
     };
-  }, [refresh]);
+  }, []);
 
   async function createSnapshot() {
     setBusy(true);

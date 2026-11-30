@@ -41,6 +41,7 @@ export function buildAssignmentLaborRows(assignments: AssignmentLike[]) {
       payMode: a.payMode,
       hours: a.hours,
       rateOverride,
+      payCoef: a.payCoef,
       hourlyRate: rates.hourlyRate,
       shiftRate: rates.shiftRate,
     });
@@ -51,6 +52,7 @@ export function buildAssignmentLaborRows(assignments: AssignmentLike[]) {
       payMode: a.payMode,
       hours: a.hours,
       rateOverride,
+      payCoef: a.payCoef,
       hourlyRate: rates.hourlyRate,
       shiftRate: rates.shiftRate,
       bonus,
@@ -70,6 +72,7 @@ export function buildAssignmentLaborRows(assignments: AssignmentLike[]) {
       vacant: !a.userId && !isFreelancerAssignment(a),
       basePay: Math.round(basePay),
       defaultBase: Math.round(defaultBase),
+      payCoef: a.payCoef ?? null,
       rateOverride,
       bonus: Math.round(bonus),
       montageAmount: Math.round(montageAmount),

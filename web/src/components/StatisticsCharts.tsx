@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Bar,
   BarChart,
@@ -18,49 +18,47 @@ import { formatMoney } from "@/lib/format";
 import { isStatsLifecycle } from "@/lib/lifecycle";
 import { OWNER_FILL } from "@/lib/event-color";
 import { useTheme } from "@/components/ThemeProvider";
+import { useIsClient } from "@/components/ui/useIsClient";
 
-function readChartColors() {
-  if (typeof window === "undefined") {
-    return {
-      revenue: "#009ee3",
-      labor: "#4db8eb",
-      profit: "#c4961a",
-      paid: "#4cb782",
-      unpaid: "#e2b203",
-      pending: "#8a8f98",
-      confirmed: "#009ee3",
-      ink: "#f4f5f6",
-      muted: "#8a8f98",
-      line: "#26272b",
-      panel: "#161719",
-      danger: "#eb5757",
-    };
+const CHART_TOKENS = {
+  revenue: "--accent",
+  labor: "--accent-deep",
+  profit: "--lifecycle-completed",
+  paid: "--success",
+  unpaid: "--warning",
+  pending: "--muted",
+  confirmed: "--accent",
+  ink: "--ink",
+  muted: "--muted",
+  line: "--line",
+  panel: "--panel",
+  danger: "--danger",
+} as const;
+
+type ChartColors = Record<keyof typeof CHART_TOKENS, string>;
+
+/* recharts пишет цвет в атрибуты SVG, где var() не работает, поэтому
+   токены читаем из вычисленных стилей. На сервере графики не рисуются. */
+function readChartColors(): ChartColors {
+  const out = {} as ChartColors;
+  const s =
+    typeof window === "undefined" ? null : getComputedStyle(document.documentElement);
+  for (const key of Object.keys(CHART_TOKENS) as (keyof ChartColors)[]) {
+    out[key] = s?.getPropertyValue(CHART_TOKENS[key]).trim() || "currentColor";
   }
-  const s = getComputedStyle(document.documentElement);
-  const get = (name: string, fallback: string) =>
-    s.getPropertyValue(name).trim() || fallback;
-  return {
-    revenue: get("--accent", "#009ee3"),
-    labor: get("--accent-deep", "#4db8eb"),
-    profit: get("--lifecycle-completed", "#c4961a"),
-    paid: get("--success", "#4cb782"),
-    unpaid: get("--warning", "#e2b203"),
-    pending: get("--muted", "#8a8f98"),
-    confirmed: get("--accent", "#009ee3"),
-    ink: get("--ink", "#f4f5f6"),
-    muted: get("--muted", "#8a8f98"),
-    line: get("--line", "#26272b"),
-    panel: get("--panel", "#161719"),
-    danger: get("--danger", "#eb5757"),
-  };
+  return out;
 }
 
 function useChartColors() {
   const { theme } = useTheme();
-  const [colors, setColors] = useState(readChartColors);
-  useEffect(() => {
-    setColors(readChartColors());
-  }, [theme]);
+  const isClient = useIsClient();
+  const [cache, setCache] = useState<{ key: string; colors: ChartColors } | null>(
+    null,
+  );
+  const key = isClient ? theme : "server";
+  if (cache?.key === key) return cache.colors;
+  const colors = readChartColors();
+  setCache({ key, colors });
   return colors;
 }
 
@@ -98,7 +96,7 @@ function MoneyTooltip({
         borderRadius: 8,
         fontSize: 12,
         color: colors.ink,
-        boxShadow: "0 8px 24px rgba(0, 0, 0, 0.25)",
+        boxShadow: "var(--shadow-overlay)",
       }}
       className="px-3 py-2"
     >
@@ -153,7 +151,7 @@ export function ProfitStructureChart({
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="h-64 min-h-[16rem] w-full">
-        <p className="mb-2 px-1 text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+        <p className="ui-label mb-2 px-1">
           Структура периода
         </p>
         <ResponsiveContainer width="100%" height="90%">
@@ -183,7 +181,7 @@ export function ProfitStructureChart({
       </div>
 
       <div className="h-64 min-h-[16rem] w-full">
-        <p className="mb-2 px-1 text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+        <p className="ui-label mb-2 px-1">
           Оплата выручки
         </p>
         {hasPayment ? (
@@ -253,7 +251,7 @@ export function ProjectsBarChart({
 
   return (
     <div className="h-72 w-full">
-      <p className="mb-2 px-1 text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+      <p className="ui-label mb-2 px-1">
         По проектам{projects.length > 12 ? " (последние 12)" : ""}
       </p>
       <ResponsiveContainer width="100%" height="90%">
@@ -341,7 +339,7 @@ export function EmployeesPayrollChart({
 
   return (
     <div className="w-full" style={{ height }}>
-      <p className="mb-2 px-1 text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+      <p className="ui-label mb-2 px-1">
         Начисления по сотрудникам
       </p>
       <ResponsiveContainer width="100%" height="90%">
@@ -442,7 +440,7 @@ function CountTooltip({
         borderRadius: 8,
         fontSize: 12,
         color: colors.ink,
-        boxShadow: "0 8px 24px rgba(0, 0, 0, 0.25)",
+        boxShadow: "var(--shadow-overlay)",
       }}
       className="px-3 py-2"
     >
@@ -492,7 +490,7 @@ export function EmployeesShiftsChart({
 
   return (
     <div className="w-full" style={{ height }}>
-      <p className="mb-2 px-1 text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+      <p className="ui-label mb-2 px-1">
         Смены по сотрудникам
       </p>
       <ResponsiveContainer width="100%" height="90%">
@@ -589,7 +587,7 @@ export function EmployeeShiftsDetailChart({
     .slice(-15)
     .map((r) => ({
       name: shortLabel(r.quote.eventName || `КП №${r.quote.proposalNumber}`, 14),
-      fullName: `${r.quote.eventName || `КП №${r.quote.proposalNumber}`} · ${r.specialty.name}`,
+      fullName: `${r.quote.eventName || `КП №${r.quote.proposalNumber}`}, ${r.specialty.name}`,
       Смены: 1,
       fill: isStatsLifecycle(r.quote.lifecycle)
         ? COLORS.confirmed
@@ -598,7 +596,7 @@ export function EmployeeShiftsDetailChart({
 
   return (
     <div className="h-64 w-full">
-      <p className="mb-2 px-1 text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+      <p className="ui-label mb-2 px-1">
         Выезды по мероприятиям{rows.length > 15 ? " (последние 15)" : ""}
       </p>
       <ResponsiveContainer width="100%" height="90%">
@@ -698,7 +696,7 @@ export function CompaniesProfitChart({
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="h-72 w-full">
-        <p className="mb-2 px-1 text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+        <p className="ui-label mb-2 px-1">
           Доходность по фирмам
         </p>
         <ResponsiveContainer width="100%" height="90%">
@@ -750,7 +748,7 @@ export function CompaniesProfitChart({
       </div>
 
       <div className="h-72 w-full">
-        <p className="mb-2 px-1 text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+        <p className="ui-label mb-2 px-1">
           Доля выручки
         </p>
         {pie.length > 0 ? (
@@ -810,7 +808,7 @@ export function EmployeeDetailChart({
     .slice(-15)
     .map((r) => ({
       name: shortLabel(r.quote.eventName || `КП №${r.quote.proposalNumber}`, 14),
-      fullName: `${r.quote.eventName || `КП №${r.quote.proposalNumber}`} · ${r.specialty.name}`,
+      fullName: `${r.quote.eventName || `КП №${r.quote.proposalNumber}`}, ${r.specialty.name}`,
       Сумма: Math.round(r.pay),
       fill: isStatsLifecycle(r.quote.lifecycle)
         ? COLORS.confirmed
@@ -819,7 +817,7 @@ export function EmployeeDetailChart({
 
   return (
     <div className="h-64 w-full">
-      <p className="mb-2 px-1 text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+      <p className="ui-label mb-2 px-1">
         Начисления по мероприятиям{rows.length > 15 ? " (последние 15)" : ""}
       </p>
       <ResponsiveContainer width="100%" height="90%">
@@ -881,7 +879,7 @@ export function PayrollCompositionChart({
 
   return (
     <div className="h-64 min-h-[16rem] w-full">
-      <p className="mb-2 px-1 text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+      <p className="ui-label mb-2 px-1">
         Из чего складывается итого
       </p>
       <ResponsiveContainer width="100%" height="90%">
@@ -955,7 +953,7 @@ export function PayrollEventsChart({
 
   return (
     <div className="w-full" style={{ height }}>
-      <p className="mb-2 px-1 text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+      <p className="ui-label mb-2 px-1">
         По мероприятиям{rows.length > 12 ? " (топ-12)" : ""}
       </p>
       <ResponsiveContainer width="100%" height="90%">

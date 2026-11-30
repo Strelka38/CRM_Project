@@ -145,9 +145,6 @@ export function DatabaseBackupAdmin() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 md:px-6">
       <header className="mb-8 animate-fade-up">
-        <p className="text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
-          CRM
-        </p>
         <h1 className="mt-1 text-3xl font-medium tracking-tight">
           Экспорт и импорт базы
         </h1>

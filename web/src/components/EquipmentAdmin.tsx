@@ -31,6 +31,43 @@ type Category = {
   _count: { items: number; children: number };
 };
 
+async function fetchCategoryTree(): Promise<Category[] | null> {
+  const res = await fetch("/api/catalog/categories?tree=1", {
+    credentials: "same-origin",
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return Array.isArray(data) ? data : null;
+}
+
+async function fetchEquipmentList(
+  search: string,
+  path: string,
+): Promise<{ items: Row[]; error: string }> {
+  try {
+    const params = new URLSearchParams();
+    if (search.trim()) params.set("q", search.trim());
+    if (path.trim()) params.set("path", path.trim());
+    const res = await fetch(`/api/equipment?${params}`, {
+      credentials: "same-origin",
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      return {
+        items: [],
+        error: data.error || `Не удалось загрузить список (${res.status})`,
+      };
+    }
+    const data = await res.json();
+    if (!Array.isArray(data)) {
+      return { items: [], error: "Некорректный ответ сервера" };
+    }
+    return { items: data, error: "" };
+  } catch {
+    return { items: [], error: "Не удалось загрузить список" };
+  }
+}
+
 export function EquipmentAdmin() {
   const [items, setItems] = useState<Row[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -46,44 +83,24 @@ export function EquipmentAdmin() {
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvMessage, setCsvMessage] = useState("");
 
+  function applyCategories(data: Category[] | null) {
+    if (data) setCategories(data);
+  }
+
+  function applyList(result: { items: Row[]; error: string }) {
+    setItems(result.items);
+    setError(result.error);
+    setLoading(false);
+  }
+
   async function loadCats() {
-    const res = await fetch("/api/catalog/categories?tree=1", {
-      credentials: "same-origin",
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (Array.isArray(data)) setCategories(data);
+    applyCategories(await fetchCategoryTree());
   }
 
   async function load(search = q, path = selectedPath) {
     setLoading(true);
     setError("");
-    try {
-      const params = new URLSearchParams();
-      if (search.trim()) params.set("q", search.trim());
-      if (path.trim()) params.set("path", path.trim());
-      const res = await fetch(`/api/equipment?${params}`, {
-        credentials: "same-origin",
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setError(data.error || `Не удалось загрузить список (${res.status})`);
-        setItems([]);
-        return;
-      }
-      const data = await res.json();
-      if (!Array.isArray(data)) {
-        setError("Некорректный ответ сервера");
-        setItems([]);
-        return;
-      }
-      setItems(data);
-    } catch {
-      setError("Не удалось загрузить список");
-      setItems([]);
-    } finally {
-      setLoading(false);
-    }
+    applyList(await fetchEquipmentList(search, path));
   }
 
   async function downloadCsv(url: string, fallbackName: string) {
@@ -230,9 +247,8 @@ export function EquipmentAdmin() {
   }
 
   useEffect(() => {
-    void loadCats();
-    void load("", "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void fetchCategoryTree().then(applyCategories);
+    void fetchEquipmentList("", "").then(applyList);
   }, []);
 
   useEffect(() => {
@@ -386,9 +402,6 @@ export function EquipmentAdmin() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 md:px-6">
       <header className="mb-8 animate-fade-up">
-        <p className="text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
-          CRM
-        </p>
         <h1 className="mt-1 text-3xl font-medium tracking-tight">Склад</h1>
         <p className="mt-1 text-sm text-[var(--muted)]">
           Типы оборудования, единицы, QR и списание. Каталог берёт остатки отсюда.
@@ -483,7 +496,7 @@ export function EquipmentAdmin() {
           ) : (
             <TableColumns tableId="equipment" className="data-table-shell overflow-x-auto">
               <table className="data-table w-full text-left text-sm">
-                <thead className="bg-[var(--panel-muted)] text-xs uppercase text-[var(--muted)]">
+                <thead className="bg-[var(--panel-muted)] text-xs text-[var(--muted)] font-medium">
                   <tr>
                     <th data-col="id" data-label="ID" className="px-3 py-2 font-medium">ID</th>
                     <th data-col="name" data-label="Название" className="px-3 py-2 font-medium">Название</th>

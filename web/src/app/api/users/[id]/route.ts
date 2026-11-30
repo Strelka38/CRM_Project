@@ -152,6 +152,7 @@ export async function GET(
           payMode: a.payMode,
           hours: a.hours,
           rateOverride: a.rateOverride,
+          payCoef: a.payCoef,
           ...rates,
         }),
         quote: a.quote,

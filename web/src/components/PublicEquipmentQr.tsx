@@ -160,7 +160,7 @@ export function PublicEquipmentQr({ token }: { token: string }) {
 
       {loggedIn && data.repairs.length > 0 ? (
         <section className="space-y-3">
-          <h2 className="text-xs uppercase text-[var(--muted)]">
+          <h2 className="ui-label">
             История поломок · {unitId}
           </h2>
           <ul className="divide-y divide-[var(--line)] rounded-lg border border-[var(--line)]">
@@ -191,7 +191,7 @@ export function PublicEquipmentQr({ token }: { token: string }) {
                 ) : null}
                 {r.resolutionComment ? (
                   <p className="whitespace-pre-wrap text-sm text-[var(--ink)]">
-                    <span className="text-xs uppercase text-[var(--muted)]">
+                    <span className="ui-label">
                       Заключение сервиса
                     </span>
                     <span className="mt-0.5 block">{r.resolutionComment}</span>

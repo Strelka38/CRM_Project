@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CATALOG_OWNERS } from "@/lib/catalog-owner";
+import { useConfirm } from "@/components/ui";
 
 type Account = {
   id: string;
@@ -46,13 +47,13 @@ const emptyAccount = (): Account => ({
 
 export function LegalEntityEditor({ entityId }: { entityId: string }) {
   const router = useRouter();
+  const confirm = useConfirm();
   const [entity, setEntity] = useState<EntityDetail | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [bust, setBust] = useState(0);
 
-  async function load() {
-    const res = await fetch(`/api/legal-entities/${entityId}`);
+  async function applyLoaded(res: Response) {
     if (!res.ok) {
       setError("Юрлицо не найдено");
       setEntity(null);
@@ -62,8 +63,7 @@ export function LegalEntityEditor({ entityId }: { entityId: string }) {
   }
 
   useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void fetch(`/api/legal-entities/${entityId}`).then(applyLoaded);
   }, [entityId]);
 
   async function save() {
@@ -133,7 +133,7 @@ export function LegalEntityEditor({ entityId }: { entityId: string }) {
   }
 
   async function removeEntity() {
-    if (!confirm("Удалить юрлицо?")) return;
+    if (!(await confirm({ title: "Удалить юрлицо?", confirmLabel: "Удалить", tone: "danger" }))) return;
     const res = await fetch(`/api/legal-entities/${entityId}`, { method: "DELETE" });
     if (!res.ok) {
       setError("Не удалось удалить");

@@ -6,8 +6,26 @@ import { DEFAULT_TIMEZONE } from "@/lib/timezone";
 /**
  * Idempotent ALTER TABLEs for prod drift (migrate history may claim
  * applied while columns are still missing).
+ *
+ * Safety net only: runs at most once per server process. New schema
+ * changes belong in Prisma migrations (`web/prisma/migrations`), not here.
+ * A failed run clears the memo so the next call can retry; per-statement
+ * errors are logged and do not fail the run.
  */
-export async function ensureQuoteSchemaColumns() {
+let quoteSchemaReady: Promise<void> | null = null;
+
+export function ensureQuoteSchemaColumns(): Promise<void> {
+  if (!quoteSchemaReady) {
+    const run = applyQuoteSchemaColumns().catch((error) => {
+      quoteSchemaReady = null;
+      throw error;
+    });
+    quoteSchemaReady = run;
+  }
+  return quoteSchemaReady;
+}
+
+async function applyQuoteSchemaColumns() {
   const statements = [
     `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "canAccessPayments" BOOLEAN NOT NULL DEFAULT false`,
     `ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "canAccessCalculations" BOOLEAN NOT NULL DEFAULT false`,

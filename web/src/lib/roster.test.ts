@@ -507,6 +507,7 @@ assert.equal(
     vacant: true,
     assignmentKind: "MOUNT",
     mountDuty: "mount",
+    zoneMark: false,
     assignmentIds: ["vac-1"],
   }),
   true,
@@ -516,6 +517,7 @@ assert.equal(
     vacant: false,
     assignmentKind: "MOUNT",
     mountDuty: "mount",
+    zoneMark: false,
     assignmentIds: ["a-m"],
   }),
   false,
@@ -525,6 +527,7 @@ assert.equal(
     vacant: true,
     assignmentKind: "EVENT",
     mountDuty: null,
+    zoneMark: false,
     assignmentIds: ["vac-2"],
   }),
   false,
@@ -752,7 +755,15 @@ assert.deepEqual(floatCols, [1, 0, 12, 1]);
   assert.deepEqual(cols, [4, 3, 0]);
 }
 
+const dutyLaneDefaults = {
+  zoneMark: false,
+  zoneId: null,
+  zoneName: null,
+  zoneSortOrder: 9999,
+  assignmentKind: "MOUNT" as const,
+};
 const vacantDemount = {
+  ...dutyLaneDefaults,
   vacant: true,
   name: "",
   role: "демонтаж",
@@ -760,6 +771,7 @@ const vacantDemount = {
   mountDuty: "demount" as const,
 };
 const filledAfterD = {
+  ...dutyLaneDefaults,
   vacant: false,
   name: "Копняев Юрий",
   role: "демонтаж",

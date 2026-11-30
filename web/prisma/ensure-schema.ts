@@ -1,5 +1,8 @@
 /**
  * Self-contained (no imports from src/) so it runs in the Docker runner image.
+ *
+ * Frozen safety net, run by docker/entrypoint.sh after `prisma migrate
+ * deploy`. New schema changes go into Prisma migrations only, never here.
  */
 import { PrismaClient } from "@prisma/client";
 

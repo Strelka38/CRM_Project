@@ -109,7 +109,7 @@ const matched = resolveImportedStaff({
   isFreelancer: false,
   rateOverride: 5000,
   owners: [],
-  userOwners: ["SHM"],
+  userOwners: ["SHOW_MASTER"],
   usersByFio,
 });
 assert.equal(matched.userId, "u-artem");
@@ -123,14 +123,14 @@ const unknown = resolveImportedStaff({
   isFreelancer: false,
   rateOverride: 8000,
   owners: [],
-  userOwners: ["DK"],
+  userOwners: ["DIAKOM"],
   usersByFio,
 });
 assert.equal(unknown.userId, null);
 assert.equal(unknown.isFreelancer, true);
 assert.equal(unknown.freelancerName, "Петров Пётр Петрович");
 assert.equal(unknown.rateOverride, 0);
-assert.deepEqual(unknown.owners, ["DK"]);
+assert.deepEqual(unknown.owners, ["DIAKOM"]);
 
 const ambiguous = resolveImportedStaff({
   mappedUserId: null,

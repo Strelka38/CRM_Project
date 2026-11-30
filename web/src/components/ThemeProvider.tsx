@@ -4,14 +4,13 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
-  useState,
+  useSyncExternalStore,
 } from "react";
 import {
   THEME_STORAGE_KEY,
   applyTheme,
-  resolveInitialTheme,
+  isTheme,
   type Theme,
 } from "@/lib/theme";
 
@@ -23,17 +22,28 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("dark");
+/* Источник правды — data-theme на <html>: его ставит THEME_BOOT_SCRIPT до
+   гидрации и applyTheme при переключении. React только подписан на атрибут. */
+function subscribe(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
+  return () => observer.disconnect();
+}
 
-  useEffect(() => {
-    const initial = resolveInitialTheme();
-    setThemeState(initial);
-    applyTheme(initial);
-  }, []);
+function readTheme(): Theme {
+  const current = document.documentElement.dataset.theme;
+  return isTheme(current) ? current : "dark";
+}
+
+const serverTheme = (): Theme => "dark";
+
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const theme = useSyncExternalStore(subscribe, readTheme, serverTheme);
 
   const setTheme = useCallback((next: Theme) => {
-    setThemeState(next);
     applyTheme(next);
     try {
       localStorage.setItem(THEME_STORAGE_KEY, next);

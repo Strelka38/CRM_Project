@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { PickedCatalogItem } from "@/components/CatalogPicker";
 import { formatMoney } from "@/lib/format";
+import { useDebouncedSearch } from "@/lib/use-debounced-search";
 
 type Props = {
   onPickItem: (item: PickedCatalogItem, qty?: number) => void;
@@ -46,34 +47,24 @@ export function CatalogQuickSearch({
 }: Props) {
   const [q, setQ] = useState("");
   const [qty, setQty] = useState("1");
-  const [items, setItems] = useState<PickedCatalogItem[]>([]);
-  const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const trimmed = q.trim();
-    if (trimmed.length < 1) {
-      setItems([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    const t = setTimeout(async () => {
+  const trimmedQ = q.trim();
+  const { items, loading } = useDebouncedSearch<PickedCatalogItem>(
+    trimmedQ ? [trimmedQ, eventDate || "", durationDays].join("\n") : "",
+    async () => {
       const params = new URLSearchParams();
-      params.set("q", trimmed);
+      params.set("q", trimmedQ);
       if (eventDate) params.set("eventDate", eventDate);
       params.set("days", String(durationDays));
       const res = await fetch(`/api/catalog/items?${params}`);
       const data: unknown = await res.json().catch(() => []);
-      setItems(res.ok && Array.isArray(data) ? (data as PickedCatalogItem[]) : []);
-      setLoading(false);
-      setHighlight(0);
-    }, 180);
-    return () => clearTimeout(t);
-  }, [q, eventDate, durationDays]);
+      return res.ok && Array.isArray(data) ? (data as PickedCatalogItem[]) : [];
+    },
+    () => setHighlight(0),
+  );
 
   const ranked = useMemo(() => {
     const trimmed = q.trim();
@@ -98,7 +89,6 @@ export function CatalogQuickSearch({
   function pick(item: PickedCatalogItem) {
     onPickItem(item, parseQty(qty));
     setQ("");
-    setItems([]);
     setOpen(false);
     inputRef.current?.focus();
   }

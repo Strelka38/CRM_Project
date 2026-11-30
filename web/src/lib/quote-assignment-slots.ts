@@ -578,7 +578,9 @@ export type SpecialtyLinkRow = {
 export function annotatePersonnelBlocks<T extends PersonnelBlockInput>(
   blocks: T[],
   specialties: SpecialtyLinkRow[],
-): T[] {
+): Array<
+  T & Pick<PersonnelBlockInput, "linkedSpecialtyId" | "linkedSpecialtyName">
+> {
   return blocks.map((block) => {
     const linked = findSpecialtyByCatalogItemId(
       block.catalogItemId,

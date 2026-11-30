@@ -80,23 +80,26 @@ export function QuoteCopySheetModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!open) return;
-    setQuery("");
+  const [prevOpen, setPrevOpen] = useState(false);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (open) {
+      setQuery("");
+      setHits([]);
+      setEventKey("");
+      setTargetId("");
+      setError("");
+    }
+  }
+  if (open && !query.trim() && (hits.length > 0 || loading)) {
     setHits([]);
-    setEventKey("");
-    setTargetId("");
-    setError("");
-  }, [open]);
+    setLoading(false);
+  }
 
   useEffect(() => {
     if (!open) return;
     const q = query.trim();
-    if (q.length < 1) {
-      setHits([]);
-      setLoading(false);
-      return;
-    }
+    if (q.length < 1) return;
     const timer = setTimeout(() => {
       setLoading(true);
       void fetch(`/api/quotes?q=${encodeURIComponent(q)}`)
@@ -123,14 +126,13 @@ export function QuoteCopySheetModal({
   const quoteOptions = (selected?.quotes ?? []).filter((hit) => hit.id !== quoteId);
   const optionKey = quoteOptions.map((hit) => hit.id).join(",");
 
-  useEffect(() => {
-    if (!selected) {
-      setTargetId("");
-      return;
-    }
-    const ids = optionKey ? optionKey.split(",") : [];
-    setTargetId((prev) => (ids.includes(prev) ? prev : (ids[0] ?? "")));
-  }, [selected, optionKey]);
+  const optionIds = optionKey ? optionKey.split(",") : [];
+  const fittedTargetId = !selected
+    ? ""
+    : optionIds.includes(targetId)
+      ? targetId
+      : (optionIds[0] ?? "");
+  if (fittedTargetId !== targetId) setTargetId(fittedTargetId);
 
   async function submit() {
     if (!targetId) return;

@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useSession } from "next-auth/react";
 import {
   CATALOG_OWNERS,
@@ -9,7 +16,7 @@ import {
 import { formatMoney } from "@/lib/format";
 import { usePermissions } from "@/components/PermissionProvider";
 import { canSeeAssignmentPay } from "@/lib/roles";
-import { Button, Modal, TableColumns } from "@/components/ui";
+import { Button, Modal, TableColumns, useConfirm } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { parseEventDate } from "@/lib/dates";
 import {
@@ -21,6 +28,7 @@ import {
   workingDayIndexesFromRange,
 } from "@/lib/quote-assignment-days";
 import { mountDutyFlags } from "@/lib/quote-assignments";
+import { countedDemontageAmount, coversBothDuties } from "@/lib/payroll";
 import { FreelancerQuickSearch } from "@/components/FreelancerQuickSearch";
 
 type Specialty = { id: string; name: string; shiftRate?: number };
@@ -69,9 +77,12 @@ type Assignment = {
   payMode: "SHIFT" | "HOURLY";
   hours: number | null;
   rateOverride: number | null;
+  payCoef?: number | null;
   hourlyRate: number;
   shiftRate: number;
   pay: number;
+  montageAmount?: number;
+  demontageAmount?: number;
   isFreelancer: boolean;
   freelancerName: string;
   owners: CatalogOwnerValue[];
@@ -166,10 +177,11 @@ function AssignmentFreelancerName({
   inputClassName?: string;
 }) {
   const [text, setText] = useState(name);
-
-  useEffect(() => {
+  const [prevName, setPrevName] = useState(name);
+  if (prevName !== name) {
+    setPrevName(name);
     setText(name);
-  }, [name]);
+  }
 
   return (
     <FreelancerQuickSearch
@@ -215,6 +227,7 @@ export function QuoteAssignments({
   onZoneWorkingDaysChange?: (zoneId: string, workingDayIndexes: number[]) => void;
   onChanged?: () => void;
 }) {
+  const confirm = useConfirm();
   const { data: session } = useSession();
   const { overrides } = usePermissions();
   const noPay =
@@ -227,7 +240,7 @@ export function QuoteAssignments({
   const [zoneList, setZoneList] = useState<QuoteZoneOption[]>(zones ?? []);
   const [eventDateText, setEventDateText] = useState(eventDate ?? "");
   const [layoutMode, setLayoutMode] = useState<"days" | "zones">("days");
-  const layoutInitRef = useRef(false);
+  const [layoutInit, setLayoutInit] = useState(false);
   const [zoneTab, setZoneTab] = useState("");
   const [mode, setMode] = useState<"staff" | "freelancer">("staff");
   const [userId, setUserId] = useState("");
@@ -263,25 +276,32 @@ export function QuoteAssignments({
     userId: string;
   } | null>(null);
   const onChangedRef = useRef(onChanged);
-  onChangedRef.current = onChanged;
+  useLayoutEffect(() => {
+    onChangedRef.current = onChanged;
+  });
 
   function notifyChanged() {
     onChangedRef.current?.();
   }
 
-  const load = useCallback(async () => {
-    const [aRes, uRes, fRes, sRes, qRes] = await Promise.all([
-      fetch(`/api/quotes/${quoteId}/assignments`),
-      canEdit ? fetch("/api/users") : Promise.resolve(null),
-      canEdit
-        ? fetch("/api/freelancers?suggest=1&active=0")
-        : Promise.resolve(null),
-      canEdit ? fetch("/api/specialties") : Promise.resolve(null),
-      zones?.length
-        ? Promise.resolve(null)
-        : fetch(`/api/quotes/${quoteId}`),
-    ]);
-    if (aRes.ok) {
+  const requestData = useCallback(
+    () =>
+      Promise.all([
+        fetch(`/api/quotes/${quoteId}/assignments`),
+        canEdit ? fetch("/api/users") : Promise.resolve(null),
+        canEdit
+          ? fetch("/api/freelancers?suggest=1&active=0")
+          : Promise.resolve(null),
+        canEdit ? fetch("/api/specialties") : Promise.resolve(null),
+        zones?.length
+          ? Promise.resolve(null)
+          : fetch(`/api/quotes/${quoteId}`),
+      ]),
+    [quoteId, canEdit, zones?.length],
+  );
+
+  async function applyData([aRes, uRes, fRes, sRes, qRes]: Array<Response | null>) {
+    if (aRes?.ok) {
       setAssignments(await aRes.json());
     }
     if (uRes?.ok) {
@@ -318,41 +338,52 @@ export function QuoteAssignments({
       setZoneList(zones);
     }
     setLoading(false);
-  }, [quoteId, canEdit, zones?.length]);
+  }
+
+  async function load() {
+    await applyData(await requestData());
+  }
+
+  const onDataLoaded = useEffectEvent((responses: Array<Response | null>) =>
+    applyData(responses),
+  );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void requestData().then((responses) => onDataLoaded(responses));
+  }, [requestData]);
 
-  useEffect(() => {
+  const [prevZones, setPrevZones] = useState(zones);
+  if (prevZones !== zones) {
+    setPrevZones(zones);
     if (zones) setZoneList(zones);
-  }, [zones]);
+  }
 
-  useEffect(() => {
+  const [prevEventDate, setPrevEventDate] = useState(eventDate);
+  if (prevEventDate !== eventDate) {
+    setPrevEventDate(eventDate);
     if (eventDate) setEventDateText(eventDate);
-  }, [eventDate]);
+  }
 
-  useEffect(() => {
-    if (layoutInitRef.current) return;
-    if (zoneList.length === 0) return;
-    layoutInitRef.current = true;
+  if (!layoutInit && zoneList.length > 0) {
+    setLayoutInit(true);
     if (zoneList.some((z) => (z.workingDayIndexes?.length ?? 0) > 0)) {
       setLayoutMode("zones");
     }
-  }, [zoneList]);
+  }
 
-  useEffect(() => {
-    if (!showZoneTabs) return;
+  if (showZoneTabs) {
     const list = zoneList.filter((z) => z.active !== false);
-    if (zoneTab && (list.some((z) => z.id === zoneTab) || zoneList.some((z) => z.id === zoneTab))) {
-      return;
+    const zoneTabValid =
+      zoneTab &&
+      (list.some((z) => z.id === zoneTab) ||
+        zoneList.some((z) => z.id === zoneTab));
+    const fallbackZoneTab = list[0]?.id || zoneList[0]?.id || "";
+    if (!zoneTabValid && zoneTab !== fallbackZoneTab) {
+      setZoneTab(fallbackZoneTab);
     }
-    setZoneTab(list[0]?.id || zoneList[0]?.id || "");
-  }, [showZoneTabs, zoneTab, zoneList]);
+  }
 
-  useEffect(() => {
-    if (dayTab > eventDays) setDayTab(1);
-  }, [eventDays, dayTab]);
+  if (dayTab > eventDays) setDayTab(1);
 
   const selectedUser = users.find((u) => u.id === userId);
   const userSpecialties = selectedUser?.specialties || [];
@@ -386,14 +417,14 @@ export function QuoteAssignments({
   }
   const staffOptions = staffForSpec(specialtyId);
 
-  useEffect(() => {
-    if (kind === "MOUNT" || !userId || !specialtyId) return;
-    if (
-      !userSpecialties.some((s) => s.specialtyId === specialtyId)
-    ) {
-      setUserId("");
-    }
-  }, [kind, userId, specialtyId, userSpecialties]);
+  if (
+    kind !== "MOUNT" &&
+    userId &&
+    specialtyId &&
+    !userSpecialties.some((s) => s.specialtyId === specialtyId)
+  ) {
+    setUserId("");
+  }
 
   const selectedSpec = userSpecialties.find(
     (s) => s.specialtyId === specialtyId,
@@ -660,14 +691,14 @@ export function QuoteAssignments({
           selectedZone.workingDayIndexes ?? [],
         )
       : null;
-  const total = rows.reduce((s, a) => s + a.pay, 0);
+  const total = rows.reduce((s, a) => s + rowPay(a), 0);
   const colCount =
     1 +
     (mountHideJob ? 0 : 1) +
     1 +
     (mountHideJob ? 0 : 1) +
     (mountHideJob ? 1 : 0) +
-    (noPay ? 0 : mountHideJob ? 2 : 3) +
+    (noPay ? 0 : mountHideJob ? 2 : 4) +
     (canEdit ? 1 : 0);
 
   function zoneLabel(a: Assignment) {
@@ -686,7 +717,7 @@ export function QuoteAssignments({
     void changeSlotUser(a.id, next, a.userId);
   }
 
-  function confirmRemove(a: Assignment) {
+  async function confirmRemove(a: Assignment) {
     const vacant = !a.userId && !a.isFreelancer;
     const who = vacant
       ? `пустой слот «${a.specialty.name}»`
@@ -695,7 +726,14 @@ export function QuoteAssignments({
             ? a.freelancerName.trim() || "фрилансера"
             : a.user?.name || "сотрудника"
         } (${a.specialty.name})`;
-    if (!confirm(`Удалить ${who}?`)) return;
+    if (
+      !(await confirm({
+        title: `Удалить ${who}?`,
+        confirmLabel: "Удалить",
+        tone: "danger",
+      }))
+    )
+      return;
     void removeAssignment(a.id);
   }
 
@@ -1220,7 +1258,7 @@ export function QuoteAssignments({
                 </label>
               ) : (
                 <div className="mt-2 flex items-center justify-between gap-3">
-                  <span className="text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
+                  <span className="text-caption font-medium text-[var(--muted)]">
                     Фирма
                   </span>
                   <FirmBadges owners={firmOwners} />
@@ -1325,7 +1363,7 @@ export function QuoteAssignments({
                       </label>
                     ) : (
                       <div className="flex items-center justify-between gap-3">
-                        <span className="text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
+                        <span className="text-caption font-medium text-[var(--muted)]">
                           Фирма
                         </span>
                         <FirmBadges owners={firmOwners} />
@@ -1336,7 +1374,7 @@ export function QuoteAssignments({
                       <label className="text-caption text-[var(--muted)]">
                         Ставка
                         {kind !== "MOUNT" ? (
-                          <span className="ml-2 normal-case tracking-normal">
+                          <span className="ml-2">
                             {fl
                               ? "смена"
                               : a.payMode === "HOURLY"
@@ -1370,11 +1408,22 @@ export function QuoteAssignments({
                         />
                       </label>
                     ) : null}
+                    {!noPay && kind !== "MOUNT" ? (
+                      <label className="text-caption text-[var(--muted)]">
+                        Коэф
+                        <PayCoefInput
+                          assignment={a}
+                          canEdit
+                          className="field mt-1"
+                          onPatch={(payCoef) => void patchAssignment(a.id, { payCoef })}
+                        />
+                      </label>
+                    ) : null}
 
                     <button
                       type="button"
                       className="min-h-11 w-full rounded-md border border-[var(--line)] text-sm text-[var(--danger)]"
-                      onClick={() => confirmRemove(a)}
+                      onClick={() => void confirmRemove(a)}
                     >
                       Убрать
                     </button>
@@ -1404,7 +1453,7 @@ export function QuoteAssignments({
               : "w-full min-w-[600px] text-sm"
           }`}
         >
-          <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+          <thead className="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)]">
             <tr>
               <th data-col="person" data-label="Сотрудник" className="px-2 py-2 text-left">Сотрудник</th>
               {kind !== "MOUNT" && (
@@ -1422,7 +1471,16 @@ export function QuoteAssignments({
                   {kind !== "MOUNT" && (
                     <th data-col="mode" data-label="Режим" className="px-2 py-2 text-left">Режим</th>
                   )}
-                  <th data-col="rate" data-label="Ставка / override" className="px-2 py-2 text-right">Ставка / override</th>
+                  <th
+                    data-col="rate"
+                    data-label={kind === "MOUNT" ? "Монтаж / демонтаж" : "Ставка / override"}
+                    className="px-2 py-2 text-right"
+                  >
+                    {kind === "MOUNT" ? "Монтаж / демонтаж" : "Ставка / override"}
+                  </th>
+                  {kind !== "MOUNT" && (
+                    <th data-col="coef" data-label="Коэф" className="px-2 py-2 text-right">Коэф</th>
+                  )}
                   <th data-col="pay" data-label="К выплате" className="px-2 py-2 text-right">К выплате</th>
                 </>
               )}
@@ -1588,7 +1646,13 @@ export function QuoteAssignments({
                       </td>
                       )}
                       <td data-col="rate" className="px-2 py-2 text-right">
-                        {canEdit ? (
+                        {kind === "MOUNT" && coversBothDuties(a) ? (
+                          <MountSplitPay
+                            assignment={a}
+                            canEdit={canEdit}
+                            onPatch={(patch) => void patchAssignment(a.id, patch)}
+                          />
+                        ) : canEdit ? (
                           <input
                             type="number"
                             min={0}
@@ -1620,8 +1684,18 @@ export function QuoteAssignments({
                           "—"
                         )}
                       </td>
+                      {kind !== "MOUNT" && (
+                        <td data-col="coef" className="px-2 py-2 text-right">
+                          <PayCoefInput
+                            assignment={a}
+                            canEdit={canEdit}
+                            className="field ml-auto w-[72px] text-right"
+                            onPatch={(payCoef) => void patchAssignment(a.id, { payCoef })}
+                          />
+                        </td>
+                      )}
                       <td data-col="pay" className="px-2 py-2 text-right font-medium tabular-nums">
-                        {formatMoney(a.pay)}
+                        {formatMoney(rowPay(a))}
                       </td>
                     </>
                   )}
@@ -1630,7 +1704,7 @@ export function QuoteAssignments({
                       <button
                         type="button"
                         className="btn-icon text-[var(--danger)]"
-                        onClick={() => confirmRemove(a)}
+                        onClick={() => void confirmRemove(a)}
                       >
                         ×
                       </button>
@@ -1810,5 +1884,107 @@ function MountDutyToggles({
         Д
       </button>
     </div>
+  );
+}
+
+/** К выплате в строке, как в калькуляции: у монтажника ставка + монтажные + демонтаж (если М и Д). */
+function rowPay(a: Assignment): number {
+  if (a.kind !== "MOUNT") return a.pay;
+  return a.pay + Math.max(0, a.montageAmount ?? 0) + countedDemontageAmount(a);
+}
+
+function MountSplitPay({
+  assignment,
+  canEdit,
+  onPatch,
+}: {
+  assignment: Assignment;
+  canEdit: boolean;
+  onPatch: (patch: { rateOverride?: number | null; demontageAmount?: number }) => void;
+}) {
+  const mountPlaceholder = String(assignment.shiftRate || 0);
+  if (!canEdit) {
+    return (
+      <span className="tabular-nums">
+        {formatMoney(
+          assignment.rateOverride ?? assignment.shiftRate ?? 0,
+        )}{" "}
+        / {formatMoney(assignment.demontageAmount ?? 0)}
+      </span>
+    );
+  }
+  return (
+    <div className="ml-auto flex max-w-[220px] items-center justify-end gap-1.5">
+      <label className="flex items-center gap-1">
+        <span className="text-caption text-[var(--muted)]">М</span>
+        <input
+          type="number"
+          min={0}
+          aria-label="Оплата за монтаж"
+          className="field w-[92px] text-right"
+          placeholder={mountPlaceholder}
+          defaultValue={assignment.rateOverride ?? ""}
+          onBlur={(e) =>
+            onPatch({
+              rateOverride: e.target.value === "" ? null : Number(e.target.value),
+            })
+          }
+        />
+      </label>
+      <label className="flex items-center gap-1">
+        <span className="text-caption text-[var(--muted)]">Д</span>
+        <input
+          type="number"
+          min={0}
+          aria-label="Оплата за демонтаж"
+          className="field w-[92px] text-right"
+          placeholder="0"
+          defaultValue={assignment.demontageAmount || ""}
+          onBlur={(e) => onPatch({ demontageAmount: Math.max(0, Number(e.target.value) || 0) })}
+        />
+      </label>
+    </div>
+  );
+}
+
+/** Коэф смены: пусто — 1 (у будущих мероприятий подставится из сметы). */
+function parsePayCoef(raw: string): number | null {
+  const n = Number(raw.trim().replace(",", "."));
+  return raw.trim() === "" || !(n > 0) ? null : n;
+}
+
+function PayCoefInput({
+  assignment,
+  canEdit,
+  className,
+  onPatch,
+}: {
+  assignment: Assignment;
+  canEdit: boolean;
+  className: string;
+  onPatch: (payCoef: number | null) => void;
+}) {
+  const value = assignment.payCoef ?? null;
+  if (!canEdit) {
+    return (
+      <span className="tabular-nums">
+        {value == null ? "1" : value.toLocaleString("ru-RU")}
+      </span>
+    );
+  }
+  return (
+    <input
+      key={value ?? "none"}
+      type="text"
+      inputMode="decimal"
+      aria-label="Коэффициент смены"
+      className={className}
+      placeholder="1"
+      defaultValue={value == null ? "" : String(value).replace(".", ",")}
+      onBlur={(e) => {
+        const next = parsePayCoef(e.target.value);
+        if (next !== value) onPatch(next);
+      }}
+    />
   );
 }

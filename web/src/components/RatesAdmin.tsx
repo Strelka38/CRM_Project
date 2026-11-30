@@ -17,12 +17,15 @@ import {
   DirectoryIconButton,
   DirectoryMobileBar,
   DirectorySelectionActions,
-  IconPlusFolder,
-  IconSave,
   downloadCsvExport,
   postBulkAction,
   uploadCsvImport,
 } from "@/components/DirectoryToolbar";
+import {
+  ICON_SIZE,
+  IconDeviceFloppy,
+  IconFolder,
+} from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 
 type CatalogService = {
@@ -181,6 +184,12 @@ function parseNonNeg(value: string): number | null {
   return n;
 }
 
+function requestSpecialties() {
+  return fetch("/api/specialties?active=0&services=1", {
+    cache: "no-store",
+  });
+}
+
 export function RatesAdmin() {
   const [specialties, setSpecialties] = useState<SpecialtyRow[]>([]);
   const [services, setServices] = useState<CatalogService[]>([]);
@@ -206,9 +215,10 @@ export function RatesAdmin() {
 
   async function load() {
     for (const id of Object.keys(saveTimers.current)) clearSaveTimer(id);
-    const res = await fetch("/api/specialties?active=0&services=1", {
-      cache: "no-store",
-    });
+    await applySpecialties(await requestSpecialties());
+  }
+
+  async function applySpecialties(res: Response) {
     if (!res.ok) {
       setError("Не удалось загрузить специальности");
       setSpecialties([]);
@@ -232,7 +242,7 @@ export function RatesAdmin() {
   }
 
   useEffect(() => {
-    void load();
+    void requestSpecialties().then(applySpecialties);
   }, []);
 
   const filtered = useMemo(() => {
@@ -554,7 +564,7 @@ export function RatesAdmin() {
   return (
     <div className="w-full px-4 py-6 md:px-6">
       <header className="mb-8 animate-fade-up">
-        <p className="text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+        <p className="ui-label">
           База данных
         </p>
         <h1 className="mt-1 text-2xl font-medium tracking-tight md:text-3xl">
@@ -595,7 +605,7 @@ export function RatesAdmin() {
         <div className="hidden w-full items-center gap-2 border-b border-[var(--line)] px-4 py-3 md:flex">
           <DirectoryAddButton
             title="+ Специальность"
-            icon={<IconPlusFolder />}
+            icon={<IconFolder size={ICON_SIZE.bar} />}
             onClick={() => setShowCreate((v) => !v)}
           />
           <input
@@ -752,7 +762,7 @@ export function RatesAdmin() {
                 </div>
 
                 <div className="mt-2 grid grid-cols-[4rem_1fr_1fr] gap-2">
-                  <label className="text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
+                  <label className="ui-label">
                     №
                     <input
                       type="number"
@@ -764,7 +774,7 @@ export function RatesAdmin() {
                       onBlur={() => flushRow(s.id, true)}
                     />
                   </label>
-                  <label className="text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
+                  <label className="ui-label">
                     Час
                     <input
                       type="number"
@@ -778,7 +788,7 @@ export function RatesAdmin() {
                       onBlur={() => flushRow(s.id, true)}
                     />
                   </label>
-                  <label className="text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
+                  <label className="ui-label">
                     Смена
                     <input
                       type="number"
@@ -794,7 +804,7 @@ export function RatesAdmin() {
                   </label>
                 </div>
 
-                <label className="mt-2 block text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
+                <label className="ui-label mt-2">
                   Описание
                   <input
                     className="field mt-1 text-sm"
@@ -808,7 +818,7 @@ export function RatesAdmin() {
                 </label>
 
                 <div className="mt-2">
-                  <p className="text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
+                  <p className="ui-label">
                     Услуги
                   </p>
                   <div className="mt-1">
@@ -861,7 +871,7 @@ export function RatesAdmin() {
           className="data-table-shell hidden overflow-x-auto md:block"
         >
           <table className="data-table data-table--editable w-full text-left text-sm">
-            <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+            <thead className="bg-[var(--table-head)] text-xs text-[var(--muted)] font-medium">
               <tr>
                 <th className="w-8 px-2 py-2 text-left">
                   <input
@@ -1029,7 +1039,7 @@ export function RatesAdmin() {
                         disabled={!dirty || savingId === s.id}
                         onClick={() => void saveRow(s, undefined, { manual: true })}
                       >
-                        <IconSave />
+                        <IconDeviceFloppy size={ICON_SIZE.lg} />
                       </DirectoryIconButton>
                     </td>
                   </tr>

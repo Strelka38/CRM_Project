@@ -9,7 +9,8 @@ import {
   type DrawerItem,
   type DrawerItemPatch,
 } from "./ItemDrawer";
-import { Button, Modal, SideDrawer, AutoTextarea } from "@/components/ui";
+import { Button, Modal, SideDrawer, AutoTextarea, useConfirm } from "@/components/ui";
+import { IconX } from "@/components/ui/icons";
 import type { CatalogOwnerValue } from "@/lib/catalog-owner";
 import { isAdmin } from "@/lib/roles";
 
@@ -62,6 +63,7 @@ export function EquipmentItemPage({
 }) {
   const { data: session } = useSession();
   const admin = isAdmin(session?.user?.role);
+  const confirm = useConfirm();
   const [item, setItem] = useState<ApiItem | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [error, setError] = useState("");
@@ -74,16 +76,25 @@ export function EquipmentItemPage({
   const [writeOffComment, setWriteOffComment] = useState("");
   const [writeOffError, setWriteOffError] = useState("");
 
-  const load = useCallback(async () => {
-    setError("");
-    const res = await fetch(`/api/equipment/items/${itemId}`);
+  const requestItem = useCallback(
+    () => fetch(`/api/equipment/items/${itemId}`),
+    [itemId],
+  );
+
+  const applyItem = useCallback(async (res: Response) => {
     if (!res.ok) {
       setError("Не удалось загрузить карточку");
       setItem(null);
       return;
     }
+    setError("");
     setItem(await res.json());
-  }, [itemId]);
+  }, []);
+
+  const load = useCallback(async () => {
+    setError("");
+    await applyItem(await requestItem());
+  }, [requestItem, applyItem]);
 
   const reload = useCallback(async () => {
     await load();
@@ -91,8 +102,8 @@ export function EquipmentItemPage({
   }, [load, onChanged]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void requestItem().then(applyItem);
+  }, [requestItem, applyItem]);
 
   useEffect(() => {
     void (async () => {
@@ -213,7 +224,13 @@ export function EquipmentItemPage({
   }
 
   async function restoreWriteOff(unitId: string) {
-    if (!confirm("Вернуть списанную единицу на склад?")) return;
+    if (
+      !(await confirm({
+        title: "Вернуть списанную единицу на склад?",
+        confirmLabel: "Вернуть",
+      }))
+    )
+      return;
     setBusy(true);
     setError("");
     try {
@@ -276,7 +293,14 @@ export function EquipmentItemPage({
   }
 
   async function removePhoto() {
-    if (!confirm("Убрать фото?")) return;
+    if (
+      !(await confirm({
+        title: "Убрать фото?",
+        confirmLabel: "Убрать",
+        tone: "danger",
+      }))
+    )
+      return;
     setBusy(true);
     setError("");
     try {
@@ -315,7 +339,14 @@ export function EquipmentItemPage({
   }
 
   async function deleteDoc(docId: string) {
-    if (!confirm("Удалить файл?")) return;
+    if (
+      !(await confirm({
+        title: "Удалить файл?",
+        confirmLabel: "Удалить",
+        tone: "danger",
+      }))
+    )
+      return;
     setBusy(true);
     setError("");
     try {
@@ -554,10 +585,10 @@ export function EquipmentItemPage({
           <button
             type="button"
             onClick={onClose}
-            className="drawer-close flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-lg leading-none text-[var(--muted)] hover:bg-[var(--ink)]/10 hover:text-[var(--ink)]"
+            className="drawer-close flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] hover:bg-[var(--ink)]/10 hover:text-[var(--ink)]"
             aria-label="Закрыть"
           >
-            ×
+            <IconX />
           </button>
           <h2
             id="equipment-card-title"

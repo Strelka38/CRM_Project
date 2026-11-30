@@ -23,9 +23,12 @@ import {
   DirectoryCardLink,
   DirectoryCsvMenu,
   DirectoryIconButton,
-  IconExcel,
   downloadCsvRows,
 } from "@/components/DirectoryToolbar";
+import {
+  ICON_SIZE,
+  IconFileSpreadsheet,
+} from "@/components/ui/icons";
 
 type Breakdown = {
   company: CatalogOwnerValue;
@@ -236,9 +239,6 @@ export function CalculationsView({
   return (
     <div className="w-full px-4 py-6 md:px-6">
       <header className="mb-8 animate-fade-up">
-        <p className="text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
-          CRM
-        </p>
         <h1 className="mt-1 text-3xl font-medium tracking-tight">Калькуляции</h1>
         <p className="mt-1 max-w-3xl text-sm text-[var(--muted)]">
           Финальное распределение выручки между ШМ, ДК и NE. Суммы всегда в
@@ -311,7 +311,7 @@ export function CalculationsView({
           disabled={selected.size === 0 || exporting}
           onClick={() => void exportExcel()}
         >
-          <IconExcel />
+          <IconFileSpreadsheet size={ICON_SIZE.bar} />
         </DirectoryIconButton>
       </div>
       {exportHint ? (
@@ -352,7 +352,7 @@ export function CalculationsView({
           ) : (
             <TableColumns tableId="calculations" className="data-table-shell overflow-x-auto">
               <table className="data-table data-table--editable w-full min-w-[960px] text-left text-sm">
-                <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+                <thead className="bg-[var(--table-head)] text-caption text-[var(--muted)] font-medium">
                   <tr>
                     <th className="w-10 px-3 py-2 text-left">
                       <input
@@ -539,7 +539,7 @@ function SummaryCard({
 }) {
   return (
     <Card className="p-5">
-      <p className="text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+      <p className="ui-label">
         {label}
       </p>
       <p

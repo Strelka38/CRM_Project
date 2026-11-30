@@ -483,7 +483,6 @@ export function EmployeeEditor({
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 md:px-6">
       <PageHeader
-        eyebrow={selfView ? "Аккаунт" : "Сотрудники"}
         title={selfView ? "Мой профиль" : displayName || "Сотрудник"}
         subtitle={`${roleLabelRuTitle(user.role)} · ${user.email}`}
         actions={
@@ -1052,7 +1051,7 @@ export function EmployeeEditor({
           <h2 className="mb-2 font-display text-lg">Назначения</h2>
           <TableColumns tableId="employee.assignments" className="data-table-shell overflow-x-auto">
             <table className="data-table w-full min-w-[600px] text-sm">
-              <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+              <thead className="bg-[var(--table-head)] text-xs text-[var(--muted)] font-medium">
                 <tr>
                   <SortableTh
                     label="Мероприятие"
@@ -1115,7 +1114,7 @@ export function EmployeeEditor({
           <h2 className="mb-2 font-display text-lg">История выплат</h2>
           <TableColumns tableId="employee.payouts" className="data-table-shell overflow-x-auto">
             <table className="data-table w-full min-w-[520px] text-sm">
-              <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+              <thead className="bg-[var(--table-head)] text-xs text-[var(--muted)] font-medium">
                 <tr>
                   <SortableTh
                     label="Период"

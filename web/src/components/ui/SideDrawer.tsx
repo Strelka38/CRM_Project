@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { lockSwipeAxis } from "@/lib/calendar-swipe";
-import { cn } from "@/lib/cn";
+import { cn } from "./cn";
+import { useIsClient } from "./useIsClient";
 
 type SideDrawerProps = {
   open: boolean;
@@ -97,8 +98,8 @@ export function SideDrawer({
   embedded = false,
   modal = true,
 }: SideDrawerProps) {
-  const [mounted, setMounted] = useState(false);
-  const [present, setPresent] = useState(false);
+  const mounted = useIsClient();
+  const [present, setPresent] = useState(open);
   const [shown, setShown] = useState(false);
   const enteredRef = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -106,17 +107,12 @@ export function SideDrawer({
   const drag = useRef<DragState | null>(null);
   const edge = from === "right";
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  if (open && !present) setPresent(true);
+  if (!open && shown) setShown(false);
 
   useEffect(() => {
-    if (open) {
-      setPresent(true);
-      return;
-    }
+    if (open) return;
     enteredRef.current = false;
-    setShown(false);
     const t = window.setTimeout(() => setPresent(false), 280);
     return () => window.clearTimeout(t);
   }, [open]);
@@ -125,7 +121,6 @@ export function SideDrawer({
     if (!open || !present) return;
     // Already on-screen (day swipe, children change) — do not replay enter.
     if (enteredRef.current) return;
-    setShown(false);
     let inner = 0;
     const outer = requestAnimationFrame(() => {
       inner = requestAnimationFrame(() => {

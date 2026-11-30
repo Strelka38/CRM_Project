@@ -10,6 +10,7 @@ import {
   notificationLinkLabel,
   type AppNotification,
 } from "@/lib/notification-ui";
+import { ICON_SIZE, IconBell } from "@/components/ui/icons";
 
 const PREVIEW_LIMIT = 8;
 
@@ -58,7 +59,10 @@ export function NotificationsBell({
   const onPage = pathname === "/notifications";
 
   async function load() {
-    const res = await fetch("/api/notifications");
+    await applyNotifications(await fetch("/api/notifications"));
+  }
+
+  async function applyNotifications(res: Response) {
     if (!res.ok) return;
     const data = await res.json().catch(() => null);
     if (!data || !Array.isArray(data.notifications)) return;
@@ -67,10 +71,11 @@ export function NotificationsBell({
   }
 
   useEffect(() => {
-    void load();
-    const t = setInterval(() => void load(), 30_000);
+    const poll = () => void fetch("/api/notifications").then(applyNotifications);
+    poll();
+    const t = setInterval(poll, 30_000);
     function onChanged() {
-      void load();
+      poll();
     }
     window.addEventListener(NOTIFICATIONS_CHANGED, onChanged);
     return () => {
@@ -81,7 +86,7 @@ export function NotificationsBell({
 
   useEffect(() => {
     if (!open) return;
-    void load();
+    void fetch("/api/notifications").then(applyNotifications);
     function onPointerDown(e: MouseEvent) {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
     }
@@ -96,9 +101,11 @@ export function NotificationsBell({
     };
   }, [open]);
 
-  useEffect(() => {
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (prevPathname !== pathname) {
+    setPrevPathname(pathname);
     setOpen(false);
-  }, [pathname]);
+  }
 
   async function markAll() {
     await fetch("/api/notifications", {
@@ -138,19 +145,7 @@ export function NotificationsBell({
             : "text-[var(--header-muted)]"
         }`}
       >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="h-5 w-5"
-          aria-hidden
-        >
-          <path d="M6 8a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9" />
-          <path d="M10 21a2 2 0 0 0 4 0" />
-        </svg>
+        <IconBell size={ICON_SIZE.lg} />
         {unread > 0 && (
           <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-caption font-bold leading-none text-[var(--accent-ink)]">
             {unread > 99 ? "99+" : unread}

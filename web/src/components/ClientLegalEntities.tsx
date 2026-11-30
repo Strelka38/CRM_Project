@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AutoTextarea } from "@/components/ui";
+import { useState } from "react";
+import { AutoTextarea, useConfirm } from "@/components/ui";
 
 export type ClientLegalEntityRow = {
   id: string;
@@ -22,12 +22,14 @@ function EntityCard({
   onSaved: () => Promise<void>;
 }) {
   const [draft, setDraft] = useState(entity);
+  const [draftSource, setDraftSource] = useState(entity);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
+  const confirm = useConfirm();
+  if (draftSource !== entity) {
+    setDraftSource(entity);
     setDraft(entity);
-  }, [entity]);
+  }
 
   async function save() {
     const name = draft.name.trim();
@@ -57,7 +59,14 @@ function EntityCard({
   }
 
   async function remove() {
-    if (!window.confirm(`Удалить юрлицо «${entity.name}»?`)) return;
+    if (
+      !(await confirm({
+        title: `Удалить юрлицо «${entity.name}»?`,
+        confirmLabel: "Удалить",
+        tone: "danger",
+      }))
+    )
+      return;
     setSaving(true);
     setError("");
     const res = await fetch(`/api/clients/${clientId}/legal-entities/${entity.id}`, {

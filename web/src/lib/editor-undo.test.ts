@@ -13,9 +13,9 @@ test("undo restores the snapshot taken before the change", () => {
 test("keystrokes of one field collapse into a single step", async () => {
   const undo = createEditorUndo<{ text: string }>();
   undo.capture({ text: "" }, "name", 0);
-  await new Promise((resolve) => queueMicrotask(resolve));
+  await new Promise<void>((resolve) => queueMicrotask(resolve));
   undo.capture({ text: "a" }, "name", 200);
-  await new Promise((resolve) => queueMicrotask(resolve));
+  await new Promise<void>((resolve) => queueMicrotask(resolve));
   undo.capture({ text: "ab" }, "name", 400);
   assert.equal(undo.size, 1);
   assert.deepEqual(undo.undo(), { text: "" });
@@ -24,7 +24,7 @@ test("keystrokes of one field collapse into a single step", async () => {
 test("a later field starts a new step", async () => {
   const undo = createEditorUndo<{ text: string }>();
   undo.capture({ text: "" }, "name", 0);
-  await new Promise((resolve) => queueMicrotask(resolve));
+  await new Promise<void>((resolve) => queueMicrotask(resolve));
   undo.capture({ text: "ab" }, "qty", 100);
   assert.equal(undo.size, 2);
   assert.deepEqual(undo.undo(), { text: "ab" });

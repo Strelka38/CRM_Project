@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { PriceInput, AutoTextarea } from "@/components/ui";
 import { SideDrawer } from "@/components/ui/SideDrawer";
+import { IconChevronDown, IconChevronUp, IconX, ICON_SIZE } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { isGroupHeader } from "@/lib/quote-block-groups";
@@ -30,23 +31,6 @@ export type EstimateCardBlock = {
 
 export type EstimateCardLine = { lineTotal: number; dayCoef: number };
 
-function IconArrow({ dir }: { dir: "up" | "down" }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className="size-3"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      {dir === "up" ? <path d="m6 14 6-6 6 6" /> : <path d="m6 10 6 6 6-6" />}
-    </svg>
-  );
-}
-
 /** Стрелки вместо drag: перетаскивание на тач-экране конфликтует со скроллом. */
 function MoveButtons({
   onMove,
@@ -64,7 +48,7 @@ function MoveButtons({
         onClick={() => onMove(-1)}
         className="flex size-5 items-center justify-center rounded-sm text-[var(--muted)] hover:bg-[var(--header-hover)] hover:text-[var(--ink)] disabled:opacity-30"
       >
-        <IconArrow dir="up" />
+        <IconChevronUp size={12} />
       </button>
       <button
         type="button"
@@ -73,7 +57,7 @@ function MoveButtons({
         onClick={() => onMove(1)}
         className="flex size-5 items-center justify-center rounded-sm text-[var(--muted)] hover:bg-[var(--header-hover)] hover:text-[var(--ink)] disabled:opacity-30"
       >
-        <IconArrow dir="down" />
+        <IconChevronDown size={12} />
       </button>
     </div>
   );
@@ -172,17 +156,7 @@ export function QuoteEstimateCards({
                     onClick={() => onRemove(block.key)}
                     className="flex size-5 shrink-0 items-center justify-center rounded-sm text-[var(--danger)] hover:bg-[color-mix(in_srgb,var(--danger)_14%,transparent)]"
                   >
-                    <svg
-                      viewBox="0 0 24 24"
-                      className="size-3"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      aria-hidden
-                    >
-                      <path d="M6 6l12 12M18 6 6 18" />
-                    </svg>
+                    <IconX size={12} />
                   </button>
                 </>
               ) : null}
@@ -216,7 +190,7 @@ export function QuoteEstimateCards({
               >
                 <span className="flex min-w-0 items-baseline gap-1">
                   {isKit ? (
-                    <span className="shrink-0 text-caption font-medium uppercase tracking-wide text-accent">
+                    <span className="shrink-0 text-caption font-medium text-accent">
                       компл.
                     </span>
                   ) : null}
@@ -304,17 +278,7 @@ function EstimateLineSheet({
           aria-label="Закрыть"
           className="tap-target -mr-1 flex items-center justify-center rounded-md px-2 text-[var(--muted)] hover:bg-[var(--header-hover)] hover:text-[var(--ink)]"
         >
-          <svg
-            viewBox="0 0 24 24"
-            className="size-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            aria-hidden
-          >
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
+          <IconX size={ICON_SIZE.lg} />
         </button>
       </div>
 
@@ -419,9 +383,7 @@ function EstimateLineSheet({
 
       <div className="flex items-center gap-3 border-t border-[var(--line)] px-4 py-3">
         <div className="min-w-0 flex-1">
-          <p className="text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
-            Сумма строки
-          </p>
+          <p className="ui-label">Сумма строки</p>
           <p className="font-display text-xl tabular-nums">
             {formatMoney(line?.lineTotal ?? 0)}
           </p>

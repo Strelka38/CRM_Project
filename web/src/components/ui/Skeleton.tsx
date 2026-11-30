@@ -1,10 +1,11 @@
-import { cn } from "@/lib/cn";
+import { cn } from "./cn";
 
 export function Skeleton({ className }: { className?: string }) {
   return (
     <div
+      aria-hidden
       className={cn(
-        "animate-pulse rounded-md bg-[var(--line)]/70",
+        "animate-pulse rounded-[var(--radius-xs)] bg-[var(--skeleton)] motion-reduce:animate-none",
         className,
       )}
     />
@@ -13,7 +14,7 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function TableSkeleton({ rows = 5, cols = 6 }: { rows?: number; cols?: number }) {
   return (
-    <div className="space-y-0">
+    <div aria-busy="true" aria-label="Загрузка">
       {Array.from({ length: rows }).map((_, i) => (
         <div
           key={i}
@@ -37,8 +38,8 @@ export function CalendarSkeleton() {
       <div className="flex items-center justify-between gap-3">
         <Skeleton className="h-8 w-40" />
         <div className="flex gap-2">
-          <Skeleton className="h-8 w-8 rounded-md" />
-          <Skeleton className="h-8 w-8 rounded-md" />
+          <Skeleton className="size-8" />
+          <Skeleton className="size-8" />
         </div>
       </div>
       <div className="grid grid-cols-7 gap-1 px-0.5">
@@ -47,7 +48,7 @@ export function CalendarSkeleton() {
         ))}
       </div>
       {Array.from({ length: 5 }).map((_, week) => (
-        <div key={week} className="grid grid-cols-7 gap-1" style={{ minHeight: "4.5rem" }}>
+        <div key={week} className="grid min-h-18 grid-cols-7 gap-1">
           {Array.from({ length: 7 }).map((_, day) => (
             <div key={day} className="flex flex-col items-center gap-2 pt-1">
               <Skeleton className="size-7 rounded-full" />

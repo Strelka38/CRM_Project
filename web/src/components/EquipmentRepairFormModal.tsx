@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button, Modal, AutoTextarea } from "@/components/ui";
 import { EQUIPMENT_FAULT_TYPES } from "@/lib/equipment-repairs";
 
@@ -25,13 +25,17 @@ export function EquipmentRepairFormModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!open) return;
-    setFaultType(EQUIPMENT_FAULT_TYPES[0].id);
-    setComment("");
-    setFiles([]);
-    setError("");
-  }, [open, token]);
+  const resetKey = open ? token : null;
+  const [prevResetKey, setPrevResetKey] = useState<string | null>(null);
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey);
+    if (resetKey !== null) {
+      setFaultType(EQUIPMENT_FAULT_TYPES[0].id);
+      setComment("");
+      setFiles([]);
+      setError("");
+    }
+  }
 
   async function submit() {
     setSaving(true);

@@ -1,4 +1,6 @@
--- Idempotent safety net for production drift
+-- Idempotent safety net for production drift. Frozen: the schema lives in
+-- prisma/migrations (see 20261201000000_consolidate_runtime_schema). New
+-- schema changes go into Prisma migrations only, never here.
 ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "mountDate" TEXT NOT NULL DEFAULT '';
 ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "mountDurationDays" INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "demountDate" TEXT NOT NULL DEFAULT '';
@@ -285,3 +287,6 @@ BEGIN
       AND "itemKind" IN ('SERVICE', 'CONSUMABLE', 'PERSONNEL', 'OTHER');
   END IF;
 END $$;
+
+-- Exception to the freeze: a missing payCoef breaks every assignment query.
+ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "payCoef" DOUBLE PRECISION;

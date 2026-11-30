@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { EventChat } from "@/components/EventChat";
 import { useLayoutDensity } from "@/components/LayoutDensityProvider";
@@ -14,7 +14,6 @@ import {
 import { cn } from "@/lib/cn";
 import { OWNER_FILL } from "@/lib/event-color";
 import {
-  defaultCalendarChatFilters,
   eventChatPassesFilters,
   mergeCalendarChatFilters,
   type CalendarChatFilters,
@@ -107,24 +106,23 @@ export function ChatsView() {
   const taskParam = searchParams.get("task");
   const [rows, setRows] = useState<EventChatRow[]>([]);
   const [focus, setFocus] = useState<Focus | null>(null);
-  const [filters, setFilters] = useState<CalendarChatFilters>(() => defaultCalendarChatFilters());
-  const [ready, setReady] = useState(false);
+  const [filters, setFilters] = useState<CalendarChatFilters>(() =>
+    mergeCalendarChatFilters(readViewMemory<CalendarChatFilters>(FILTERS_KEY)),
+  );
   const [error, setError] = useState("");
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [movingId, setMovingId] = useState("");
 
-  useLayoutEffect(() => {
-    setFilters(mergeCalendarChatFilters(readViewMemory<CalendarChatFilters>(FILTERS_KEY)));
-    setReady(true);
-  }, []);
-
-  const load = useCallback(async () => {
+  const fetchChats = useCallback(() => {
     const params = new URLSearchParams();
     if (quoteParam) params.set("quote", quoteParam);
     if (taskParam) params.set("task", taskParam);
     if (archiveOpen) params.set("archive", "1");
     const qs = params.toString();
-    const res = await fetch(qs ? `/api/chats?${qs}` : "/api/chats");
+    return fetch(qs ? `/api/chats?${qs}` : "/api/chats");
+  }, [quoteParam, taskParam, archiveOpen]);
+
+  const applyChats = useCallback(async (res: Response) => {
     if (res.status === 401) {
       router.push("/login?callbackUrl=/chats");
       return;
@@ -137,13 +135,19 @@ export function ChatsView() {
     setRows(Array.isArray(data.chats) ? data.chats : []);
     setFocus(data.focus ?? null);
     setError("");
-  }, [quoteParam, taskParam, archiveOpen, router]);
+  }, [router]);
+
+  const load = useCallback(
+    () => fetchChats().then(applyChats),
+    [fetchChats, applyChats],
+  );
 
   useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), 8000);
+    const poll = () => void fetchChats().then(applyChats);
+    poll();
+    const timer = window.setInterval(poll, 8000);
     return () => window.clearInterval(timer);
-  }, [load]);
+  }, [fetchChats, applyChats]);
 
   function persist(next: CalendarChatFilters) {
     writeViewMemory(FILTERS_KEY, next);
@@ -163,7 +167,7 @@ export function ChatsView() {
     persist({ ...filters, companies });
   }
 
-  const visible = ready ? rows.filter((row) => eventChatPassesFilters(row, filters)) : rows;
+  const visible = rows.filter((row) => eventChatPassesFilters(row, filters));
   const selected: Focus | null = quoteParam
     ? {
         id: quoteParam,

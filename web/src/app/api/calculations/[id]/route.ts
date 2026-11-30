@@ -74,6 +74,7 @@ const patchSchema = z.object({
         bonus: z.number().min(0),
         montageAmount: z.number().min(0),
         rateOverride: z.number().min(0).nullable().optional(),
+        payCoef: z.number().positive().max(20).nullable().optional(),
         employeeNote: z.string().max(500).optional(),
       }),
     )
@@ -623,6 +624,7 @@ export async function PATCH(
                         : Math.max(0, row.rateOverride),
                   }
                 : {}),
+              ...(row.payCoef !== undefined ? { payCoef: row.payCoef } : {}),
               ...(row.employeeNote !== undefined
                 ? {
                     employeeNote: stripMontageRequestSentence(row.employeeNote)

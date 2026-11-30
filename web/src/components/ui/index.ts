@@ -1,5 +1,20 @@
 export { Button, buttonVariants } from "./Button";
+export { cn } from "./cn";
+export { useIsClient } from "./useIsClient";
 export {
+  ConfirmProvider,
+  useAlert,
+  useConfirm,
+  useNotify,
+  type AlertOptions,
+  type ConfirmOptions,
+  type NoticeOptions,
+  type NoticeTone,
+} from "./ConfirmProvider";
+export { NavGroupMenu, type NavGroupItem } from "./NavGroupMenu";
+export {
+  Badge,
+  type BadgeTone,
   StatusBadge,
   LIFECYCLE_LABELS,
   LIFECYCLE_STATUSES,

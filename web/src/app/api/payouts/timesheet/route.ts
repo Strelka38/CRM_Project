@@ -127,6 +127,7 @@ export async function GET(req: NextRequest) {
       onDemount: a.onDemount,
       bonus: a.bonus,
       rateOverride: a.rateOverride,
+      payCoef: a.payCoef ?? null,
       rental: expenses
         .filter((e) => e.quoteId === a.quoteId && e.payeeKind === "RENTAL")
         .reduce((s, e) => s + e.amount, 0),
@@ -207,6 +208,7 @@ const paySchema = z.object({
   demontageAmount: z.number().min(0).optional(),
   fuelAmount: z.number().min(0).optional(),
   rateOverride: z.number().min(0).nullable().optional(),
+  payCoef: z.number().positive().max(20).nullable().optional(),
 });
 
 const closeSchema = z.object({
@@ -461,6 +463,7 @@ export async function PATCH(req: NextRequest) {
           ...(parsed.fuelAmount !== undefined
             ? { fuelAmount: parsed.fuelAmount }
             : {}),
+          ...(parsed.payCoef !== undefined ? { payCoef: parsed.payCoef } : {}),
           ...(parsed.rateOverride !== undefined
             ? { rateOverride: parsed.rateOverride }
             : {}),

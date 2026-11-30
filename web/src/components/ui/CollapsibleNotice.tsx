@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { cn } from "@/lib/cn";
+import { useState, type ReactNode } from "react";
+import { cn } from "./cn";
+import { IconChevronDown } from "./icons";
+import { useIsClient } from "./useIsClient";
 
 function readOpen(key: string, fallback: boolean) {
   try {
@@ -35,22 +37,25 @@ export function CollapsibleNotice({
   headerClassName?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
-
-  useEffect(() => {
-    setOpen(readOpen(storageKey, defaultOpen));
-  }, [storageKey, defaultOpen]);
+  const isClient = useIsClient();
+  const [override, setOverride] = useState<{ key: string; open: boolean } | null>(
+    null,
+  );
+  const open =
+    override?.key === storageKey
+      ? override.open
+      : isClient
+        ? readOpen(storageKey, defaultOpen)
+        : defaultOpen;
 
   function toggle() {
-    setOpen((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(storageKey, next ? "1" : "0");
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
+    const next = !open;
+    setOverride({ key: storageKey, open: next });
+    try {
+      localStorage.setItem(storageKey, next ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
   }
 
   return (
@@ -67,23 +72,15 @@ export function CollapsibleNotice({
         <span className="min-w-0 flex-1">
           {title}
           {summary ? (
-            <span className="font-normal text-current/80"> · {summary}</span>
+            <span className="ml-2 font-normal opacity-80">{summary}</span>
           ) : null}
         </span>
-        <svg
-          viewBox="0 0 24 24"
+        <IconChevronDown
           className={cn(
-            "size-4 shrink-0 transition-transform",
+            "shrink-0 transition-transform duration-150",
             open && "rotate-180",
           )}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          aria-hidden
-        >
-          <path d="m6 9 6 6 6-6" />
-        </svg>
+        />
       </button>
       {open ? children : null}
     </div>

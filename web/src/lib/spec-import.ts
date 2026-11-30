@@ -16,6 +16,7 @@ import {
   writeSpecRevision,
 } from "@/lib/spec-revision";
 import { syncQuoteAssignmentSlots } from "@/lib/quote-assignment-slots";
+import { fillFuturePayCoefs } from "@/lib/assignment-pay-coef";
 
 export type SpecImportCounts = {
   added: number;
@@ -105,6 +106,7 @@ export async function applySpecImport(quoteId: string, userId: string) {
       data: { specLineOrder: lineOrder },
     });
     await syncQuoteAssignmentSlots(tx, quoteId);
+    await fillFuturePayCoefs(tx, quoteId);
   });
 
   await writeSpecRevision(quoteId, ordered, userId, "import");

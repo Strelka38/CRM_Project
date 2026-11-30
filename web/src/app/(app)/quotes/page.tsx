@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   DataCards,
   EmptyState,
@@ -30,13 +37,16 @@ import {
   DirectoryCsvMenu,
   DirectoryMobileBar,
   DirectorySelectionActions,
-  IconExcel,
-  IconPlusDoc,
-  IconTemplate,
   downloadCsvExport,
   postBulkAction,
   uploadCsvImport,
 } from "@/components/DirectoryToolbar";
+import {
+  ICON_SIZE,
+  IconFile,
+  IconFileSpreadsheet,
+  IconFileText,
+} from "@/components/ui/icons";
 import {
   endDateFromDuration,
   formatIsoRuDate,
@@ -208,7 +218,9 @@ export default function QuotesPage() {
     cashless: true,
   });
   const searchRef = useRef({ field: searchField, query: searchQuery });
-  searchRef.current = { field: searchField, query: searchQuery };
+  useLayoutEffect(() => {
+    searchRef.current = { field: searchField, query: searchQuery };
+  });
   const requestSeq = useRef(0);
 
   const load = useCallback(async () => {
@@ -247,7 +259,7 @@ export default function QuotesPage() {
       250,
     );
     return () => window.clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, setSearchQuery]);
 
   const listQueryKey = searchQuery
     ? `${searchField}\n${searchQuery}`
@@ -600,14 +612,14 @@ export default function QuotesPage() {
                     items: [
                       {
                         label: "Из шаблона",
-                        icon: <IconTemplate />,
+                        icon: <IconFileText size={ICON_SIZE.bar} />,
                         disabled: creating,
                         onSelect: () => setFromTemplateOpen(true),
                       },
                       {
                         label: creating ? "Импортируем…" : "Импорт сметы",
                         hint: "Голова или Excel, нал или безнал",
-                        icon: <IconExcel />,
+                        icon: <IconFileSpreadsheet size={ICON_SIZE.bar} />,
                         disabled: creating,
                         onSelect: () => setImportOpen(true),
                       },
@@ -648,19 +660,19 @@ export default function QuotesPage() {
             <>
               <DirectoryAddButton
                 title={creating ? "Создаём…" : "Новая смета"}
-                icon={<IconPlusDoc />}
+                icon={<IconFile size={ICON_SIZE.bar} />}
                 disabled={creating}
                 onClick={() => void createQuote()}
               />
               <DirectoryAddButton
                 title="Из шаблона"
-                icon={<IconTemplate />}
+                icon={<IconFileText size={ICON_SIZE.bar} />}
                 disabled={creating}
                 onClick={() => setFromTemplateOpen(true)}
               />
               <DirectoryAddButton
                 title={creating ? "Импортируем…" : "Импорт сметы"}
-                icon={<IconExcel />}
+                icon={<IconFileSpreadsheet size={ICON_SIZE.bar} />}
                 disabled={creating}
                 onClick={() => setImportOpen(true)}
               />
@@ -818,7 +830,7 @@ export default function QuotesPage() {
             </div>
             <TableColumns tableId="quotes" className="data-table-shell hidden overflow-x-auto md:block">
               <table className="data-table w-full text-left text-sm">
-            <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+            <thead className="bg-[var(--table-head)] text-caption text-[var(--muted)] font-medium">
               <tr>
                 {isManager ? (
                   <th className="w-12 px-4 py-3">

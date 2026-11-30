@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import {
   FILE_ACCEPT,
-  IconAttachPlus,
   useFileDrop,
 } from "@/components/FileDrop";
+import { ICON_SIZE, IconPlus } from "@/components/ui/icons";
+import { useConfirm } from "@/components/ui";
 
 type Attachment = {
   id: string;
@@ -33,24 +34,24 @@ export function QuoteFilesField({
   quoteId: string;
   canEdit?: boolean;
 }) {
+  const confirm = useConfirm();
   const inputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
-    const res = await fetch(`/api/quotes/${quoteId}/attachments`);
+  const applyFiles = useCallback(async (res: Response) => {
     if (res.ok) {
       const data: unknown = await res.json();
       setFiles(Array.isArray(data) ? (data as Attachment[]) : []);
     }
     setLoading(false);
-  }, [quoteId]);
+  }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void fetch(`/api/quotes/${quoteId}/attachments`).then(applyFiles);
+  }, [quoteId, applyFiles]);
 
   async function uploadAll(list: File[]) {
     if (!canEdit || list.length === 0) return;
@@ -86,7 +87,14 @@ export function QuoteFilesField({
   });
 
   async function removeFile(id: string) {
-    if (!confirm("Удалить файл?")) return;
+    if (
+      !(await confirm({
+        title: "Удалить файл?",
+        confirmLabel: "Удалить",
+        tone: "danger",
+      }))
+    )
+      return;
     const res = await fetch(
       `/api/quotes/${quoteId}/attachments?attachmentId=${encodeURIComponent(id)}`,
       { method: "DELETE" },
@@ -134,7 +142,7 @@ export function QuoteFilesField({
               onClick={() => inputRef.current?.click()}
               className="inline-flex size-7 items-center justify-center rounded-md text-[var(--accent)] hover:bg-[var(--accent)]/10 disabled:opacity-40"
             >
-              <IconAttachPlus />
+              <IconPlus size={ICON_SIZE.lg} />
             </button>
           </>
         ) : null}

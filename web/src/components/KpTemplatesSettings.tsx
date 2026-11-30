@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { SettingsPageShell } from "@/components/SettingsPageShell";
 import { Modal } from "@/components/ui/Modal";
+import { useConfirm } from "@/components/ui";
 import {
   STANDARD_TEMPLATE_ID,
   parseExportTemplateSettings,
@@ -36,6 +37,7 @@ function storedNote(text: string) {
 }
 
 export function KpTemplatesSettings() {
+  const confirm = useConfirm();
   const [rows, setRows] = useState<ExportTemplate[]>([]);
   const [defaultId, setDefaultId] = useState(STANDARD_TEMPLATE_ID);
   const [error, setError] = useState("");
@@ -48,7 +50,10 @@ export function KpTemplatesSettings() {
   const [draftNote, setDraftNote] = useState("");
 
   async function load() {
-    const res = await fetch("/api/export-templates");
+    await applyLoaded(await fetch("/api/export-templates"));
+  }
+
+  async function applyLoaded(res: Response) {
     if (!res.ok) {
       setError("Не удалось загрузить шаблоны");
       return;
@@ -62,7 +67,9 @@ export function KpTemplatesSettings() {
   }
 
   useEffect(() => {
-    void load().catch(() => setError("Не удалось загрузить шаблоны"));
+    void fetch("/api/export-templates")
+      .then(applyLoaded)
+      .catch(() => setError("Не удалось загрузить шаблоны"));
   }, []);
 
   const list: Row[] = [BUILTIN, ...rows];
@@ -151,7 +158,14 @@ export function KpTemplatesSettings() {
   }
 
   async function remove(id: string) {
-    if (!window.confirm("Удалить шаблон?")) return;
+    if (
+      !(await confirm({
+        title: "Удалить шаблон?",
+        confirmLabel: "Удалить",
+        tone: "danger",
+      }))
+    )
+      return;
     const res = await fetch(`/api/export-templates?id=${encodeURIComponent(id)}`, {
       method: "DELETE",
     });

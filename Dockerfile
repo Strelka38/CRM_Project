@@ -36,12 +36,24 @@ ENV DATABASE_URL="postgresql://crm:crm@127.0.0.1:5432/crm_event?schema=public"
 ENV AUTH_SECRET="build-time-placeholder-not-used-at-runtime"
 ENV AUTH_URL="http://localhost:3000"
 
+# Type errors fail the image build. Own step rather than inside `next build`:
+# tsc peaks ~1.3 GB and is freed before webpack starts, so the VPS never
+# holds both. Emergency bypass only: --build-arg SKIP_TYPECHECK=1
+ARG SKIP_TYPECHECK=0
+RUN if [ "$SKIP_TYPECHECK" = "1" ]; then \
+      echo "[build] WARNING: SKIP_TYPECHECK=1 — TypeScript errors are NOT checked" >&2; \
+    else \
+      echo "[build] typecheck starting $(date -u +%H:%M:%S)" && \
+      npx next typegen && npx tsc --noEmit -p . --incremental false && \
+      echo "[build] typecheck passed $(date -u +%H:%M:%S)"; \
+    fi
+
 # Persist webpack/Next compile cache between builds (BuildKit).
 # If this step looks "stuck": fonts used to fetch from Google (now local);
 # on 2 GB RAM webpack may still take 10–20 min — prefer scripts/docker-build-export.sh
 RUN --mount=type=cache,target=/app/.next/cache \
     sh -c 'echo "[build] next build --webpack starting $(date -u +%H:%M:%S)" && \
-           npx next build --webpack && \
+           NEXT_TYPECHECK_DONE=1 npx next build --webpack && \
            echo "[build] next build finished $(date -u +%H:%M:%S)"'
 
 FROM node:22-bookworm-slim AS runner
@@ -69,11 +81,15 @@ COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json /app/package-lock.json ./
 COPY --from=builder /app/prisma ./prisma
+# seed.ts imports catalog-owner.ts; entrypoint runs migrate deploy, then the
+# self-contained prisma/ensure-* safety net.
 COPY --from=builder /app/src/lib/catalog-owner.ts ./src/lib/catalog-owner.ts
-COPY --from=builder /app/src/lib/ensure-schema.ts ./src/lib/ensure-schema.ts
 COPY --from=builder /app/tsconfig.json ./tsconfig.json
 COPY docker/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh && mkdir -p /app/uploads /app/backups && test -f prisma/ensure-schema.ts && test -f prisma/ensure-columns.sql
+RUN chmod +x /entrypoint.sh && mkdir -p /app/uploads /app/backups \
+ && test -f prisma/migrations/migration_lock.toml \
+ && test -f prisma/ensure-schema.ts && test -f prisma/ensure-columns.sql \
+ && test -f prisma/seed.ts && test -f src/lib/catalog-owner.ts
 
 
 EXPOSE 3000
