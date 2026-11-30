@@ -142,6 +142,7 @@ export function useMobileViewportLock() {
 
     function scheduleReveal() {
       window.clearTimeout(revealTimer);
+      if (!mobileChromeActive()) return;
       revealTimer = window.setTimeout(() => {
         const el = document.activeElement;
         if (!(el instanceof HTMLElement) || !isTextEntry(el)) return;
