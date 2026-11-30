@@ -15,7 +15,8 @@ import { stripMontageRequestSentence } from "@/lib/staff-note";
 import {
   amountToHand,
   carryInFor,
-  carryOutAmount,
+  carryOutOf,
+  monthAdjustment,
   type MonthCloseBalance,
 } from "@/lib/timesheet-balance";
 
@@ -48,6 +49,7 @@ type CloseRow = {
   debtAmount: number;
   advanceAmount: number;
   bonusAmount: number;
+  penaltyAmount?: number;
   taskPayAmount: number;
   importedSalary?: number | null;
   closedAt: string | null;
@@ -245,6 +247,8 @@ export function StaffTimesheetPage({
     importedSalary: row.importedSalary ?? null,
     paidAmount: row.paidAmount,
     advanceAmount: row.advanceAmount,
+    bonusAmount: row.bonusAmount,
+    penaltyAmount: row.penaltyAmount,
     closedAt: row.closedAt,
   }));
   const closeRow = balanceCloses.find((row) => row.periodYm === period) ?? null;
@@ -258,11 +262,10 @@ export function StaffTimesheetPage({
   const carryIn = carryInFor(period, balanceCloses);
   const advances = closeRow?.advanceAmount ?? 0;
   const toHand =
-    salaryForBalance == null ? null : amountToHand(salaryForBalance, carryIn, advances);
-  const carryOut =
-    closeRow?.closedAt && closeRow.importedSalary != null
-      ? carryOutAmount(closeRow.importedSalary, closeRow.paidAmount, closeRow.advanceAmount)
-      : null;
+    salaryForBalance == null
+      ? null
+      : amountToHand(salaryForBalance, carryIn, advances, monthAdjustment(closeRow));
+  const carryOut = closeRow ? carryOutOf(closeRow) : null;
   const chart = payroll ? payrollChartModel(payroll) : null;
   const showChart = Boolean(chart && (chart.slices.length > 0 || chart.eventRows.length > 0));
 

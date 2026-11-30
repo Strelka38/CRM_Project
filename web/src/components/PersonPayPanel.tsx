@@ -27,6 +27,7 @@ import {
 import { payrollChartModel } from "@/lib/payroll-charts";
 import {
   carryInFor,
+  monthAdjustment,
   remainingToHand,
   type MonthCloseBalance,
 } from "@/lib/timesheet-balance";
@@ -84,6 +85,8 @@ type CloseRow = {
   periodYm: string;
   paidAmount: number;
   advanceAmount: number;
+  bonusAmount?: number;
+  penaltyAmount?: number;
   importedSalary?: number | null;
   closedAt: string | null;
   managerNote?: string;
@@ -233,6 +236,8 @@ function amountDue(sheet: Sheet, payroll: Payroll | null, periodYm: string) {
     importedSalary: row.importedSalary ?? null,
     paidAmount: row.paidAmount,
     advanceAmount: row.advanceAmount,
+    bonusAmount: row.bonusAmount,
+    penaltyAmount: row.penaltyAmount,
     closedAt: row.closedAt,
   }));
   const liveAccrued = payroll
@@ -246,6 +251,7 @@ function amountDue(sheet: Sheet, payroll: Payroll | null, periodYm: string) {
     carryInFor(periodYm, balances),
     close?.advanceAmount ?? 0,
     close?.paidAmount ?? 0,
+    monthAdjustment(close),
   );
 }
 
@@ -342,6 +348,8 @@ export function PersonPayPanel({
     importedSalary: row.importedSalary ?? null,
     paidAmount: row.paidAmount,
     advanceAmount: row.advanceAmount,
+    bonusAmount: row.bonusAmount,
+    penaltyAmount: row.penaltyAmount,
     closedAt: row.closedAt,
   }));
   const liveAccrued = payroll
@@ -352,8 +360,12 @@ export function PersonPayPanel({
   const carry = carryInFor(periodYm, balances);
   const advances = close?.advanceAmount ?? 0;
   const paid = close?.paidAmount ?? 0;
+  const bonuses = Math.max(0, close?.bonusAmount ?? 0);
+  const penalties = Math.max(0, close?.penaltyAmount ?? 0);
   const toHand =
-    balanceSalary == null ? null : remainingToHand(balanceSalary, carry, advances, paid);
+    balanceSalary == null
+      ? null
+      : remainingToHand(balanceSalary, carry, advances, paid, bonuses - penalties);
 
   useEffect(() => {
     if (!sheet || note === noteReady) return;
@@ -574,9 +586,16 @@ export function PersonPayPanel({
         </div>
         {balanceSalary != null ? (
           <p className="mt-2 text-xs text-[var(--muted)] tabular-nums">
-            {formatMoney(balanceSalary)}
-            {carry < 0 ? " − " : " + "}
-            {formatMoney(Math.abs(carry))} − {formatMoney(advances)} − {formatMoney(paid)}
+            {[
+              `начислено ${formatMoney(balanceSalary)}`,
+              bonuses > 0 ? ` + премии ${formatMoney(bonuses)}` : "",
+              penalties > 0 ? ` − штрафы ${formatMoney(penalties)}` : "",
+              carry !== 0
+                ? ` ${carry < 0 ? "−" : "+"} перенос ${formatMoney(Math.abs(carry))}`
+                : "",
+              advances > 0 ? ` − авансы ${formatMoney(advances)}` : "",
+              paid > 0 ? ` − выдано ${formatMoney(paid)}` : "",
+            ].join("")}
           </p>
         ) : null}
         {close?.closedAt ? (
