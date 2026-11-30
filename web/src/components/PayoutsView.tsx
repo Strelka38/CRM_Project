@@ -25,8 +25,16 @@ import {
   shiftYearMonth,
   toYearMonthParam,
 } from "@/lib/period";
+import { PayoutsEventsLedger } from "@/components/payouts-events/PayoutsEventsLedger";
 
-type Tab = "desk" | "freelancers" | "compensations" | "vendors" | "events" | "history";
+type Tab =
+  | "desk"
+  | "freelancers"
+  | "compensations"
+  | "vendors"
+  | "events"
+  | "ledger"
+  | "history";
 
 type DeskRow = {
   userId: string;
@@ -107,6 +115,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: "compensations", label: "Компенсации" },
   { id: "vendors", label: "Подрядчики" },
   { id: "events", label: "Мероприятия" },
+  { id: "ledger", label: "По мероприятиям" },
   { id: "history", label: "История" },
 ];
 
@@ -366,6 +375,7 @@ export function PayoutsView({
     compensations: formatMoney(compensationRows.reduce((sum, row) => sum + row.amount, 0)),
     vendors: formatMoney(board?.queue.expenseTotal ?? 0),
     events: String(eventRows.filter((row) => row.tone === "red").length || ""),
+    ledger: "",
     history: "",
   };
 
@@ -517,7 +527,8 @@ export function PayoutsView({
     }
   }
 
-  const showMonthTools = tab === "desk" || tab === "compensations" || tab === "events";
+  const showMonthTools =
+    tab === "desk" || tab === "compensations" || tab === "events" || tab === "ledger";
 
   return (
     <div className="w-full px-4 py-6 md:px-6">
@@ -755,6 +766,15 @@ export function PayoutsView({
           rows={eventRows}
           busy={busy}
           onPatch={(id, data) => void patchEvent(id, data)}
+        />
+      ) : null}
+
+      {tab === "ledger" ? (
+        <PayoutsEventsLedger
+          ym={ym || board?.ym || ""}
+          firm={firm}
+          query={query}
+          onChanged={() => void load()}
         />
       ) : null}
 
