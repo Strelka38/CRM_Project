@@ -72,6 +72,8 @@ export type AssignmentRow = {
   defaultBase: number;
   /** Своя база на это мероприятие. Пусто — берётся defaultBase. */
   rateOverride: number | null;
+  /** Коэффициент смены; null — 1. */
+  payCoef?: number | null;
   bonus: number;
   montageAmount: number;
   demontageAmount?: number;

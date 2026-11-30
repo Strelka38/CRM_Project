@@ -8,10 +8,17 @@ export type AssignmentPayInput = {
   shiftRate: number;
   /** Премиальные за мероприятие */
   bonus?: number | null;
+  /** Коэффициент смены, как она продана в смете. null — 1. */
+  payCoef?: number | null;
 };
 
-/** Base pay for one specialty assignment (ставка смены / часовка / override). */
-export function calcAssignmentBasePay(a: AssignmentPayInput): number {
+/** Коэффициент смены: null, 0 и мусор — 1. */
+export function payCoefValue(coef: number | null | undefined): number {
+  const n = Number(coef);
+  return coef != null && Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+function rateBeforeCoef(a: AssignmentPayInput): number {
   if (a.rateOverride != null && !Number.isNaN(Number(a.rateOverride))) {
     return Math.max(0, Number(a.rateOverride));
   }
@@ -20,6 +27,11 @@ export function calcAssignmentBasePay(a: AssignmentPayInput): number {
     return hours * Math.max(0, Number(a.hourlyRate) || 0);
   }
   return Math.max(0, Number(a.shiftRate) || 0);
+}
+
+/** Base pay for one specialty assignment: (ставка смены / часовка / override) × коэф. */
+export function calcAssignmentBasePay(a: AssignmentPayInput): number {
+  return Math.round(rateBeforeCoef(a) * payCoefValue(a.payCoef) * 100) / 100;
 }
 
 /** Pay including премиальные. */

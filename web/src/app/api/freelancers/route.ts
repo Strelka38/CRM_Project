@@ -63,6 +63,7 @@ async function payByNameKey() {
       payMode: true,
       hours: true,
       rateOverride: true,
+      payCoef: true,
       bonus: true,
       montageAmount: true,
         quote: { select: { lifecycle: true } },

@@ -26,6 +26,7 @@ export type AssignmentLike = {
   payMode: "SHIFT" | "HOURLY";
   hours: number | null;
   rateOverride: number | null;
+  payCoef?: number | null;
   bonus?: number | null;
   montageAmount?: number | null;
   demontageAmount?: number | null;
@@ -124,6 +125,7 @@ export function serializeAssignmentPay(a: AssignmentLike) {
     payMode: a.payMode,
     hours: a.hours,
     rateOverride: a.rateOverride,
+    payCoef: a.payCoef,
     hourlyRate: rates.hourlyRate,
     shiftRate: rates.shiftRate,
     bonus,
@@ -139,6 +141,7 @@ export function serializeAssignmentPay(a: AssignmentLike) {
     payMode: a.payMode,
     hours: a.hours,
     rateOverride: a.rateOverride,
+    payCoef: a.payCoef ?? null,
     bonus,
     montageAmount: Math.max(0, Number(a.montageAmount) || 0),
     demontageAmount: Math.max(0, Number(a.demontageAmount) || 0),

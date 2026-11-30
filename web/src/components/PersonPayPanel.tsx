@@ -43,6 +43,7 @@ type Shift = {
   onMount?: boolean | null;
   onDemount?: boolean | null;
   rateOverride?: number | null;
+  payCoef?: number | null;
   employeeNote?: string;
   specialty: { name: string };
   quote: { id: string; eventName: string; date: string };
@@ -149,6 +150,41 @@ function MoneyField({
   );
 }
 
+/** Коэффициент смены: сопровождение × коэф. Пусто — 1. */
+function CoefField({
+  value,
+  disabled,
+  onCommit,
+}: {
+  value: number | null;
+  disabled: boolean;
+  onCommit: (payCoef: number | null) => void;
+}) {
+  return (
+    <label
+      className="text-caption text-[var(--muted)]"
+      title="Коэффициент, с которым смена продана в смете: сопровождение × коэф"
+    >
+      Коэф
+      <input
+        key={value ?? "none"}
+        type="text"
+        inputMode="decimal"
+        className="field mt-1 w-full"
+        placeholder="1"
+        defaultValue={value == null ? "" : String(value).replace(".", ",")}
+        disabled={disabled}
+        onBlur={(event) => {
+          const raw = event.target.value.trim().replace(",", ".");
+          const n = Number(raw);
+          const next = raw === "" || !(n > 0) ? null : n;
+          if (next !== value) onCommit(next);
+        }}
+      />
+    </label>
+  );
+}
+
 function ShiftPayFields({
   row,
   busy,
@@ -173,6 +209,13 @@ function ShiftPayFields({
           });
         }}
       />
+      {row.kind === "MOUNT" ? null : (
+        <CoefField
+          value={row.payCoef ?? null}
+          disabled={busy}
+          onCommit={(payCoef) => void onSave(row, { payCoef })}
+        />
+      )}
       {mountOnly ? null : (
         <MoneyField
           label="Премия"

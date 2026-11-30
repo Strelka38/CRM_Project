@@ -6,6 +6,7 @@ import type {
 } from "@/lib/payouts-events";
 
 export type ShiftPatch = {
+  payCoef?: number | null;
   rateOverride?: number | null;
   bonus?: number;
   montageAmount?: number;

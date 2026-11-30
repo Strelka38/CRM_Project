@@ -111,6 +111,7 @@ const ledgerAssignmentSelect = {
   payMode: true,
   hours: true,
   rateOverride: true,
+  payCoef: true,
   bonus: true,
   montageAmount: true,
   demontageAmount: true,
@@ -144,6 +145,7 @@ function ledgerPay(a: PayAssignment): LedgerPay {
       shiftRate: rates.shiftRate,
     }),
     rateOverride: a.rateOverride ?? null,
+    payCoef: a.payCoef ?? null,
     bonus: Math.max(0, Number(a.bonus) || 0),
     montageAmount: Math.max(0, Number(a.montageAmount) || 0),
     demontageAmount: Math.max(0, Number(a.demontageAmount) || 0),
@@ -370,6 +372,7 @@ export async function buildPayoutEventsLedger(opts: {
 
 export type ShiftPayPatch = {
   rateOverride?: number | null;
+  payCoef?: number | null;
   bonus?: number;
   montageAmount?: number;
   demontageAmount?: number;
@@ -400,6 +403,7 @@ export async function updatePayoutEventShift(opts: {
     where: { id: opts.assignmentId },
     data: {
       ...(patch.rateOverride !== undefined ? { rateOverride: patch.rateOverride } : {}),
+      ...(patch.payCoef !== undefined ? { payCoef: patch.payCoef } : {}),
       ...(patch.bonus !== undefined ? { bonus: patch.bonus } : {}),
       ...(patch.montageAmount !== undefined ? { montageAmount: patch.montageAmount } : {}),
       ...(patch.demontageAmount !== undefined

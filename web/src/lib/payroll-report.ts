@@ -147,6 +147,7 @@ export async function buildPayrollReport(
       payMode: a.payMode,
       hours: a.hours,
       rateOverride: a.rateOverride,
+      payCoef: a.payCoef,
       bonus,
       ...rates,
     });
@@ -161,6 +162,7 @@ export async function buildPayrollReport(
       payMode: a.payMode,
       hours: a.hours,
       rateOverride: a.rateOverride,
+      payCoef: a.payCoef ?? null,
       hourlyRate: rates.hourlyRate,
       shiftRate: rates.shiftRate,
       bonus,

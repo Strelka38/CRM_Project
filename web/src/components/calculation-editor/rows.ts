@@ -11,6 +11,7 @@ import type {
   ShareRow,
   SplitMode,
 } from "./types";
+import { payCoefValue } from "@/lib/payroll";
 
 /** Целые суммы поровну между фирмами; остаток рубля — последней. */
 export function seedAmounts(
@@ -125,23 +126,38 @@ export function withLineReset(rows: LineRow[], id: string): LineRow[] {
   );
 }
 
-/** База на мероприятие; null — ставка специальности. pay = база + премия. */
+function rebased(
+  a: AssignmentRow,
+  rateOverride: number | null,
+  payCoef: number | null,
+): AssignmentRow {
+  const rate = rateOverride == null ? a.defaultBase : Math.max(0, rateOverride);
+  const basePay = Math.round(rate * payCoefValue(payCoef) * 100) / 100;
+  return {
+    ...a,
+    rateOverride,
+    payCoef,
+    basePay,
+    pay: basePay + Math.max(0, Number(a.bonus) || 0),
+  };
+}
+
+/** База на мероприятие; null — ставка специальности. pay = база × коэф + премия. */
 export function withAssignmentRate(
   rows: AssignmentRow[],
   id: string,
   rateOverride: number | null,
 ): AssignmentRow[] {
-  return rows.map((a) => {
-    if (a.id !== id) return a;
-    const basePay =
-      rateOverride == null ? a.defaultBase : Math.max(0, rateOverride);
-    return {
-      ...a,
-      rateOverride,
-      basePay,
-      pay: basePay + Math.max(0, Number(a.bonus) || 0),
-    };
-  });
+  return rows.map((a) => (a.id === id ? rebased(a, rateOverride, a.payCoef ?? null) : a));
+}
+
+/** Коэффициент смены; null — 1. */
+export function withAssignmentCoef(
+  rows: AssignmentRow[],
+  id: string,
+  payCoef: number | null,
+): AssignmentRow[] {
+  return rows.map((a) => (a.id === id ? rebased(a, a.rateOverride, payCoef) : a));
 }
 
 export function withAssignmentBonus(

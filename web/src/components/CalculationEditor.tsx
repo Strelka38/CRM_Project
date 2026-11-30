@@ -29,6 +29,7 @@ import {
   withAssignmentMontage,
   withAssignmentNote,
   withAssignmentRate,
+  withAssignmentCoef,
   withLineAmount,
   withLineCost,
   withLineMode,
@@ -290,6 +291,9 @@ export function CalculationEditor({
           }
           onRateChange={(id, rate) =>
             setAssignments((prev) => withAssignmentRate(prev, id, rate))
+          }
+          onCoefChange={(id, coef) =>
+            setAssignments((prev) => withAssignmentCoef(prev, id, coef))
           }
           onBonusChange={(id, bonus) =>
             setAssignments((prev) => withAssignmentBonus(prev, id, bonus))

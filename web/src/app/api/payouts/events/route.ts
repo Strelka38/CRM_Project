@@ -52,6 +52,7 @@ const money = z.number().min(0).max(100_000_000);
 const patchSchema = z.object({
   assignmentId: z.string().min(1),
   rateOverride: money.nullable().optional(),
+  payCoef: z.number().positive().max(20).nullable().optional(),
   bonus: money.optional(),
   montageAmount: money.optional(),
   demontageAmount: money.optional(),

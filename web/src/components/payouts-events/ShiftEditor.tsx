@@ -101,7 +101,7 @@ export function ShiftEditor({
           <IconX size={ICON_SIZE.sm} />
         </button>
       </div>
-      <div className="mt-3 grid max-w-4xl grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="mt-3 grid max-w-4xl grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <MoneyField
           label="Сопровождение"
           title="Пусто — ставка из карточки сотрудника"
@@ -110,6 +110,29 @@ export function ShiftEditor({
           disabled={busy}
           onCommit={(raw) => onSave({ rateOverride: raw === "" ? null : money(raw) })}
         />
+        {slot.kind === "MOUNT" ? null : (
+          <label
+            className="ui-label"
+            title="Коэффициент, с которым смена продана в смете: сопровождение × коэф"
+          >
+            Коэф
+            <input
+              key={pay.payCoef ?? "none"}
+              type="text"
+              inputMode="decimal"
+              className="field mt-1 w-full"
+              placeholder="1"
+              defaultValue={pay.payCoef == null ? "" : String(pay.payCoef).replace(".", ",")}
+              disabled={busy}
+              onBlur={(e) => {
+                const raw = e.target.value.trim().replace(",", ".");
+                const n = Number(raw);
+                const next = raw === "" || !(n > 0) ? null : n;
+                if (next !== pay.payCoef) onSave({ payCoef: next });
+              }}
+            />
+          </label>
+        )}
         {mountOnly ? null : (
           <MoneyField
             label="Премия"

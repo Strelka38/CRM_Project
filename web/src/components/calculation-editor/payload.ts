@@ -31,6 +31,7 @@ export function assignmentPayload(rows: AssignmentRow[]) {
     bonus: Math.max(0, Number(a.bonus) || 0),
     montageAmount: Math.max(0, Number(a.montageAmount) || 0),
     rateOverride: a.rateOverride,
+    payCoef: a.payCoef ?? null,
     employeeNote: stripMontageRequestSentence(a.employeeNote ?? ""),
     employeeReport: stripMontageRequestSentence(a.employeeReport ?? ""),
     montageRequest: Math.max(0, Number(a.montageRequest) || 0),
@@ -137,6 +138,8 @@ export function draftFromPayload(json: CalculationPayload): CalculationDraft {
         a.rateOverride == null || Number.isNaN(Number(a.rateOverride))
           ? null
           : Math.max(0, Number(a.rateOverride)),
+      payCoef:
+        a.payCoef == null || !(Number(a.payCoef) > 0) ? null : Number(a.payCoef),
       pay: Math.max(0, Number(a.pay) || 0),
       employeeNote: stripMontageRequestSentence(a.employeeNote ?? ""),
       employeeReport: stripMontageRequestSentence(a.employeeReport ?? ""),

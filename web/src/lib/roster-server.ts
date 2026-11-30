@@ -623,6 +623,7 @@ async function applyFreelancerRates(assignmentIds: string[], freelancerId: strin
       specialtyId: true,
       payMode: true,
       rateOverride: true,
+      payCoef: true,
     },
   });
   const specs = await prisma.freelancerSpecialty.findMany({

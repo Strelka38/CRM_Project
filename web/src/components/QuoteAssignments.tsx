@@ -77,6 +77,7 @@ type Assignment = {
   payMode: "SHIFT" | "HOURLY";
   hours: number | null;
   rateOverride: number | null;
+  payCoef?: number | null;
   hourlyRate: number;
   shiftRate: number;
   pay: number;
@@ -697,7 +698,7 @@ export function QuoteAssignments({
     1 +
     (mountHideJob ? 0 : 1) +
     (mountHideJob ? 1 : 0) +
-    (noPay ? 0 : mountHideJob ? 2 : 3) +
+    (noPay ? 0 : mountHideJob ? 2 : 4) +
     (canEdit ? 1 : 0);
 
   function zoneLabel(a: Assignment) {
@@ -1407,6 +1408,17 @@ export function QuoteAssignments({
                         />
                       </label>
                     ) : null}
+                    {!noPay && kind !== "MOUNT" ? (
+                      <label className="text-caption text-[var(--muted)]">
+                        Коэф
+                        <PayCoefInput
+                          assignment={a}
+                          canEdit
+                          className="field mt-1"
+                          onPatch={(payCoef) => void patchAssignment(a.id, { payCoef })}
+                        />
+                      </label>
+                    ) : null}
 
                     <button
                       type="button"
@@ -1466,6 +1478,9 @@ export function QuoteAssignments({
                   >
                     {kind === "MOUNT" ? "Монтаж / демонтаж" : "Ставка / override"}
                   </th>
+                  {kind !== "MOUNT" && (
+                    <th data-col="coef" data-label="Коэф" className="px-2 py-2 text-right">Коэф</th>
+                  )}
                   <th data-col="pay" data-label="К выплате" className="px-2 py-2 text-right">К выплате</th>
                 </>
               )}
@@ -1669,6 +1684,16 @@ export function QuoteAssignments({
                           "—"
                         )}
                       </td>
+                      {kind !== "MOUNT" && (
+                        <td data-col="coef" className="px-2 py-2 text-right">
+                          <PayCoefInput
+                            assignment={a}
+                            canEdit={canEdit}
+                            className="field ml-auto w-[72px] text-right"
+                            onPatch={(payCoef) => void patchAssignment(a.id, { payCoef })}
+                          />
+                        </td>
+                      )}
                       <td data-col="pay" className="px-2 py-2 text-right font-medium tabular-nums">
                         {formatMoney(rowPay(a))}
                       </td>
@@ -1919,5 +1944,47 @@ function MountSplitPay({
         />
       </label>
     </div>
+  );
+}
+
+/** Коэф смены: пусто — 1 (у будущих мероприятий подставится из сметы). */
+function parsePayCoef(raw: string): number | null {
+  const n = Number(raw.trim().replace(",", "."));
+  return raw.trim() === "" || !(n > 0) ? null : n;
+}
+
+function PayCoefInput({
+  assignment,
+  canEdit,
+  className,
+  onPatch,
+}: {
+  assignment: Assignment;
+  canEdit: boolean;
+  className: string;
+  onPatch: (payCoef: number | null) => void;
+}) {
+  const value = assignment.payCoef ?? null;
+  if (!canEdit) {
+    return (
+      <span className="tabular-nums">
+        {value == null ? "1" : value.toLocaleString("ru-RU")}
+      </span>
+    );
+  }
+  return (
+    <input
+      key={value ?? "none"}
+      type="text"
+      inputMode="decimal"
+      aria-label="Коэффициент смены"
+      className={className}
+      placeholder="1"
+      defaultValue={value == null ? "" : String(value).replace(".", ",")}
+      onBlur={(e) => {
+        const next = parsePayCoef(e.target.value);
+        if (next !== value) onPatch(next);
+      }}
+    />
   );
 }

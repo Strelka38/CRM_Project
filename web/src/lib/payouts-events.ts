@@ -85,6 +85,8 @@ export type LedgerPay = {
   /** Ставка без ручного сопровождения — подсказка в поле. */
   baseRate: number;
   rateOverride: number | null;
+  /** Коэффициент смены; null — 1. */
+  payCoef: number | null;
   bonus: number;
   montageAmount: number;
   demontageAmount: number;

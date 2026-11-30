@@ -21,6 +21,7 @@ export function freelancerAssignmentPay(a: {
   payMode: "SHIFT" | "HOURLY" | string;
   hours?: number | null;
   rateOverride?: number | null;
+  payCoef?: number | null;
   bonus?: number | null;
   montageAmount?: number | null;
   demontageAmount?: number | null;
@@ -33,6 +34,7 @@ export function freelancerAssignmentPay(a: {
     payMode: a.payMode === "HOURLY" ? "HOURLY" : "SHIFT",
     hours: a.hours,
     rateOverride: a.rateOverride,
+    payCoef: a.payCoef,
     hourlyRate: 0,
     shiftRate: 0,
     bonus: a.bonus,

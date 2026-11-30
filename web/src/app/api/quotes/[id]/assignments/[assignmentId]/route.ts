@@ -22,6 +22,8 @@ const patchSchema = z.object({
   rateOverride: z.number().nonnegative().nullable().optional(),
   /** Демонтаж отдельной суммой, когда монтажник был и на монтаже, и на демонтаже. */
   demontageAmount: z.number().nonnegative().optional(),
+  /** Коэффициент смены. null — снова 1. */
+  payCoef: z.number().positive().max(20).nullable().optional(),
   specialtyId: z.string().min(1).optional(),
   freelancerName: z.string().optional(),
   owners: z.array(companyEnum).optional(),
@@ -66,7 +68,8 @@ export async function PATCH(
       body.payMode !== undefined ||
       body.hours !== undefined ||
       body.rateOverride !== undefined ||
-      body.demontageAmount !== undefined;
+      body.demontageAmount !== undefined ||
+      body.payCoef !== undefined;
     if (wantsPayChange && !showPay) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
@@ -174,6 +177,7 @@ export async function PATCH(
         ...(body.demontageAmount !== undefined
           ? { demontageAmount: body.demontageAmount }
           : {}),
+        ...(body.payCoef !== undefined ? { payCoef: body.payCoef } : {}),
         freelancerName:
           body.freelancerName !== undefined
             ? body.freelancerName.trim()
@@ -214,6 +218,7 @@ export async function PATCH(
         ...full,
         hours: null,
         rateOverride: null,
+        payCoef: null,
         bonus: 0,
         montageAmount: 0,
         demontageAmount: 0,

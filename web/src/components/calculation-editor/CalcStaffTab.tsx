@@ -19,6 +19,7 @@ type RowHandlers = {
   onToggleReport: (id: string) => void;
   onNoteChange: (id: string, value: string) => void;
   onRateChange: (id: string, rateOverride: number | null) => void;
+  onCoefChange: (id: string, payCoef: number | null) => void;
   onBonusChange: (id: string, bonus: number) => void;
   onMontageChange: (id: string, montageAmount: number) => void;
 };
@@ -31,6 +32,7 @@ function StaffRow({
   onToggleReport,
   onNoteChange,
   onRateChange,
+  onCoefChange,
   onBonusChange,
   onMontageChange,
 }: RowHandlers & { a: AssignmentRow; hasRental: boolean }) {
@@ -111,6 +113,27 @@ function StaffRow({
             onRateChange(a.id, n);
           }}
         />
+      </td>
+      <td data-col="coef" className={`${fitCol} text-right`}>
+        {a.kind === "MOUNT" ? (
+          <span className="text-[var(--muted)]">—</span>
+        ) : (
+          <input
+            key={a.payCoef ?? "none"}
+            type="text"
+            inputMode="decimal"
+            aria-label="Коэффициент смены"
+            className="field !w-[3.75rem] text-right"
+            defaultValue={a.payCoef == null ? "" : String(a.payCoef).replace(".", ",")}
+            placeholder="1"
+            title="Коэффициент, с которым смена продана в смете: база × коэф"
+            onBlur={(e) => {
+              const raw = e.target.value.trim().replace(",", ".");
+              const n = Number(raw);
+              onCoefChange(a.id, raw === "" || !(n > 0) ? null : n);
+            }}
+          />
+        )}
       </td>
       <td className={`${fitCol} text-right`}>
         <input
@@ -240,6 +263,7 @@ export function CalcStaffTab({
                     <th data-col="role" data-label="Должность" className={fitCol}>Должность</th>
                     <th data-col="mode" data-label="Режим" className={fitCol}>Режим</th>
                     <th data-col="base" data-label="База" className={`${fitCol} text-right`}>База</th>
+                    <th data-col="coef" data-label="Коэф" className={`${fitCol} text-right`}>Коэф</th>
                     <th data-col="bonus" data-label="Премия" className={`${fitCol} text-right`}>Премия</th>
                     <th data-col="mount" data-label="Монтажные" className={`${fitCol} text-right`}>Монтажные</th>
                     {hasRental ? (
@@ -253,7 +277,7 @@ export function CalcStaffTab({
                     <StaffRow key={a.id} a={a} hasRental={hasRental} {...rowProps} />
                   ))}
                   <tr className="border-t-2 border-[var(--ink)]/20 bg-[var(--selected)]/30">
-                    <td className="px-4 py-3 font-medium" colSpan={6}>
+                    <td className="px-4 py-3 font-medium" colSpan={7}>
                       Итого
                     </td>
                     <td className={`${fitCol} text-right tabular-nums text-[var(--muted)]`}>

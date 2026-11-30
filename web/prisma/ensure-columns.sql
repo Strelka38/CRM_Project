@@ -287,3 +287,6 @@ BEGIN
       AND "itemKind" IN ('SERVICE', 'CONSUMABLE', 'PERSONNEL', 'OTHER');
   END IF;
 END $$;
+
+-- Exception to the freeze: a missing payCoef breaks every assignment query.
+ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "payCoef" DOUBLE PRECISION;
