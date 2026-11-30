@@ -28,6 +28,7 @@ import {
   workingDayIndexesFromRange,
 } from "@/lib/quote-assignment-days";
 import { mountDutyFlags } from "@/lib/quote-assignments";
+import { countedDemontageAmount, coversBothDuties } from "@/lib/payroll";
 import { FreelancerQuickSearch } from "@/components/FreelancerQuickSearch";
 
 type Specialty = { id: string; name: string; shiftRate?: number };
@@ -79,6 +80,8 @@ type Assignment = {
   hourlyRate: number;
   shiftRate: number;
   pay: number;
+  montageAmount?: number;
+  demontageAmount?: number;
   isFreelancer: boolean;
   freelancerName: string;
   owners: CatalogOwnerValue[];
@@ -687,7 +690,7 @@ export function QuoteAssignments({
           selectedZone.workingDayIndexes ?? [],
         )
       : null;
-  const total = rows.reduce((s, a) => s + a.pay, 0);
+  const total = rows.reduce((s, a) => s + rowPay(a), 0);
   const colCount =
     1 +
     (mountHideJob ? 0 : 1) +
@@ -1456,7 +1459,13 @@ export function QuoteAssignments({
                   {kind !== "MOUNT" && (
                     <th data-col="mode" data-label="Режим" className="px-2 py-2 text-left">Режим</th>
                   )}
-                  <th data-col="rate" data-label="Ставка / override" className="px-2 py-2 text-right">Ставка / override</th>
+                  <th
+                    data-col="rate"
+                    data-label={kind === "MOUNT" ? "Монтаж / демонтаж" : "Ставка / override"}
+                    className="px-2 py-2 text-right"
+                  >
+                    {kind === "MOUNT" ? "Монтаж / демонтаж" : "Ставка / override"}
+                  </th>
                   <th data-col="pay" data-label="К выплате" className="px-2 py-2 text-right">К выплате</th>
                 </>
               )}
@@ -1622,7 +1631,13 @@ export function QuoteAssignments({
                       </td>
                       )}
                       <td data-col="rate" className="px-2 py-2 text-right">
-                        {canEdit ? (
+                        {kind === "MOUNT" && coversBothDuties(a) ? (
+                          <MountSplitPay
+                            assignment={a}
+                            canEdit={canEdit}
+                            onPatch={(patch) => void patchAssignment(a.id, patch)}
+                          />
+                        ) : canEdit ? (
                           <input
                             type="number"
                             min={0}
@@ -1655,7 +1670,7 @@ export function QuoteAssignments({
                         )}
                       </td>
                       <td data-col="pay" className="px-2 py-2 text-right font-medium tabular-nums">
-                        {formatMoney(a.pay)}
+                        {formatMoney(rowPay(a))}
                       </td>
                     </>
                   )}
@@ -1843,6 +1858,66 @@ function MountDutyToggles({
       >
         Д
       </button>
+    </div>
+  );
+}
+
+/** К выплате в строке, как в калькуляции: у монтажника ставка + монтажные + демонтаж (если М и Д). */
+function rowPay(a: Assignment): number {
+  if (a.kind !== "MOUNT") return a.pay;
+  return a.pay + Math.max(0, a.montageAmount ?? 0) + countedDemontageAmount(a);
+}
+
+function MountSplitPay({
+  assignment,
+  canEdit,
+  onPatch,
+}: {
+  assignment: Assignment;
+  canEdit: boolean;
+  onPatch: (patch: { rateOverride?: number | null; demontageAmount?: number }) => void;
+}) {
+  const mountPlaceholder = String(assignment.shiftRate || 0);
+  if (!canEdit) {
+    return (
+      <span className="tabular-nums">
+        {formatMoney(
+          assignment.rateOverride ?? assignment.shiftRate ?? 0,
+        )}{" "}
+        / {formatMoney(assignment.demontageAmount ?? 0)}
+      </span>
+    );
+  }
+  return (
+    <div className="ml-auto flex max-w-[220px] items-center justify-end gap-1.5">
+      <label className="flex items-center gap-1">
+        <span className="text-caption text-[var(--muted)]">М</span>
+        <input
+          type="number"
+          min={0}
+          aria-label="Оплата за монтаж"
+          className="field w-[92px] text-right"
+          placeholder={mountPlaceholder}
+          defaultValue={assignment.rateOverride ?? ""}
+          onBlur={(e) =>
+            onPatch({
+              rateOverride: e.target.value === "" ? null : Number(e.target.value),
+            })
+          }
+        />
+      </label>
+      <label className="flex items-center gap-1">
+        <span className="text-caption text-[var(--muted)]">Д</span>
+        <input
+          type="number"
+          min={0}
+          aria-label="Оплата за демонтаж"
+          className="field w-[92px] text-right"
+          placeholder="0"
+          defaultValue={assignment.demontageAmount || ""}
+          onBlur={(e) => onPatch({ demontageAmount: Math.max(0, Number(e.target.value) || 0) })}
+        />
+      </label>
     </div>
   );
 }

@@ -48,6 +48,8 @@ function stripPay<T extends { pay: number }>(full: T) {
     hours: null,
     rateOverride: null,
     bonus: 0,
+    montageAmount: 0,
+    demontageAmount: 0,
     hourlyRate: 0,
     shiftRate: 0,
     pay: 0,

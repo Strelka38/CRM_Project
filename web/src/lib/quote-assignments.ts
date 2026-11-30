@@ -141,6 +141,7 @@ export function serializeAssignmentPay(a: AssignmentLike) {
     rateOverride: a.rateOverride,
     bonus,
     montageAmount: Math.max(0, Number(a.montageAmount) || 0),
+    demontageAmount: Math.max(0, Number(a.demontageAmount) || 0),
     isFreelancer: Boolean(a.isFreelancer),
     freelancerName: a.freelancerName || "",
     owners,
