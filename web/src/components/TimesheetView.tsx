@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { QuoteThread } from "@/components/QuoteThread";
 import { SpecPdfPreview } from "@/components/SpecPdfPreview";
 import { TIMESHEET_REFRESH_EVENT } from "@/components/TimesheetButton";
@@ -14,6 +14,7 @@ import {
   type TimesheetOrder,
 } from "@/lib/timesheet-list";
 import { PageHeader, PeekHeader, SideDrawer } from "@/components/ui";
+import { ICON_SIZE, IconMessageCircle } from "@/components/ui/icons";
 
 type MoneyLine = {
   id: string;
@@ -104,6 +105,29 @@ function asFreeExpenses(value: unknown): FreeExpense[] {
 const ORDER_KEY = "timesheet-order";
 const LENS_KEY = "timesheet-lens";
 
+const prefListeners = new Set<() => void>();
+
+function subscribePrefs(onChange: () => void) {
+  prefListeners.add(onChange);
+  return () => {
+    prefListeners.delete(onChange);
+  };
+}
+
+function writePref(key: string, value: string) {
+  window.localStorage.setItem(key, value);
+  prefListeners.forEach((listener) => listener());
+}
+
+function readOrder(): TimesheetOrder {
+  const saved = window.localStorage.getItem(ORDER_KEY);
+  return saved === "past" || saved === "new" ? "past" : "soon";
+}
+
+function readLens(): TimesheetLens {
+  return window.localStorage.getItem(LENS_KEY) === "staff" ? "staff" : "lead";
+}
+
 function timesheetTarget(event: { id: string; quoteId: string; kind: string }) {
   if (event.kind === "TASK") return { taskAssigneeId: event.id };
   if (event.kind === "OWNED") return { quoteId: event.quoteId };
@@ -185,8 +209,16 @@ export function TimesheetView() {
   const [freeError, setFreeError] = useState("");
   const [carryDebt, setCarryDebt] = useState(0);
   const [canLead, setCanLead] = useState(false);
-  const [lens, setLens] = useState<TimesheetLens>("lead");
-  const [order, setOrder] = useState<TimesheetOrder>("soon");
+  const lens = useSyncExternalStore(
+    subscribePrefs,
+    readLens,
+    (): TimesheetLens => "lead",
+  );
+  const order = useSyncExternalStore(
+    subscribePrefs,
+    readOrder,
+    (): TimesheetOrder => "soon",
+  );
   const [active, setActive] = useState<TimesheetEvent | null>(null);
   const [sheet, setSheet] = useState<Sheet>("card");
   const [briefFull, setBriefFull] = useState(false);
@@ -206,7 +238,10 @@ export function TimesheetView() {
   const [thread, setThread] = useState<TimesheetEvent | null>(null);
 
   async function load() {
-    const res = await fetch("/api/me/timesheet");
+    return applyTimesheet(await fetch("/api/me/timesheet"));
+  }
+
+  async function applyTimesheet(res: Response) {
     if (!res.ok) return null;
     const data = await res.json();
     const shifts: TimesheetEvent[] = Array.isArray(data.events)
@@ -235,35 +270,30 @@ export function TimesheetView() {
   }
 
   useEffect(() => {
-    const saved = window.localStorage.getItem(ORDER_KEY);
-    if (saved === "soon" || saved === "past" || saved === "new") {
-      const next = saved === "new" ? "past" : saved;
-      setOrder(next);
-      if (saved === "new") window.localStorage.setItem(ORDER_KEY, next);
+    if (window.localStorage.getItem(ORDER_KEY) === "new") {
+      window.localStorage.setItem(ORDER_KEY, "past");
     }
-    const savedLens = window.localStorage.getItem(LENS_KEY);
-    if (savedLens === "lead" || savedLens === "staff") setLens(savedLens);
   }, []);
 
   useEffect(() => {
-    void load();
+    const refresh = () =>
+      void fetch("/api/me/timesheet").then(applyTimesheet);
+    refresh();
     void fetch("/api/me/activity", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ kind: "TIMESHEET_OPEN" }),
     });
-    const t = setInterval(() => void load(), 30_000);
+    const t = setInterval(refresh, 30_000);
     return () => clearInterval(t);
   }, []);
 
   function chooseOrder(next: TimesheetOrder) {
-    setOrder(next);
-    window.localStorage.setItem(ORDER_KEY, next);
+    writePref(ORDER_KEY, next);
   }
 
   function chooseLens(next: TimesheetLens) {
-    setLens(next);
-    window.localStorage.setItem(LENS_KEY, next);
+    writePref(LENS_KEY, next);
   }
 
   const todayKey = irkutskDayKey(new Date());
@@ -989,16 +1019,12 @@ function RoundIcon({
             : "bg-[var(--accent)]"
       }`}
     >
-      {tone === "note" ? <CommentMark /> : <span className="text-base font-medium">₽</span>}
+      {tone === "note" ? (
+        <IconMessageCircle size={ICON_SIZE.lg} />
+      ) : (
+        <span className="text-base font-medium">₽</span>
+      )}
     </button>
-  );
-}
-
-function CommentMark() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-      <path d="M6 16.5 4 20l4.2-1.4A8 8 0 1 0 6 16.5Z" strokeLinejoin="round" />
-    </svg>
   );
 }
 

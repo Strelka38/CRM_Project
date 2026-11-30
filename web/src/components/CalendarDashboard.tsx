@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { formatLocalTime, greetingFor, timezoneOffsetLabel } from "@/lib/timezone";
 import { parseEventDate, formatRuDate } from "@/lib/dates";
 import { cn } from "@/lib/cn";
+import { IconChevronRight } from "@/components/ui/icons";
 
 type DashQuote = {
   id: string;
@@ -78,7 +79,10 @@ export function CalendarDashboard({
   const [busyId, setBusyId] = useState<string | null>(null);
 
   async function load() {
-    const res = await fetch("/api/calendar/dashboard");
+    await applyDashboard(await fetch("/api/calendar/dashboard"));
+  }
+
+  async function applyDashboard(res: Response) {
     if (!res.ok) return;
     const json = (await res.json().catch(() => null)) as DashboardData | null;
     if (!json || !Array.isArray(json.tasks)) return;
@@ -86,8 +90,10 @@ export function CalendarDashboard({
   }
 
   useEffect(() => {
-    void load();
-    const poll = window.setInterval(() => void load(), 30_000);
+    const refresh = () =>
+      void fetch("/api/calendar/dashboard").then(applyDashboard);
+    refresh();
+    const poll = window.setInterval(refresh, 30_000);
     const tick = window.setInterval(() => setNow(new Date()), 30_000);
     return () => {
       window.clearInterval(poll);
@@ -313,21 +319,12 @@ export function CalendarDashToggle({
         "relative flex size-10 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--panel)] text-[var(--ink)] shadow-md",
       )}
     >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+      <IconChevronRight
         className={cn(
-          "size-4 transition-transform duration-300 ease-out",
+          "transition-transform duration-300 ease-out",
           !collapsed && "rotate-180",
         )}
-        aria-hidden
-      >
-        <path d="M9 6l6 6-6 6" />
-      </svg>
+      />
       {hasAlerts ? (
         <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-danger ring-2 ring-[var(--panel)]" />
       ) : null}
@@ -347,7 +344,7 @@ function Section({
   return (
     <section>
       <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
-        <h2 className="text-caption font-medium uppercase tracking-wider text-[var(--muted)]">
+        <h2 className="text-caption font-medium text-[var(--muted)]">
           {title}
           {count ? (
             <span className="ml-1.5 tabular-nums text-[var(--ink)]">{count}</span>

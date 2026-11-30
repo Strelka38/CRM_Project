@@ -1,19 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { EventChat } from "@/components/EventChat";
 import {
   FILE_ACCEPT,
-  IconAttachPlus,
   useFileDrop,
 } from "@/components/FileDrop";
+import { ICON_SIZE, IconEye, IconEyeOff, IconPlus } from "@/components/ui/icons";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { DuplicateQuoteModal } from "@/components/QuoteTemplateActions";
 import { SpecPdfPreview } from "@/components/SpecPdfPreview";
 import { SideDrawer } from "@/components/ui/SideDrawer";
-import { AutoTextarea, PeekHeader, lifecycleLabel } from "@/components/ui";
+import {
+  AutoTextarea,
+  PeekHeader,
+  lifecycleLabel,
+  useConfirm,
+  useNotify,
+} from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { unscheduleQuotePatch } from "@/lib/calendar-event-actions";
 import {
@@ -107,26 +119,6 @@ function projectManagerName(p: Project) {
   return p.managerName?.trim() || "";
 }
 
-function EyeIcon({ crossed }: { crossed?: boolean }) {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-      <circle cx="12" cy="12" r="3" />
-      {crossed ? <path d="M4 4l16 16" /> : null}
-    </svg>
-  );
-}
-
 function WhoWorksLines({
   lines,
   hideVacant,
@@ -188,6 +180,16 @@ function persistHideVacant(slot: string, value: boolean) {
   }
 }
 
+const hideVacantOverrides = new Map<string, boolean>();
+const hideVacantListeners = new Set<() => void>();
+
+function subscribeHideVacant(onChange: () => void) {
+  hideVacantListeners.add(onChange);
+  return () => {
+    hideVacantListeners.delete(onChange);
+  };
+}
+
 function WhoWorksBlock({
   title,
   lines,
@@ -199,27 +201,24 @@ function WhoWorksBlock({
   persistKey: string;
   emptyText?: string;
 }) {
-  const [hideVacant, setHideVacant] = useState(false);
+  const hideVacant = useSyncExternalStore(
+    subscribeHideVacant,
+    () => hideVacantOverrides.get(persistKey) ?? readHideVacant(persistKey),
+    () => false,
+  );
   const hasVacant = lines.some((line) => line.vacant);
 
-  useLayoutEffect(() => {
-    setHideVacant(readHideVacant(persistKey));
-  }, [persistKey]);
-
   function toggleHideVacant() {
-    setHideVacant((v) => {
-      const next = !v;
-      persistHideVacant(persistKey, next);
-      return next;
-    });
+    const next = !hideVacant;
+    hideVacantOverrides.set(persistKey, next);
+    persistHideVacant(persistKey, next);
+    hideVacantListeners.forEach((listener) => listener());
   }
 
   return (
     <div>
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-[var(--muted)]">
-          {title}
-        </h3>
+        <h3 className="ui-label">{title}</h3>
         {hasVacant ? (
           <button
             type="button"
@@ -233,7 +232,7 @@ function WhoWorksBlock({
             title={hideVacant ? "Показать неназначенных" : "Скрыть неназначенных"}
             onClick={toggleHideVacant}
           >
-            <EyeIcon crossed={hideVacant} />
+            {hideVacant ? <IconEyeOff /> : <IconEye />}
           </button>
         ) : null}
       </div>
@@ -310,10 +309,51 @@ export function ProjectModal({
   const [briefSaved, setBriefSaved] = useState(false);
   const [briefError, setBriefError] = useState("");
   const [scheduleError, setScheduleError] = useState("");
-  const [scheduleSaving, setScheduleSaving] = useState(false);
   const [specPreview, setSpecPreview] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const savedBriefRef = useRef("");
+  const confirm = useConfirm();
+  const notify = useNotify();
+
+  const requestProject = useCallback(
+    () =>
+      Promise.all([
+        fetch(`/api/quotes/${quoteId}/project`),
+        fetch(`/api/quotes/${quoteId}/attachments`),
+      ]),
+    [quoteId],
+  );
+
+  const applyProject = useCallback(async ([pRes, aRes]: Response[]) => {
+    if (!pRes.ok) {
+      const data = (await pRes.json().catch(() => null)) as {
+        error?: string;
+        detail?: string;
+      } | null;
+      const base =
+        pRes.status === 404
+          ? "Мероприятие не найдено"
+          : typeof data?.error === "string"
+            ? data.error
+            : "Не удалось загрузить мероприятие";
+      setError(
+        data?.detail ? `${base}: ${data.detail.slice(0, 180)}` : base,
+      );
+      setProject(null);
+      return;
+    }
+    const p = (await pRes.json()) as Project;
+    setProject(p);
+    setBrief(p.brief || "");
+    savedBriefRef.current = p.brief || "";
+    if (aRes.ok) {
+      const data: unknown = await aRes.json().catch(() => []);
+      setAttachments(Array.isArray(data) ? (data as Attachment[]) : []);
+    } else {
+      setAttachments([]);
+      setFilesError("Не удалось загрузить файлы");
+    }
+  }, []);
 
   const load = useCallback(async () => {
     if (!quoteId) return;
@@ -321,60 +361,35 @@ export function ProjectModal({
     setError("");
     setFilesError("");
     try {
-      const [pRes, aRes] = await Promise.all([
-        fetch(`/api/quotes/${quoteId}/project`),
-        fetch(`/api/quotes/${quoteId}/attachments`),
-      ]);
-      if (!pRes.ok) {
-        const data = (await pRes.json().catch(() => null)) as {
-          error?: string;
-          detail?: string;
-        } | null;
-        const base =
-          pRes.status === 404
-            ? "Мероприятие не найдено"
-            : typeof data?.error === "string"
-              ? data.error
-              : "Не удалось загрузить мероприятие";
-        setError(
-          data?.detail ? `${base}: ${data.detail.slice(0, 180)}` : base,
-        );
-        setProject(null);
-        return;
-      }
-      const p = (await pRes.json()) as Project;
-      setProject(p);
-      setBrief(p.brief || "");
-      savedBriefRef.current = p.brief || "";
-      if (aRes.ok) {
-        const data: unknown = await aRes.json().catch(() => []);
-        setAttachments(Array.isArray(data) ? (data as Attachment[]) : []);
-      } else {
-        setAttachments([]);
-        setFilesError("Не удалось загрузить файлы");
-      }
+      await applyProject(await requestProject());
     } finally {
       setLoading(false);
     }
-  }, [quoteId]);
+  }, [quoteId, requestProject, applyProject]);
 
   useEffect(() => {
     if (!open || !quoteId) return;
-    void load();
-  }, [load, open, quoteId]);
+    void requestProject()
+      .then(applyProject)
+      .finally(() => setLoading(false));
+  }, [requestProject, applyProject, open, quoteId]);
 
-  useEffect(() => {
+  const [prevView, setPrevView] = useState({ quoteId, open });
+  if (prevView.quoteId !== quoteId || prevView.open !== open) {
+    setPrevView({ quoteId, open });
     if (!open) setSpecPreview(false);
-  }, [open]);
-
-  useEffect(() => {
     setEditing(false);
     setCopyOpen(false);
     setDeleteOpen(false);
     setDeleteError("");
     setScheduleError("");
     setChatOpen(false);
-  }, [quoteId, open]);
+    if (open && quoteId) {
+      setLoading(true);
+      setError("");
+      setFilesError("");
+    }
+  }
 
   useEffect(() => {
     if (!open || !project?.isManager) return;
@@ -453,9 +468,10 @@ export function ProjectModal({
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          alert(
-            typeof data.error === "string" ? data.error : "Не удалось загрузить",
-          );
+          notify({
+            title: typeof data.error === "string" ? data.error : "Не удалось загрузить",
+            tone: "danger",
+          });
           return;
         }
         const created = (await res.json()) as Attachment;
@@ -470,7 +486,10 @@ export function ProjectModal({
   }
 
   async function removeAttachment(id: string) {
-    if (!confirm("Удалить файл?")) return;
+    if (
+      !(await confirm({ title: "Удалить файл?", confirmLabel: "Удалить", tone: "danger" }))
+    )
+      return;
     const res = await fetch(
       `/api/quotes/${quoteId}/attachments?attachmentId=${encodeURIComponent(id)}`,
       { method: "DELETE" },
@@ -531,7 +550,6 @@ export function ProjectModal({
     const prev = project;
     setScheduleError("");
     setProject({ ...project, ...patch });
-    setScheduleSaving(true);
     try {
       const res = await fetch(`/api/quotes/${quoteId}`, {
         method: "PATCH",
@@ -554,8 +572,6 @@ export function ProjectModal({
     } catch {
       setProject(prev);
       setScheduleError("Не удалось сохранить даты");
-    } finally {
-      setScheduleSaving(false);
     }
   }
 
@@ -758,7 +774,7 @@ export function ProjectModal({
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 py-3">
                 <section>
                   <div className="mb-1 flex items-center justify-between">
-                    <h3 className="text-xs font-medium uppercase tracking-wider text-[var(--muted)]">
+                    <h3 className="ui-label">
                       ТЗ к мероприятию
                     </h3>
                     {canEditBriefNow && briefSaved && (
@@ -803,7 +819,7 @@ export function ProjectModal({
                   {...(canManageAttachments ? fileDropProps : {})}
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-medium uppercase tracking-wider text-[var(--muted)]">
+                    <h3 className="ui-label">
                       Файлы
                       {attachments.length > 0 ? ` · ${attachments.length}` : ""}
                     </h3>
@@ -828,7 +844,7 @@ export function ProjectModal({
                           onClick={() => fileRef.current?.click()}
                           className="inline-flex size-7 items-center justify-center rounded-md text-[var(--accent)] hover:bg-[var(--accent)]/10 disabled:opacity-40"
                         >
-                          <IconAttachPlus />
+                          <IconPlus size={ICON_SIZE.lg} />
                         </button>
                       </>
                     ) : null}

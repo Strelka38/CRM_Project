@@ -10,16 +10,20 @@ export default function ConfirmEmailPage() {
 
   useEffect(() => {
     const token = new URLSearchParams(window.location.search).get("token") || "";
-    if (token.length < 20) {
-      setPhase("bad");
-      return;
-    }
-    void fetch("/api/email-confirm", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
-    })
+    const request =
+      token.length < 20
+        ? Promise.resolve(null)
+        : fetch("/api/email-confirm", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token }),
+          });
+    void request
       .then(async (res) => {
+        if (!res) {
+          setPhase("bad");
+          return;
+        }
         const data = (await res.json().catch(() => null)) as { email?: string } | null;
         if (!res.ok) {
           setPhase("bad");
@@ -47,7 +51,7 @@ export default function ConfirmEmailPage() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[var(--bg)] px-4 py-10">
       <section className="w-full max-w-md rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--panel)] p-6">
-        <p className="font-mono text-caption uppercase tracking-[0.1em] text-[var(--muted)]">
+        <p className="ui-label">
           Почта сотрудника
         </p>
         <h1 className="mt-2 text-xl font-medium text-[var(--ink)]">{title}</h1>

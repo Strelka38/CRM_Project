@@ -39,7 +39,7 @@ export function OwnerTagsPicker({
   return (
     <div className={compact && !label ? "inline-flex" : undefined}>
       {label ? (
-        <span className="mb-1 block text-caption uppercase text-[var(--muted)]">
+        <span className="ui-label mb-1">
           {label}
         </span>
       ) : null}

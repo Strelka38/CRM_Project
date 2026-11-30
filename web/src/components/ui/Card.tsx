@@ -1,6 +1,7 @@
 import type { HTMLAttributes } from "react";
-import { cn } from "@/lib/cn";
+import { cn } from "./cn";
 
+/** Панель: одна линия по контуру, без тени. Карточку в карточку не вкладывать. */
 export function Card({
   className,
   children,
@@ -9,7 +10,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--panel)]",
+        "ui-card overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--panel)]",
         className,
       )}
       {...props}

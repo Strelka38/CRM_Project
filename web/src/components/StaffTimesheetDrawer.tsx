@@ -6,7 +6,7 @@ import {
   PayrollCompositionChart,
   PayrollEventsChart,
 } from "@/components/StatisticsCharts";
-import { Card } from "@/components/ui";
+import { Card, useConfirm } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import { payrollChartModel, type PayrollChartInput } from "@/lib/payroll-charts";
 import { bothMountDuties, coversBothDuties, payrollGrandTotal } from "@/lib/payroll";
@@ -162,6 +162,18 @@ function moneyLabel(kind: string | undefined): string {
   return "Аванс";
 }
 
+function requestStaffSheet(userId: string, period: string) {
+  const payParams = new URLSearchParams({
+    period: "month",
+    ym: period,
+    userId,
+  });
+  return Promise.all([
+    fetch(`/api/payouts/timesheet?userId=${userId}`),
+    fetch(`/api/me/payroll?${payParams}`),
+  ]);
+}
+
 export function StaffTimesheetPage({
   userId,
   periodYm,
@@ -176,17 +188,13 @@ export function StaffTimesheetPage({
   const [busy, setBusy] = useState(false);
   const [payKind, setPayKind] = useState<PayKind | null>(null);
   const [paid, setPaid] = useState("");
+  const confirm = useConfirm();
 
   async function load() {
-    const payParams = new URLSearchParams({
-      period: "month",
-      ym: period,
-      userId,
-    });
-    const [res, payRes] = await Promise.all([
-      fetch(`/api/payouts/timesheet?userId=${userId}`),
-      fetch(`/api/me/payroll?${payParams}`),
-    ]);
+    await applyLoaded(await requestStaffSheet(userId, period));
+  }
+
+  async function applyLoaded([res, payRes]: Response[]) {
     if (!res.ok) {
       setError("Не удалось открыть табель");
       return;
@@ -202,7 +210,7 @@ export function StaffTimesheetPage({
   }
 
   useEffect(() => {
-    void load();
+    void requestStaffSheet(userId, period).then(applyLoaded);
   }, [userId, period]);
 
   const groups = useMemo(() => {
@@ -306,7 +314,11 @@ export function StaffTimesheetPage({
     }
     if (
       payKind === "close" &&
-      !window.confirm("Закрыть месяц? Табель за этот месяц больше нельзя будет править.")
+      !(await confirm({
+        title: "Закрыть месяц?",
+        description: "Табель за этот месяц больше нельзя будет править.",
+        confirmLabel: "Закрыть месяц",
+      }))
     ) {
       return;
     }
@@ -355,13 +367,13 @@ export function StaffTimesheetPage({
 
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-caption uppercase tracking-[0.12em] text-[var(--muted)]">Итог ЗП</p>
+          <p className="ui-label">Итог ЗП</p>
           <p className="text-3xl font-medium tracking-tight text-[var(--accent-deep)] tabular-nums md:text-4xl">
             {liveSalary == null ? "…" : formatMoney(liveSalary)}
           </p>
         </div>
         <div className="text-right">
-          <p className="text-caption uppercase tracking-[0.12em] text-[var(--muted)]">К выдаче</p>
+          <p className="ui-label">К выдаче</p>
           <p
             className={`text-3xl font-medium tracking-tight tabular-nums md:text-4xl ${
               toHand != null && toHand < 0 ? "text-[var(--danger)]" : "text-[var(--ink)]"

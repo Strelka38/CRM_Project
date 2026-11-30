@@ -32,7 +32,7 @@ export function CategorySelect({
   return (
     <label className={`block ${className}`}>
       {label && (
-        <span className="mb-1 block text-caption uppercase text-[var(--muted)]">
+        <span className="ui-label mb-1">
           {label}
         </span>
       )}

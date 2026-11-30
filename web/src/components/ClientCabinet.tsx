@@ -5,6 +5,13 @@ import { LayoutDensityToggle } from "@/components/LayoutDensityToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ClientEventChat } from "@/components/ClientEventChat";
 import { Button } from "@/components/ui";
+import {
+  ICON_SIZE,
+  IconFile,
+  IconFileText,
+  IconMessageCircle,
+  IconUser,
+} from "@/components/ui/icons";
 import { useLayoutDensity } from "@/components/LayoutDensityProvider";
 
 type Contact = { id?: string; name: string; phone: string; email: string };
@@ -38,6 +45,11 @@ type Cabinet = {
 
 type Tab = "profile" | "request" | "chats";
 
+async function fetchCabinet(): Promise<Cabinet> {
+  const res = await fetch("/api/client/session");
+  return (await res.json()) as Cabinet;
+}
+
 export function ClientCabinet({ onLogout }: { onLogout: () => void }) {
   const { showingDesktop } = useLayoutDensity();
   const [tab, setTab] = useState<Tab>("request");
@@ -63,30 +75,30 @@ export function ClientCabinet({ onLogout }: { onLogout: () => void }) {
   const [chat, setChat] = useState<{ id: string; title: string } | null>(null);
   const briefRef = useRef<HTMLTextAreaElement>(null);
 
-  async function load() {
-    const res = await fetch("/api/client/session");
-    const payload = (await res.json()) as Cabinet;
+  function applyCabinet(payload: Cabinet) {
     if (!payload.account) return;
     setData(payload);
     setLegalName(payload.profile?.legalName ?? "");
     setAbout(payload.profile?.about ?? "");
     setNote(payload.profile?.note ?? "");
     setContacts(payload.profile?.contacts ?? []);
+    const briefId = new URLSearchParams(window.location.search).get("brief");
+    const quote = briefId
+      ? payload.quotes.find((row) => row.id === briefId)
+      : undefined;
+    if (quote) {
+      setBriefFor(quote);
+      setBriefText(quote.clientBrief || "");
+    }
+  }
+
+  async function load() {
+    applyCabinet(await fetchCabinet());
   }
 
   useEffect(() => {
-    void load();
+    void fetchCabinet().then(applyCabinet);
   }, []);
-
-  useEffect(() => {
-    if (!data) return;
-    const id = new URLSearchParams(window.location.search).get("brief");
-    if (!id) return;
-    const quote = data.quotes.find((row) => row.id === id);
-    if (!quote) return;
-    setBriefFor(quote);
-    setBriefText(quote.clientBrief || "");
-  }, [data]);
 
   useEffect(() => {
     if (!briefFor) return;
@@ -263,13 +275,13 @@ export function ClientCabinet({ onLogout }: { onLogout: () => void }) {
       >
         <div className={`mx-auto flex ${showingDesktop ? "max-w-3xl" : "max-w-lg"}`}>
           <TabButton id="profile" current={tab} label="Профиль" onSelect={setTab}>
-            <IconPerson />
+            <IconUser size={ICON_SIZE.bar} />
           </TabButton>
           <TabButton id="request" current={tab} label="Заявка" onSelect={setTab}>
-            <IconRequest />
+            <IconFileText size={ICON_SIZE.bar} />
           </TabButton>
           <TabButton id="chats" current={tab} label="Чаты" onSelect={setTab}>
-            <IconChat />
+            <IconMessageCircle size={ICON_SIZE.bar} />
           </TabButton>
         </div>
       </nav>
@@ -492,7 +504,7 @@ function ProfilePane({
                 aria-label={`ТЗ: ${title}`}
                 onClick={() => onBrief(quote)}
               >
-                <IconBrief filled={Boolean(quote.clientBrief.trim())} />
+                {quote.clientBrief.trim() ? <IconFileText /> : <IconFile />}
                 ТЗ
               </button>
             </div>
@@ -685,41 +697,5 @@ function TabButton({
       {children}
       {label}
     </button>
-  );
-}
-
-function IconPerson() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-      <circle cx="12" cy="8" r="3.2" />
-      <path d="M5.5 19.2c1.2-2.6 3.4-3.7 6.5-3.7s5.3 1.1 6.5 3.7" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IconRequest() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-      <path d="M7 4.5h7l4 4V19.5H7z" strokeLinejoin="round" />
-      <path d="M14 4.5V9h4.5M9.5 13h5M9.5 16h3.5" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function IconChat() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-      <path d="M6 16.5 4 20l4.2-1.6A8 8 0 1 0 6 16.5Z" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function IconBrief({ filled }: { filled: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-      <path d="M6 4.5h8l4 4V19.5H6z" strokeLinejoin="round" />
-      <path d="M14 4.5V9h4" strokeLinecap="round" />
-      {filled ? <circle cx="17.5" cy="16.5" r="2" fill="currentColor" stroke="none" /> : null}
-    </svg>
   );
 }

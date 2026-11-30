@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import {
+  useLayoutEffect,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from "react";
 import { cn } from "@/lib/cn";
 
 export const QUOTE_CATALOG_WIDTH_KEY = "quote.catalogWidth";
@@ -37,7 +43,16 @@ export function QuoteCatalogSplit({
   title?: string;
 }) {
   const [dragging, setDragging] = useState(false);
-  const parentWidth = containerRef.current?.getBoundingClientRect().width ?? 0;
+  const [parentWidth, setParentWidth] = useState(0);
+  useLayoutEffect(() => {
+    const parent = containerRef.current;
+    if (!parent) return;
+    const observer = new ResizeObserver(() => {
+      setParentWidth(parent.getBoundingClientRect().width);
+    });
+    observer.observe(parent);
+    return () => observer.disconnect();
+  }, [containerRef]);
   const maxWidth = parentWidth > 0 ? clampQuoteCatalogWidth(parentWidth, parentWidth) : undefined;
 
   function resizeBy(delta: number) {

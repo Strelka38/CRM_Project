@@ -81,8 +81,7 @@ export function ClientEditor({ clientId }: { clientId: string }) {
   const projects = client?.projects ?? [];
   const { sorted, sort, onSort } = useTableSort(projects, clientProjectSortValue);
 
-  async function load() {
-    const res = await fetch(`/api/clients/${clientId}`);
+  async function applyClient(res: Response) {
     if (!res.ok) {
       setError("Клиент не найден");
       setClient(null);
@@ -91,8 +90,7 @@ export function ClientEditor({ clientId }: { clientId: string }) {
     setClient(await res.json());
   }
 
-  async function loadPortal() {
-    const res = await fetch(`/api/clients/${clientId}/portal`);
+  async function applyPortal(res: Response) {
     if (!res.ok) return;
     const data = (await res.json()) as { account: { email: string } | null };
     setPortalOn(Boolean(data.account));
@@ -100,10 +98,17 @@ export function ClientEditor({ clientId }: { clientId: string }) {
     setPortalPassword("");
   }
 
+  async function load() {
+    await applyClient(await fetch(`/api/clients/${clientId}`));
+  }
+
+  async function loadPortal() {
+    await applyPortal(await fetch(`/api/clients/${clientId}/portal`));
+  }
+
   useEffect(() => {
-    void load();
-    void loadPortal();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void fetch(`/api/clients/${clientId}`).then(applyClient);
+    void fetch(`/api/clients/${clientId}/portal`).then(applyPortal);
   }, [clientId]);
 
   async function savePortal() {
@@ -181,7 +186,7 @@ export function ClientEditor({ clientId }: { clientId: string }) {
         >
           ← Назад
         </button>
-        <h1 className="font-display text-center text-2xl uppercase tracking-wide md:text-3xl">
+        <h1 className="font-display text-center text-2xl md:text-3xl">
           Профиль клиента
         </h1>
         <button
@@ -447,7 +452,7 @@ export function ClientEditor({ clientId }: { clientId: string }) {
         ) : (
           <TableColumns tableId="client.projects" className="data-table-shell overflow-x-auto">
             <table className="data-table w-full min-w-[720px] text-sm">
-              <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+              <thead className="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)]">
                 <tr>
                   <SortableTh
                     label="КП"

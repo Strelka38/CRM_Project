@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UserPersonalAccess } from "@/components/UserPersonalAccess";
 import { Button, PageHeader } from "@/components/ui";
+import { IconCheck } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import {
   PERMISSION_ROLES,
@@ -38,21 +39,6 @@ function setCell(
     ...current,
     [id]: { ...current[id], [role]: allowed },
   });
-}
-
-function CheckMark() {
-  return (
-    <svg viewBox="0 0 12 12" className="size-3" aria-hidden>
-      <path
-        d="M2.2 6.2 4.8 8.7 9.8 3.3"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
 }
 
 function RoleCell({
@@ -96,7 +82,7 @@ function RoleCell({
             : "hover:border-[var(--accent)]",
         )}
       >
-        {cell.allowed ? <CheckMark /> : null}
+        {cell.allowed ? <IconCheck size={12} stroke={2.5} /> : null}
       </button>
     </td>
   );
@@ -141,7 +127,7 @@ function GroupCell({
             : "hover:border-[var(--accent)]",
         )}
       >
-        {allOn || someOn ? <CheckMark /> : null}
+        {allOn || someOn ? <IconCheck size={12} stroke={2.5} /> : null}
       </button>
     </td>
   );
@@ -282,7 +268,6 @@ export function RoleAccessTree({
       {tab === "roles" || !personalAccess ? (
         <>
       <PageHeader
-        eyebrow="Настройки"
         title="Права ролей"
         subtitle="Какие разделы видны в меню и какие функции доступны менеджеру, бригадиру и сотруднику. Админ всегда со всеми правами — его колонку снять нельзя."
         actions={
@@ -313,13 +298,13 @@ export function RoleAccessTree({
         <table className="w-full min-w-[40rem] border-collapse text-sm">
           <thead>
             <tr className="border-b border-[var(--line)] bg-[var(--panel-muted)]">
-              <th className="sticky left-0 z-[2] bg-[var(--panel-muted)] px-3 py-2.5 text-left text-caption font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
+              <th className="sticky left-0 z-[2] bg-[var(--panel-muted)] px-3 py-2.5 text-left text-caption font-medium text-[var(--muted)]">
                 Раздел / функция
               </th>
               {ROLE_COLS.map((role) => (
                 <th
                   key={role}
-                  className="min-w-[5.5rem] px-2 py-2.5 text-center text-caption font-medium uppercase tracking-[0.08em] text-[var(--muted)]"
+                  className="min-w-[5.5rem] px-2 py-2.5 text-center text-caption font-medium text-[var(--muted)]"
                 >
                   {roleLabelRuTitle(role)}
                 </th>

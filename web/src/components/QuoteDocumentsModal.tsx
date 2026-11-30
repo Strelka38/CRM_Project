@@ -8,6 +8,7 @@ import { ownerShorts, type CatalogOwnerValue } from "@/lib/catalog-owner";
 import type { QuoteBlockInput } from "@/lib/quote-calc";
 import { disclaimerFieldValue } from "@/lib/commercial-terms";
 import type { ExportMeta } from "@/lib/export/quote-zones";
+import { useConfirm } from "@/components/ui";
 
 type Account = {
   id: string;
@@ -156,6 +157,7 @@ export function QuoteDocumentsPanel({
   onEstimateDisclaimerChange,
   exportMeta,
 }: QuoteDocumentsPanelProps) {
+  const confirm = useConfirm();
   const [entities, setEntities] = useState<Entity[]>([]);
   const [entityId, setEntityId] = useState("");
   const [accountId, setAccountId] = useState("");
@@ -177,26 +179,41 @@ export function QuoteDocumentsPanel({
   const [filesLoading, setFilesLoading] = useState(true);
   const [preview, setPreview] = useState<Attachment | null>(null);
 
-  const loadFiles = useCallback(async () => {
-    setFilesLoading(true);
-    const res = await fetch(`/api/quotes/${quoteId}/attachments`);
+  const applyFiles = useCallback(async (res: Response) => {
     if (res.ok) {
       const data: unknown = await res.json();
       setFiles(Array.isArray(data) ? (data as Attachment[]) : []);
     }
     setFilesLoading(false);
-  }, [quoteId]);
+  }, []);
+
+  const loadFiles = useCallback(async () => {
+    setFilesLoading(true);
+    await applyFiles(await fetch(`/api/quotes/${quoteId}/attachments`));
+  }, [quoteId, applyFiles]);
+
+  const [filesQuoteId, setFilesQuoteId] = useState(quoteId);
+  if (filesQuoteId !== quoteId) {
+    setFilesQuoteId(quoteId);
+    setFilesLoading(true);
+  }
 
   useEffect(() => {
-    void loadFiles();
-  }, [loadFiles]);
+    void fetch(`/api/quotes/${quoteId}/attachments`).then(applyFiles);
+  }, [quoteId, applyFiles]);
 
-  useEffect(() => {
+  const docSource = [proposalNumber, amount, eventDate, eventName, clientId, clientName] as const;
+  const [prevDocSource, setPrevDocSource] = useState(docSource);
+  if (docSource.some((value, i) => !Object.is(value, prevDocSource[i]))) {
+    setPrevDocSource(docSource);
     setContractNumber(proposalNumber);
     setSum(String(Math.round(amount)));
     setPaymentDue(eventDate || todayRu());
     setDocEventName(eventName);
     setError("");
+  }
+
+  useEffect(() => {
     void (async () => {
       const res = await fetch("/api/legal-entities");
       if (res.ok) {
@@ -255,19 +272,23 @@ export function QuoteDocumentsPanel({
     })();
   }, [proposalNumber, amount, eventDate, eventName, clientId, clientName]);
 
-  const entity = entities.find((e) => e.id === entityId) || null;
+  const entity = useMemo(
+    () => entities.find((e) => e.id === entityId) || null,
+    [entities, entityId],
+  );
   const accounts = entity?.bankAccounts || [];
-  const account =
-    accounts.find((a) => a.id === accountId) || accounts[0] || null;
+  const account = useMemo(() => {
+    const list = entity?.bankAccounts || [];
+    return list.find((a) => a.id === accountId) || list[0] || null;
+  }, [entity, accountId]);
 
-  useEffect(() => {
-    if (!entity) return;
+  if (entity) {
     const def =
       entity.bankAccounts.find((a) => a.isDefault) || entity.bankAccounts[0];
     if (def && !entity.bankAccounts.some((a) => a.id === accountId)) {
       setAccountId(def.id);
     }
-  }, [entity, accountId]);
+  }
 
   const customer = useMemo((): LegalDocCustomer | null => {
     if (!client) return null;
@@ -404,7 +425,14 @@ export function QuoteDocumentsPanel({
   }
 
   async function removeFile(id: string) {
-    if (!confirm("Удалить документ?")) return;
+    if (
+      !(await confirm({
+        title: "Удалить документ?",
+        confirmLabel: "Удалить",
+        tone: "danger",
+      }))
+    )
+      return;
     const res = await fetch(
       `/api/quotes/${quoteId}/attachments?attachmentId=${encodeURIComponent(id)}`,
       { method: "DELETE" },

@@ -113,9 +113,15 @@ export function CalendarEntryFormModal({
     return d ? formatRuDate(d) : dateKey;
   })();
 
+  const optionsKey = `${open}:${kind}`;
+  const [prevOptionsKey, setPrevOptionsKey] = useState<string | null>(null);
+  if (prevOptionsKey !== optionsKey) {
+    setPrevOptionsKey(optionsKey);
+    if (open) setError("");
+  }
+
   useEffect(() => {
     if (!open) return;
-    setError("");
     void Promise.all([
       fetch("/api/users").then(async (r) => {
         const data: unknown = await r.json().catch(() => []);
@@ -133,9 +139,23 @@ export function CalendarEntryFormModal({
     });
   }, [open, kind]);
 
-  useEffect(() => {
-    if (!open) return;
-    if (!entryId) {
+  const formSource = [
+    open,
+    entryId,
+    dateKey,
+    initialTitle,
+    initialNote,
+    initialDurationDays,
+  ] as const;
+  const [prevFormSource, setPrevFormSource] = useState<
+    typeof formSource | null
+  >(null);
+  if (
+    !prevFormSource ||
+    formSource.some((value, i) => value !== prevFormSource[i])
+  ) {
+    setPrevFormSource(formSource);
+    if (open && !entryId) {
       setTitle(initialTitle);
       setNote(initialNote);
       setResponsibleUserId("");
@@ -151,9 +171,13 @@ export function CalendarEntryFormModal({
       setRangeDays(Math.max(1, initialDurationDays || 1));
       setLines([]);
       setLoading(false);
-      return;
+    } else if (open) {
+      setLoading(true);
     }
-    setLoading(true);
+  }
+
+  useEffect(() => {
+    if (!open || !entryId) return;
     void fetch(`/api/calendar/entries/${entryId}`)
       .then(async (r) => {
         const data = (await r.json().catch(() => null)) as EntryPayload | null;
@@ -190,12 +214,11 @@ export function CalendarEntryFormModal({
       )
     : [];
 
-  useEffect(() => {
-    if (kind !== "TASK" || taskSpecialtyId || assigneeIds.length === 0) return;
+  if (kind === "TASK" && !taskSpecialtyId && assigneeIds.length > 0) {
     const first = users.find((u) => assigneeIds.includes(u.id));
     const spec = first?.specialties?.[0]?.specialtyId;
     if (spec) setTaskSpecialtyId(spec);
-  }, [kind, taskSpecialtyId, assigneeIds, users]);
+  }
 
   function toggleAssignee(id: string) {
     setAssigneeIds((prev) =>

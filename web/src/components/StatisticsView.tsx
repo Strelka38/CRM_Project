@@ -19,8 +19,9 @@ import {
   ProfitStructureChart,
   ProjectsBarChart,
 } from "@/components/StatisticsCharts";
-import { Card, EmptyState, MonthStepper, PageHeader, RowCheckbox, SortableTh, StatusBadge, TableColumns, lifecycleLabel, useShiftRange, useTableSort } from "@/components/ui";
+import { Card, EmptyState, MonthStepper, PageHeader, RowCheckbox, SortableTh, StatusBadge, TableColumns, cn, lifecycleLabel, useShiftRange, useTableSort } from "@/components/ui";
 import type { LifecycleStatus } from "@/components/ui";
+import { IconChevronDown } from "@/components/ui/icons";
 import {
   DirectoryCardLink,
   DirectoryCsvMenu,
@@ -429,21 +430,26 @@ export function StatisticsView() {
     downloadCsvRows(`statistics-${stamp}.csv`, rows);
   }
 
+  const companiesProfit = (data?.byCompany?.companies ?? []).reduce(
+    (s, c) => s + c.profit,
+    0,
+  );
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 md:px-6">
       <PageHeader
         title="Статистика"
         subtitle={
           data?.hidePay
-            ? "Смены и суммы по сотрудникам за период — для равномерного распределения работ. Ставки и коэффициенты в карточке мероприятия по-прежнему скрыты."
-            : "Доходность проектов и зарплатные начисления за выбранный период. Режим «По фирмам» — ШМ / ДК / NE в наличных по правилам калькуляции."
+            ? "Смены и суммы по сотрудникам за период. Ставки и коэффициенты скрыты."
+            : "Доходность проектов и начисления ЗП за период."
         }
         actions={
           <div className="flex flex-wrap items-end gap-3">
             <label className="block text-sm">
-              <span className="text-xs text-[var(--muted)]">Период</span>
+              <span className="ui-label">Период</span>
               <select
-                className="field mt-1 min-w-[10rem]"
+                className="field mt-1 min-w-40"
                 value={period}
                 onChange={(e) => setPeriod(e.target.value as StatsPeriod)}
               >
@@ -459,26 +465,22 @@ export function StatisticsView() {
             ) : null}
             {data && !data.hidePay && (
               <div className="block text-sm">
-                <span className="text-xs text-[var(--muted)]">Доходность</span>
-                <div className="mt-1 inline-flex rounded-md border border-[var(--line)] bg-[var(--panel)] p-0.5 text-sm">
+                <span className="ui-label" id="stats-profit-mode">Доходность</span>
+                <div
+                  className="ui-segmented mt-1"
+                  role="group"
+                  aria-labelledby="stats-profit-mode"
+                >
                   <button
                     type="button"
-                    className={`rounded px-3 py-1.5 ${
-                      profitMode === "overall"
-                        ? "bg-[var(--solid)] text-[var(--on-solid)]"
-                        : "text-[var(--muted)] hover:text-[var(--ink)]"
-                    }`}
+                    aria-pressed={profitMode === "overall"}
                     onClick={() => setProfitMode("overall")}
                   >
                     Общая
                   </button>
                   <button
                     type="button"
-                    className={`rounded px-3 py-1.5 ${
-                      profitMode === "companies"
-                        ? "bg-[var(--solid)] text-[var(--on-solid)]"
-                        : "text-[var(--muted)] hover:text-[var(--ink)]"
-                    }`}
+                    aria-pressed={profitMode === "companies"}
                     onClick={() => setProfitMode("companies")}
                   >
                     По фирмам
@@ -492,15 +494,15 @@ export function StatisticsView() {
       />
 
       {data && (
-        <p className="mb-6 -mt-4 text-sm text-[var(--muted)]">
+        <p className="-mt-3 mb-6 text-sm text-[var(--muted)]">
           {data.period.label}
         </p>
       )}
 
       {loading && !data && (
-        <p className="text-[var(--muted)]">Загрузка…</p>
+        <p className="text-sm text-[var(--muted)]">Загрузка…</p>
       )}
-      {error && <p className="text-[var(--danger)]">{error}</p>}
+      {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
 
       {data?.hidePay && <WorkloadSection data={data} />}
 
@@ -509,59 +511,49 @@ export function StatisticsView() {
           <section className="space-y-4">
             {profitMode === "overall" ? (
               <>
-                <h2 className="text-lg font-medium text-[var(--ink)]">
-                  Общая доходность
-                </h2>
-                <p className="text-sm text-[var(--muted)]">
-                  Подтверждённые и завершённые проекты: выручка сметы минус
-                  затраты на персонал.
-                </p>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <StatCard
+                <SectionHeading
+                  title="Общая доходность"
+                  note="Подтверждённые и завершённые проекты: выручка сметы минус затраты на персонал."
+                />
+                <StatStrip>
+                  <Stat
                     label="Выручка"
                     value={formatMoney(data.profitability.revenue)}
                   />
-                  <StatCard
+                  <Stat
                     label="Затраты (ЗП)"
                     value={formatMoney(data.profitability.laborCost)}
                   />
-                  <StatCard
+                  <Stat
                     label="Прибыль"
                     value={formatMoney(data.profitability.profit)}
-                    accent={data.profitability.profit >= 0}
+                    accent={data.profitability.profit > 0}
                     danger={data.profitability.profit < 0}
                   />
-                  <StatCard
+                  <Stat
                     label="Оплачено"
                     value={formatMoney(data.profitability.paidRevenue)}
                   />
-                </div>
+                </StatStrip>
 
-                <Card className="p-4 md:p-5">
-                  <ProfitStructureChart
-                    revenue={data.profitability.revenue}
-                    laborCost={data.profitability.laborCost}
-                    profit={data.profitability.profit}
-                    paidRevenue={data.profitability.paidRevenue}
-                  />
-                </Card>
-
-                {data.profitability.projects.length > 0 && (
-                  <Card className="p-4 md:p-5">
-                    <ProjectsBarChart projects={data.profitability.projects} />
-                  </Card>
-                )}
-
-                <Card>
-                  {data.profitability.projects.length === 0 ? (
-                    <EmptyState
-                      title="Нет проектов"
-                      description="За выбранный период нет подтверждённых или завершённых проектов"
-                    />
-                  ) : (
+                {data.profitability.projects.length === 0 ? (
+                  <NoProjects />
+                ) : (
+                  <>
+                    <Card className="p-4 md:p-5">
+                      <ProfitStructureChart
+                        revenue={data.profitability.revenue}
+                        laborCost={data.profitability.laborCost}
+                        profit={data.profitability.profit}
+                        paidRevenue={data.profitability.paidRevenue}
+                      />
+                    </Card>
+                    <Card className="p-4 md:p-5">
+                      <ProjectsBarChart projects={data.profitability.projects} />
+                    </Card>
                     <TableColumns tableId="stats.projects" className="data-table-shell overflow-x-auto">
                       <table className="data-table data-table--editable w-full min-w-[900px] text-left text-sm">
-                        <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+                        <thead>
                           <tr>
                             <th className="w-10 px-3 py-2 text-left">
                               <input
@@ -684,85 +676,76 @@ export function StatisticsView() {
                         </tbody>
                       </table>
                     </TableColumns>
-                  )}
-                </Card>
+                  </>
+                )}
               </>
             ) : (
               <>
-                <h2 className="text-lg font-medium text-[var(--ink)]">
-                  Доходность по фирмам
-                </h2>
-                <p className="text-sm text-[var(--muted)]">
-                  {data.byCompany?.note ??
-                    "ШМ / ДК / NE — выручка в наличных по правилам калькуляции."}
-                </p>
+                <SectionHeading
+                  title="Доходность по фирмам"
+                  note={
+                    data.byCompany?.note ??
+                    "ШМ, ДК и NE: выручка в наличных по правилам калькуляции."
+                  }
+                />
 
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <StatCard
+                <StatStrip>
+                  <Stat
                     label="Выручка (нал.)"
                     value={formatMoney(data.byCompany?.cashRevenue ?? 0)}
                   />
-                  <StatCard
+                  <Stat
                     label="Доп. расходы"
                     value={formatMoney(data.byCompany?.cashExpenses ?? 0)}
                   />
-                  <StatCard
+                  <Stat
                     label="Без владельца"
                     value={formatMoney(data.byCompany?.unassignedRevenue ?? 0)}
                   />
-                  <StatCard
+                  <Stat
                     label="Прибыль фирм"
-                    value={formatMoney(
-                      (data.byCompany?.companies ?? []).reduce(
-                        (s, c) => s + c.profit,
-                        0,
-                      ),
-                    )}
-                    accent
+                    value={formatMoney(companiesProfit)}
+                    accent={companiesProfit > 0}
+                    danger={companiesProfit < 0}
                   />
-                </div>
+                </StatStrip>
 
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {(data.byCompany?.companies ?? []).map((c) => (
-                    <Card key={c.company} className="p-4">
-                      <p className="text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
-                        {c.short} · {c.label}
-                      </p>
-                      <p
-                        className={`mt-1 text-2xl font-medium tracking-tight ${
-                          c.profit < 0
-                            ? "text-[var(--danger)]"
-                            : "text-[var(--accent-deep)]"
-                        }`}
-                      >
-                        {formatMoney(c.profit)}
-                      </p>
-                      <div className="mt-3 space-y-1 text-xs text-[var(--muted)]">
-                        <p>Выручка: {formatMoney(c.revenue)}</p>
-                        <p>Доп. расходы: {formatMoney(c.expenses)}</p>
-                        <p>ЗП: {formatMoney(c.laborCost)}</p>
-                        <p>Проектов: {c.projectCount}</p>
-                      </div>
+                {data.profitability.projects.length === 0 ? (
+                  <NoProjects />
+                ) : (
+                  <>
+                    <StatStrip columns={3}>
+                      {(data.byCompany?.companies ?? []).map((c) => (
+                        <Stat
+                          key={c.company}
+                          label={`${c.short}, ${c.label}`}
+                          value={formatMoney(c.profit)}
+                          accent={c.profit > 0}
+                          danger={c.profit < 0}
+                        >
+                          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs text-[var(--muted)]">
+                            <dt>Выручка</dt>
+                            <dd className="text-right tabular-nums">{formatMoney(c.revenue)}</dd>
+                            <dt>Доп. расходы</dt>
+                            <dd className="text-right tabular-nums">{formatMoney(c.expenses)}</dd>
+                            <dt>ЗП</dt>
+                            <dd className="text-right tabular-nums">{formatMoney(c.laborCost)}</dd>
+                            <dt>Проектов</dt>
+                            <dd className="text-right tabular-nums">{c.projectCount}</dd>
+                          </dl>
+                        </Stat>
+                      ))}
+                    </StatStrip>
+
+                    <Card className="p-4 md:p-5">
+                      <CompaniesProfitChart
+                        companies={data.byCompany?.companies ?? []}
+                      />
                     </Card>
-                  ))}
-                </div>
 
-                <Card className="p-4 md:p-5">
-                  <CompaniesProfitChart
-                    companies={data.byCompany?.companies ?? []}
-                  />
-                </Card>
-
-                <Card>
-                  {data.profitability.projects.length === 0 ? (
-                    <EmptyState
-                      title="Нет проектов"
-                      description="За выбранный период нет подтверждённых или завершённых проектов"
-                    />
-                  ) : (
                     <TableColumns tableId="stats.firms" className="data-table-shell overflow-x-auto">
                       <table className="data-table data-table--editable w-full min-w-[700px] text-left text-sm">
-                        <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+                        <thead>
                           <tr>
                             <th className="w-10 px-3 py-2 text-left">
                               <input
@@ -842,8 +825,9 @@ export function StatisticsView() {
                                     №{p.proposalNumber}{" "}
                                     {p.eventName || "Без названия"}
                                   </Link>
-                                  <div className="text-xs text-[var(--muted)]">
-                                    {p.date || "—"} · {p.client || "—"}
+                                  <div className="flex flex-wrap gap-x-3 text-xs text-[var(--muted)]">
+                                    <span>{p.date || "—"}</span>
+                                    <span>{p.client || "—"}</span>
                                   </div>
                                 </td>
                                 <td className="px-4 py-3 text-left tabular-nums">
@@ -877,12 +861,12 @@ export function StatisticsView() {
                           })}
                         </tbody>
                       </table>
-                      <p className="border-t border-[var(--line)] px-4 py-2 text-caption text-[var(--muted)]">
+                      <p className="border-t border-[var(--line)] px-4 py-2 text-xs text-[var(--muted)]">
                         В ячейках: сверху прибыль фирмы, снизу выручка.
                       </p>
                     </TableColumns>
-                  )}
-                </Card>
+                  </>
+                )}
               </>
             )}
           </section>
@@ -890,7 +874,7 @@ export function StatisticsView() {
           <section className="space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h2 className="text-lg font-medium text-[var(--ink)]">
+                <h2 className="text-base font-medium text-[var(--ink)]">
                   Зарплатная статистика
                 </h2>
                 <p className="mt-1 text-sm text-[var(--muted)]">
@@ -899,9 +883,9 @@ export function StatisticsView() {
                 </p>
               </div>
               <label className="block text-sm">
-                <span className="text-xs text-[var(--muted)]">Сотрудник</span>
+                <span className="ui-label">Сотрудник</span>
                 <select
-                  className="field mt-1 min-w-[14rem]"
+                  className="field mt-1 min-w-56"
                   value={userId}
                   onChange={(e) => setUserId(e.target.value)}
                 >
@@ -915,17 +899,16 @@ export function StatisticsView() {
               </label>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <StatCard
+            <StatStrip columns={2}>
+              <Stat
                 label="Подтверждено / завершено"
                 value={formatMoney(data.payroll.confirmedTotal)}
-                accent
               />
-              <StatCard
+              <Stat
                 label="Ожидается (посчитано)"
                 value={formatMoney(data.payroll.pendingTotal)}
               />
-            </div>
+            </StatStrip>
 
             {!userId ? (
               <>
@@ -946,7 +929,7 @@ export function StatisticsView() {
                   ) : (
                     <TableColumns tableId="stats.payrollPeople" className="data-table-shell overflow-x-auto">
                       <table className="data-table data-table--editable w-full min-w-[560px] text-left text-sm">
-                        <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+                        <thead>
                           <tr>
                             <th className="w-10 px-3 py-2 text-left">
                               <input
@@ -1050,7 +1033,7 @@ export function StatisticsView() {
                   ) : (
                     <TableColumns tableId="stats.payrollRows" className="data-table-shell overflow-x-auto">
                       <table className="data-table data-table--editable w-full min-w-[800px] text-left text-sm">
-                        <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+                        <thead>
                           <tr>
                             <th className="w-10 px-3 py-2 text-left">
                               <input
@@ -1233,7 +1216,7 @@ function WorkloadSection({ data }: { data: StatsData }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-medium text-[var(--ink)]">
+          <h2 className="text-base font-medium text-[var(--ink)]">
             Загруженность команды
           </h2>
           <p className="mt-1 text-sm text-[var(--muted)]">
@@ -1249,20 +1232,12 @@ function WorkloadSection({ data }: { data: StatsData }) {
         />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="Всего смен"
-          value={String(confirmed + pending)}
-          accent
-        />
-        <StatCard label="Подтверждено / завершено" value={String(confirmed)} />
-        <StatCard
-          label="Заработано"
-          value={formatMoney(confirmedPay)}
-          accent
-        />
-        <StatCard label="Ожидается" value={formatMoney(pendingPay)} />
-      </div>
+      <StatStrip>
+        <Stat label="Всего смен" value={String(confirmed + pending)} />
+        <Stat label="Подтверждено / завершено" value={String(confirmed)} />
+        <Stat label="Заработано" value={formatMoney(confirmedPay)} />
+        <Stat label="Ожидается" value={formatMoney(pendingPay)} />
+      </StatStrip>
 
       {selected.length > 0 && (confirmed + pending > 0 || confirmedPay > 0) && (
         <>
@@ -1302,7 +1277,7 @@ function WorkloadSection({ data }: { data: StatsData }) {
         ) : (
           <TableColumns tableId="stats.workloadPeople" className="data-table-shell overflow-x-auto">
             <table className="data-table w-full min-w-[560px] text-left text-sm">
-              <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+              <thead>
                 <tr>
                   <SortableTh
                     label="Сотрудник"
@@ -1353,7 +1328,7 @@ function WorkloadSection({ data }: { data: StatsData }) {
                       <td className="px-4 py-3">
                         <span className="text-[var(--ink)]">{e.name}</span>
                         <div className="text-xs text-[var(--muted)]">
-                          {conf} подтв. · {pend} ожид.
+                          {conf} подтв., {pend} ожид.
                         </div>
                       </td>
                       <td className="px-4 py-3 text-left tabular-nums">
@@ -1463,24 +1438,25 @@ function EmployeeCheckFilter({
 
   return (
     <div ref={rootRef} className="relative block text-sm">
-      <span className="text-xs text-[var(--muted)]">Сотрудники</span>
+      <span className="ui-label">Сотрудники</span>
       <button
         type="button"
         aria-expanded={open}
         aria-haspopup="listbox"
         onClick={() => setOpen((v) => !v)}
-        className="field mt-1 flex min-w-[16rem] items-center justify-between gap-2 text-left"
+        className="field mt-1 flex min-w-64 items-center justify-between gap-2 text-left"
       >
         <span className="truncate">{label}</span>
-        <span className="text-caption opacity-70" aria-hidden>
-          {open ? "▴" : "▾"}
-        </span>
+        <IconChevronDown
+          size={14}
+          className={cn("shrink-0 opacity-60 transition-transform", open && "rotate-180")}
+        />
       </button>
       {open && (
         <div
           role="listbox"
           aria-multiselectable="true"
-          className="absolute right-0 z-30 mt-1 max-h-72 min-w-full overflow-auto rounded-lg border border-[var(--line)] bg-[var(--panel)] py-1 shadow-xl"
+          className="absolute right-0 z-30 mt-1 max-h-72 min-w-full overflow-auto rounded-[var(--radius-md)] border border-[var(--line)] bg-[var(--panel)] py-1 shadow-[var(--shadow-overlay)]"
         >
           <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-subtle">
             <input
@@ -1527,7 +1503,7 @@ function WorkloadRowsTable({
   return (
     <TableColumns tableId="stats.workloadRows" className="data-table-shell overflow-x-auto">
       <table className="data-table w-full min-w-[800px] text-left text-sm">
-        <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+        <thead>
           <tr>
             {showPerson && (
               <SortableTh
@@ -1637,33 +1613,77 @@ function WorkloadRowsTable({
   );
 }
 
-function StatCard({
+/** Итоги периода: одна полоса, ячейки разделены линиями, без карточек-плиток. */
+function StatStrip({
+  columns = 4,
+  children,
+}: {
+  columns?: 2 | 3 | 4;
+  children: React.ReactNode;
+}) {
+  return (
+    <dl
+      className={cn(
+        "grid grid-cols-1 gap-px overflow-hidden rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--line)]",
+        columns === 2 && "sm:grid-cols-2",
+        columns === 3 && "sm:grid-cols-3",
+        columns === 4 && "grid-cols-2 lg:grid-cols-4",
+      )}
+    >
+      {children}
+    </dl>
+  );
+}
+
+function Stat({
   label,
   value,
   accent,
   danger,
+  children,
 }: {
   label: string;
   value: string;
   accent?: boolean;
   danger?: boolean;
+  children?: React.ReactNode;
 }) {
   return (
-    <Card className="p-5">
-      <p className="text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
-        {label}
-      </p>
-      <p
-        className={`mt-1 text-2xl font-medium tracking-tight ${
+    <div className="min-w-0 bg-[var(--panel)] px-4 py-3">
+      <dt className="ui-label truncate">{label}</dt>
+      <dd
+        className={cn(
+          "mt-1 text-title font-medium tabular-nums",
           danger
             ? "text-[var(--danger)]"
             : accent
-              ? "text-[var(--accent-deep)]"
-              : "text-[var(--ink)]"
-        }`}
+              ? "text-[var(--accent-text)]"
+              : "text-[var(--ink)]",
+        )}
       >
         {value}
-      </p>
+      </dd>
+      {children}
+    </div>
+  );
+}
+
+function SectionHeading({ title, note }: { title: string; note?: string }) {
+  return (
+    <div>
+      <h2 className="text-base font-medium text-[var(--ink)]">{title}</h2>
+      {note ? <p className="mt-0.5 text-sm text-[var(--muted)]">{note}</p> : null}
+    </div>
+  );
+}
+
+function NoProjects() {
+  return (
+    <Card>
+      <EmptyState
+        title="Нет проектов за период"
+        description="Здесь появятся подтверждённые и завершённые проекты: графики доходности и таблица по каждому."
+      />
     </Card>
   );
 }

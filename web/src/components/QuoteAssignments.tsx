@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useSession } from "next-auth/react";
 import {
   CATALOG_OWNERS,
@@ -9,7 +16,7 @@ import {
 import { formatMoney } from "@/lib/format";
 import { usePermissions } from "@/components/PermissionProvider";
 import { canSeeAssignmentPay } from "@/lib/roles";
-import { Button, Modal, TableColumns } from "@/components/ui";
+import { Button, Modal, TableColumns, useConfirm } from "@/components/ui";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { parseEventDate } from "@/lib/dates";
 import {
@@ -166,10 +173,11 @@ function AssignmentFreelancerName({
   inputClassName?: string;
 }) {
   const [text, setText] = useState(name);
-
-  useEffect(() => {
+  const [prevName, setPrevName] = useState(name);
+  if (prevName !== name) {
+    setPrevName(name);
     setText(name);
-  }, [name]);
+  }
 
   return (
     <FreelancerQuickSearch
@@ -215,6 +223,7 @@ export function QuoteAssignments({
   onZoneWorkingDaysChange?: (zoneId: string, workingDayIndexes: number[]) => void;
   onChanged?: () => void;
 }) {
+  const confirm = useConfirm();
   const { data: session } = useSession();
   const { overrides } = usePermissions();
   const noPay =
@@ -227,7 +236,7 @@ export function QuoteAssignments({
   const [zoneList, setZoneList] = useState<QuoteZoneOption[]>(zones ?? []);
   const [eventDateText, setEventDateText] = useState(eventDate ?? "");
   const [layoutMode, setLayoutMode] = useState<"days" | "zones">("days");
-  const layoutInitRef = useRef(false);
+  const [layoutInit, setLayoutInit] = useState(false);
   const [zoneTab, setZoneTab] = useState("");
   const [mode, setMode] = useState<"staff" | "freelancer">("staff");
   const [userId, setUserId] = useState("");
@@ -263,25 +272,32 @@ export function QuoteAssignments({
     userId: string;
   } | null>(null);
   const onChangedRef = useRef(onChanged);
-  onChangedRef.current = onChanged;
+  useLayoutEffect(() => {
+    onChangedRef.current = onChanged;
+  });
 
   function notifyChanged() {
     onChangedRef.current?.();
   }
 
-  const load = useCallback(async () => {
-    const [aRes, uRes, fRes, sRes, qRes] = await Promise.all([
-      fetch(`/api/quotes/${quoteId}/assignments`),
-      canEdit ? fetch("/api/users") : Promise.resolve(null),
-      canEdit
-        ? fetch("/api/freelancers?suggest=1&active=0")
-        : Promise.resolve(null),
-      canEdit ? fetch("/api/specialties") : Promise.resolve(null),
-      zones?.length
-        ? Promise.resolve(null)
-        : fetch(`/api/quotes/${quoteId}`),
-    ]);
-    if (aRes.ok) {
+  const requestData = useCallback(
+    () =>
+      Promise.all([
+        fetch(`/api/quotes/${quoteId}/assignments`),
+        canEdit ? fetch("/api/users") : Promise.resolve(null),
+        canEdit
+          ? fetch("/api/freelancers?suggest=1&active=0")
+          : Promise.resolve(null),
+        canEdit ? fetch("/api/specialties") : Promise.resolve(null),
+        zones?.length
+          ? Promise.resolve(null)
+          : fetch(`/api/quotes/${quoteId}`),
+      ]),
+    [quoteId, canEdit, zones?.length],
+  );
+
+  async function applyData([aRes, uRes, fRes, sRes, qRes]: Array<Response | null>) {
+    if (aRes?.ok) {
       setAssignments(await aRes.json());
     }
     if (uRes?.ok) {
@@ -318,41 +334,52 @@ export function QuoteAssignments({
       setZoneList(zones);
     }
     setLoading(false);
-  }, [quoteId, canEdit, zones?.length]);
+  }
+
+  async function load() {
+    await applyData(await requestData());
+  }
+
+  const onDataLoaded = useEffectEvent((responses: Array<Response | null>) =>
+    applyData(responses),
+  );
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void requestData().then((responses) => onDataLoaded(responses));
+  }, [requestData]);
 
-  useEffect(() => {
+  const [prevZones, setPrevZones] = useState(zones);
+  if (prevZones !== zones) {
+    setPrevZones(zones);
     if (zones) setZoneList(zones);
-  }, [zones]);
+  }
 
-  useEffect(() => {
+  const [prevEventDate, setPrevEventDate] = useState(eventDate);
+  if (prevEventDate !== eventDate) {
+    setPrevEventDate(eventDate);
     if (eventDate) setEventDateText(eventDate);
-  }, [eventDate]);
+  }
 
-  useEffect(() => {
-    if (layoutInitRef.current) return;
-    if (zoneList.length === 0) return;
-    layoutInitRef.current = true;
+  if (!layoutInit && zoneList.length > 0) {
+    setLayoutInit(true);
     if (zoneList.some((z) => (z.workingDayIndexes?.length ?? 0) > 0)) {
       setLayoutMode("zones");
     }
-  }, [zoneList]);
+  }
 
-  useEffect(() => {
-    if (!showZoneTabs) return;
+  if (showZoneTabs) {
     const list = zoneList.filter((z) => z.active !== false);
-    if (zoneTab && (list.some((z) => z.id === zoneTab) || zoneList.some((z) => z.id === zoneTab))) {
-      return;
+    const zoneTabValid =
+      zoneTab &&
+      (list.some((z) => z.id === zoneTab) ||
+        zoneList.some((z) => z.id === zoneTab));
+    const fallbackZoneTab = list[0]?.id || zoneList[0]?.id || "";
+    if (!zoneTabValid && zoneTab !== fallbackZoneTab) {
+      setZoneTab(fallbackZoneTab);
     }
-    setZoneTab(list[0]?.id || zoneList[0]?.id || "");
-  }, [showZoneTabs, zoneTab, zoneList]);
+  }
 
-  useEffect(() => {
-    if (dayTab > eventDays) setDayTab(1);
-  }, [eventDays, dayTab]);
+  if (dayTab > eventDays) setDayTab(1);
 
   const selectedUser = users.find((u) => u.id === userId);
   const userSpecialties = selectedUser?.specialties || [];
@@ -386,14 +413,14 @@ export function QuoteAssignments({
   }
   const staffOptions = staffForSpec(specialtyId);
 
-  useEffect(() => {
-    if (kind === "MOUNT" || !userId || !specialtyId) return;
-    if (
-      !userSpecialties.some((s) => s.specialtyId === specialtyId)
-    ) {
-      setUserId("");
-    }
-  }, [kind, userId, specialtyId, userSpecialties]);
+  if (
+    kind !== "MOUNT" &&
+    userId &&
+    specialtyId &&
+    !userSpecialties.some((s) => s.specialtyId === specialtyId)
+  ) {
+    setUserId("");
+  }
 
   const selectedSpec = userSpecialties.find(
     (s) => s.specialtyId === specialtyId,
@@ -686,7 +713,7 @@ export function QuoteAssignments({
     void changeSlotUser(a.id, next, a.userId);
   }
 
-  function confirmRemove(a: Assignment) {
+  async function confirmRemove(a: Assignment) {
     const vacant = !a.userId && !a.isFreelancer;
     const who = vacant
       ? `пустой слот «${a.specialty.name}»`
@@ -695,7 +722,14 @@ export function QuoteAssignments({
             ? a.freelancerName.trim() || "фрилансера"
             : a.user?.name || "сотрудника"
         } (${a.specialty.name})`;
-    if (!confirm(`Удалить ${who}?`)) return;
+    if (
+      !(await confirm({
+        title: `Удалить ${who}?`,
+        confirmLabel: "Удалить",
+        tone: "danger",
+      }))
+    )
+      return;
     void removeAssignment(a.id);
   }
 
@@ -1220,7 +1254,7 @@ export function QuoteAssignments({
                 </label>
               ) : (
                 <div className="mt-2 flex items-center justify-between gap-3">
-                  <span className="text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
+                  <span className="text-caption font-medium text-[var(--muted)]">
                     Фирма
                   </span>
                   <FirmBadges owners={firmOwners} />
@@ -1325,7 +1359,7 @@ export function QuoteAssignments({
                       </label>
                     ) : (
                       <div className="flex items-center justify-between gap-3">
-                        <span className="text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
+                        <span className="text-caption font-medium text-[var(--muted)]">
                           Фирма
                         </span>
                         <FirmBadges owners={firmOwners} />
@@ -1336,7 +1370,7 @@ export function QuoteAssignments({
                       <label className="text-caption text-[var(--muted)]">
                         Ставка
                         {kind !== "MOUNT" ? (
-                          <span className="ml-2 normal-case tracking-normal">
+                          <span className="ml-2">
                             {fl
                               ? "смена"
                               : a.payMode === "HOURLY"
@@ -1374,7 +1408,7 @@ export function QuoteAssignments({
                     <button
                       type="button"
                       className="min-h-11 w-full rounded-md border border-[var(--line)] text-sm text-[var(--danger)]"
-                      onClick={() => confirmRemove(a)}
+                      onClick={() => void confirmRemove(a)}
                     >
                       Убрать
                     </button>
@@ -1404,7 +1438,7 @@ export function QuoteAssignments({
               : "w-full min-w-[600px] text-sm"
           }`}
         >
-          <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+          <thead className="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)]">
             <tr>
               <th data-col="person" data-label="Сотрудник" className="px-2 py-2 text-left">Сотрудник</th>
               {kind !== "MOUNT" && (
@@ -1630,7 +1664,7 @@ export function QuoteAssignments({
                       <button
                         type="button"
                         className="btn-icon text-[var(--danger)]"
-                        onClick={() => confirmRemove(a)}
+                        onClick={() => void confirmRemove(a)}
                       >
                         ×
                       </button>

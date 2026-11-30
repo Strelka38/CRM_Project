@@ -1,11 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   PayrollCompositionChart,
   PayrollEventsChart,
 } from "@/components/StatisticsCharts";
+import { useConfirm } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import {
   employeeCompensationComment,
@@ -248,6 +255,18 @@ const MONEY_LABEL: Record<string, string> = {
   PENALTY: "Штраф",
 };
 
+function requestPersonPay(userId: string, periodYm: string) {
+  const payParams = new URLSearchParams({
+    period: "month",
+    ym: periodYm,
+    userId,
+  });
+  return Promise.all([
+    fetch(`/api/payouts/timesheet?userId=${userId}&periodYm=${periodYm}&series=1`),
+    fetch(`/api/me/payroll?${payParams}`),
+  ]);
+}
+
 export function PersonPayPanel({
   userId,
   periodYm,
@@ -267,6 +286,7 @@ export function PersonPayPanel({
   const [payroll, setPayroll] = useState<Payroll | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const confirm = useConfirm();
   const [note, setNote] = useState("");
   const [noteReady, setNoteReady] = useState("");
   const [pay, setPay] = useState("");
@@ -285,15 +305,10 @@ export function PersonPayPanel({
   }
 
   async function load() {
-    const payParams = new URLSearchParams({
-      period: "month",
-      ym: periodYm,
-      userId,
-    });
-    const [sheetRes, payRes] = await Promise.all([
-      fetch(`/api/payouts/timesheet?userId=${userId}&periodYm=${periodYm}&series=1`),
-      fetch(`/api/me/payroll?${payParams}`),
-    ]);
+    await applyLoaded(await requestPersonPay(userId, periodYm));
+  }
+
+  async function applyLoaded([sheetRes, payRes]: Response[]) {
     if (!sheetRes.ok) {
       setError("Не удалось открыть отчёт");
       return;
@@ -311,8 +326,14 @@ export function PersonPayPanel({
     setError("");
   }
 
+  const onLoaded = useEffectEvent((responses: Response[]) =>
+    applyLoaded(responses),
+  );
+
   useEffect(() => {
-    void load();
+    void requestPersonPay(userId, periodYm).then((responses) =>
+      onLoaded(responses),
+    );
   }, [userId, periodYm]);
 
   const close = sheet?.closes.find((row) => row.periodYm === periodYm) ?? null;
@@ -496,9 +517,11 @@ export function PersonPayPanel({
 
   async function closeMonth() {
     if (
-      !window.confirm(
-        "Закрыть месяц? Табель за этот месяц больше нельзя будет править.",
-      )
+      !(await confirm({
+        title: "Закрыть месяц?",
+        description: "Табель за этот месяц больше нельзя будет править.",
+        confirmLabel: "Закрыть месяц",
+      }))
     ) {
       return;
     }
@@ -539,9 +562,7 @@ export function PersonPayPanel({
             <p className="text-sm text-[var(--muted)]">{periodLabel}</p>
           </div>
           <div className="text-right">
-            <p className="text-caption uppercase tracking-[0.12em] text-[var(--muted)]">
-              К выдаче
-            </p>
+            <p className="ui-label">К выдаче</p>
             <p
               className={`text-2xl font-medium tabular-nums ${
                 toHand != null && toHand < 0 ? "text-[var(--danger)]" : "text-[var(--accent-deep)]"

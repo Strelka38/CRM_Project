@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ItemDrawer, type DrawerItem } from "@/components/ItemDrawer";
 import { type PickedCatalogItem, type PickedKit } from "@/components/CatalogPicker";
 import { cn } from "@/lib/cn";
+import { ICON_SIZE, IconFolder, IconFolderOpen } from "@/components/ui/icons";
 import {
   normalizeOwners,
   ownerShorts,
@@ -101,24 +102,8 @@ function FirmTag({
 }
 
 function FolderIcon({ open }: { open: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 20 16"
-      className="size-4 shrink-0"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      aria-hidden
-    >
-      <path
-        d={
-          open
-            ? "M1.5 5.5h17l-1.6 8.5H3L1.5 5.5Zm1-3.5h5l1.5 2h8v1.5H2.5V2Z"
-            : "M1.5 2h6L9 4h9.5v10H1.5V2Z"
-        }
-      />
-    </svg>
-  );
+  const Icon = open ? IconFolderOpen : IconFolder;
+  return <Icon size={ICON_SIZE.md} className="shrink-0" />;
 }
 
 function InlineQtyAdd({
@@ -438,7 +423,7 @@ export function QuoteCatalogSidebar({
   const [loadingCats, setLoadingCats] = useState<Record<string, boolean>>({});
   const [searchItems, setSearchItems] = useState<PickedCatalogItem[]>([]);
   const [searchKits, setSearchKits] = useState<PickedKit[]>([]);
-  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchDoneKey, setSearchDoneKey] = useState("");
   const [drawer, setDrawer] = useState<DrawerItem | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const inFlightRef = useRef(new Set<string>());
@@ -536,13 +521,19 @@ export function QuoteCatalogSidebar({
     [durationDays, eventDate, includeHidden, showKits],
   );
 
-  useEffect(() => {
-    fetchGen.current += 1;
-    inFlightRef.current.clear();
-    loadedRef.current.clear();
+  const catalogScope = [eventDate, durationDays, includeHidden, showKits].join("\n");
+  const [prevCatalogScope, setPrevCatalogScope] = useState(catalogScope);
+  if (prevCatalogScope !== catalogScope) {
+    setPrevCatalogScope(catalogScope);
     setItemsByCat({});
     setKitsByCat({});
     setLoadingCats({});
+  }
+
+  useLayoutEffect(() => {
+    fetchGen.current += 1;
+    inFlightRef.current.clear();
+    loadedRef.current.clear();
   }, [eventDate, durationDays, includeHidden, showKits]);
 
   useEffect(() => {
@@ -551,15 +542,18 @@ export function QuoteCatalogSidebar({
     }
   }, [expanded, eventDate, durationDays, loadCategoryItems]);
 
+  const searchKey = searching
+    ? [q, eventDate, durationDays, includeHidden, showKits].join("\n")
+    : "";
+  const searchLoading = searching && searchDoneKey !== searchKey;
+  if (!searching && (searchItems.length > 0 || searchKits.length > 0)) {
+    setSearchItems([]);
+    setSearchKits([]);
+  }
+
   useEffect(() => {
-    if (!searching) {
-      setSearchItems([]);
-      setSearchKits([]);
-      setSearchLoading(false);
-      return;
-    }
+    if (!searching) return;
     const trimmed = q.trim();
-    setSearchLoading(true);
     const t = window.setTimeout(async () => {
       const params = new URLSearchParams();
       params.set("q", trimmed);
@@ -584,10 +578,10 @@ export function QuoteCatalogSidebar({
           ? (kitsData as PickedKit[])
           : [],
       );
-      setSearchLoading(false);
+      setSearchDoneKey(searchKey);
     }, 180);
     return () => window.clearTimeout(t);
-  }, [durationDays, eventDate, includeHidden, q, searching, showKits]);
+  }, [durationDays, eventDate, includeHidden, q, searching, showKits, searchKey]);
 
   function toggleExpand(cat: CategoryNode) {
     setExpanded((prev) => {
@@ -772,7 +766,9 @@ export function QuoteCatalogSidebar({
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") {
-                const sidebar = e.currentTarget.closest("[data-catalog-sidebar]");
+                const sidebar = e.currentTarget.closest<HTMLElement>(
+                  "[data-catalog-sidebar]",
+                );
                 if (!sidebar) return;
                 e.preventDefault();
                 focusFirstCatalogNav(sidebar);

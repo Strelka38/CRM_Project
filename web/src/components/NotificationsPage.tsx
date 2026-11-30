@@ -26,7 +26,10 @@ export function NotificationsPage() {
   const [filter, setFilter] = useState<"all" | "unread">("all");
 
   async function load() {
-    const res = await fetch("/api/notifications?limit=200");
+    await applyNotifications(await fetch("/api/notifications?limit=200"));
+  }
+
+  async function applyNotifications(res: Response) {
     if (!res.ok) {
       setLoading(false);
       return;
@@ -42,10 +45,12 @@ export function NotificationsPage() {
   }
 
   useEffect(() => {
-    void load();
-    const t = setInterval(() => void load(), 30_000);
+    const poll = () =>
+      void fetch("/api/notifications?limit=200").then(applyNotifications);
+    poll();
+    const t = setInterval(poll, 30_000);
     function onChanged() {
-      void load();
+      poll();
     }
     window.addEventListener(NOTIFICATIONS_CHANGED, onChanged);
     return () => {
@@ -146,7 +151,7 @@ export function NotificationsPage() {
               className="data-table-shell hidden overflow-x-auto md:block"
             >
               <table className="data-table w-full text-left text-sm">
-                <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wider text-[var(--muted)]">
+                <thead className="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)]">
                   <tr>
                     <th data-col="type" data-label="Тип" className="w-px whitespace-nowrap px-4 py-3">Тип</th>
                     <th data-col="body" data-label="Уведомление" className="px-4 py-3">Уведомление</th>

@@ -7,6 +7,12 @@ import { Button } from "@/components/ui";
 import { ClientCabinet } from "@/components/ClientCabinet";
 import { useLayoutDensity } from "@/components/LayoutDensityProvider";
 
+async function fetchSignedIn(): Promise<boolean> {
+  const res = await fetch("/api/client/session");
+  const data = (await res.json()) as { account: { email?: string } | null };
+  return Boolean(data.account);
+}
+
 export default function ClientHomePage() {
   const { showingDesktop } = useLayoutDensity();
   const [ready, setReady] = useState(false);
@@ -15,15 +21,17 @@ export default function ClientHomePage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
-  async function refresh() {
-    const res = await fetch("/api/client/session");
-    const data = (await res.json()) as { account: { email?: string } | null };
-    setSignedIn(Boolean(data.account));
+  function applySession(next: boolean) {
+    setSignedIn(next);
     setReady(true);
   }
 
+  async function refresh() {
+    applySession(await fetchSignedIn());
+  }
+
   useEffect(() => {
-    void refresh();
+    void fetchSignedIn().then(applySession);
   }, []);
 
   async function auth(event: FormEvent) {
@@ -63,7 +71,6 @@ export default function ClientHomePage() {
     >
       <header className="flex items-start justify-between gap-3">
         <div>
-          <p className="font-mono text-caption uppercase tracking-[0.1em] text-[var(--muted)]">CRM</p>
           <h1 className="mt-1 text-[length:var(--fs-h1)] font-medium tracking-tight">Кабинет</h1>
         </div>
         <div className="flex items-center gap-1">

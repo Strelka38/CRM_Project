@@ -32,10 +32,13 @@ export function AccountingMenu({
   const [open, setOpen] = useState(variant === "sidebar" ? active : false);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  const navKey = [variant, active, pathname].join("\n");
+  const [prevNavKey, setPrevNavKey] = useState(navKey);
+  if (prevNavKey !== navKey) {
+    setPrevNavKey(navKey);
     if (variant === "sidebar" && active) setOpen(true);
     if (variant === "top") setOpen(false);
-  }, [active, pathname, variant]);
+  }
 
   useEffect(() => {
     if (variant !== "top" || !open) return;

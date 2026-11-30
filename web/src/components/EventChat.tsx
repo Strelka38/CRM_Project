@@ -1,10 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { IconPaperclip } from "@/components/FileDrop";
+import { ICON_SIZE, IconChevronLeft, IconPaperclip, IconSend } from "@/components/ui/icons";
 import type { EventChatPhase } from "@/lib/event-chat";
 import {
   canEditBrief,
@@ -155,10 +162,16 @@ export function EventChat({
   const sendLatest = useRef<() => void>(() => {});
   const detachSend = useRef<(() => void) | null>(null);
   const onActivityRef = useRef(onActivity);
-  onActivityRef.current = onActivity;
+  useLayoutEffect(() => {
+    onActivityRef.current = onActivity;
+  });
+  const shareable = audience === "client" && Boolean(quoteId);
 
   async function load() {
-    const res = await fetch(base);
+    await applyChat(await fetch(base));
+  }
+
+  async function applyChat(res: Response) {
     if (!res.ok) {
       setError("Чат не открылся");
       return;
@@ -179,10 +192,7 @@ export function EventChat({
   }
 
   useEffect(() => {
-    if (audience !== "client" || !quoteId) {
-      setShareHref(null);
-      return;
-    }
+    if (!shareable) return;
     let cancelled = false;
     void fetch("/api/client/session")
       .then(async (res) => {
@@ -199,13 +209,15 @@ export function EventChat({
     return () => {
       cancelled = true;
     };
-  }, [audience, quoteId]);
+  }, [shareable, quoteId]);
+
+  const onPolledChat = useEffectEvent((res: Response) => applyChat(res));
 
   useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), 8000);
+    const poll = () => void fetch(base).then((res) => onPolledChat(res));
+    poll();
+    const timer = window.setInterval(poll, 8000);
     return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base]);
 
   useEffect(() => {
@@ -275,9 +287,11 @@ export function EventChat({
     }
   }
 
-  sendLatest.current = () => {
-    void send();
-  };
+  useLayoutEffect(() => {
+    sendLatest.current = () => {
+      void send();
+    };
+  });
 
   const bindSendButton = useCallback((node: HTMLButtonElement | null) => {
     detachSend.current?.();
@@ -362,9 +376,7 @@ export function EventChat({
             className="inline-flex size-10 items-center justify-center rounded-md text-[var(--ink)] hover:bg-[var(--header-hover)]"
             aria-label="Назад"
           >
-            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-              <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <IconChevronLeft size={ICON_SIZE.lg} />
           </button>
         ) : (
           <span className="w-2 shrink-0" aria-hidden />
@@ -377,7 +389,12 @@ export function EventChat({
         </div>
         {quoteId && (audience === "client" || sessionStatus !== "loading") ? (
           <ChatHeaderLinks
-            links={chatQuoteLinks(audience, quoteId, role, shareHref)}
+            links={chatQuoteLinks(
+              audience,
+              quoteId,
+              role,
+              shareable ? shareHref : null,
+            )}
           />
         ) : null}
       </header>
@@ -458,7 +475,7 @@ export function EventChat({
                             : "bg-[var(--bg)] text-[var(--ink)]"
                         }`}
                       >
-                        <IconPaperclip className="size-4 shrink-0" />
+                        <IconPaperclip className="shrink-0" />
                         <span className="min-w-0 truncate">{message.fileName || "Файл"}</span>
                       </a>
                     ) : null}
@@ -496,7 +513,7 @@ export function EventChat({
                 <img src={preview} alt="" className="size-12 rounded-md object-cover" />
               ) : (
                 <span className="inline-flex size-12 items-center justify-center rounded-md bg-[var(--bg)] text-[var(--muted)]">
-                  <IconPaperclip />
+                  <IconPaperclip size={ICON_SIZE.lg} />
                 </span>
               )}
               <span className="min-w-0 flex-1 truncate text-xs">{file.name}</span>
@@ -522,7 +539,7 @@ export function EventChat({
               aria-label="Прикрепить файл"
               onClick={() => fileRef.current?.click()}
             >
-              <IconPaperclip />
+              <IconPaperclip size={ICON_SIZE.lg} />
             </button>
             <textarea
               ref={draftRef}
@@ -552,9 +569,7 @@ export function EventChat({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => void send()}
             >
-              <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden>
-                <path d="M3.4 11.2 20.2 4.1c.7-.3 1.4.4 1.1 1.1l-7.1 16.8c-.3.7-1.3.7-1.6 0l-2.4-5.6-5.6-2.4c-.7-.3-.7-1.3 0-1.6Z" />
-              </svg>
+              <IconSend size={ICON_SIZE.lg} />
             </button>
           </div>
         </form>

@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button, Modal } from "@/components/ui";
 import { parseEquipmentQrValue } from "@/lib/equipment-qr";
 
@@ -33,11 +39,23 @@ export function EquipmentQrScannerModal({
   const streamRef = useRef<MediaStream | null>(null);
   const lockRef = useRef(false);
   const onTokenRef = useRef(onToken);
-  onTokenRef.current = onToken;
+  useLayoutEffect(() => {
+    onTokenRef.current = onToken;
+  });
   const [cameraError, setCameraError] = useState("");
   const [scanError, setScanError] = useState("");
   const [checking, setChecking] = useState(false);
   const [manual, setManual] = useState("");
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (!open) {
+      setCameraError("");
+      setScanError("");
+      setChecking(false);
+      setManual("");
+    }
+  }
   const supported = !!getBarcodeDetector();
 
   const stopCamera = useCallback(() => {
@@ -75,10 +93,6 @@ export function EquipmentQrScannerModal({
     if (!open) {
       stopCamera();
       lockRef.current = false;
-      setCameraError("");
-      setScanError("");
-      setChecking(false);
-      setManual("");
       return;
     }
 

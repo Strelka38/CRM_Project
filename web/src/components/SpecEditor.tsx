@@ -4,6 +4,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -38,6 +39,7 @@ import {
 } from "@/components/StockMarks";
 import { CollapsibleNotice } from "@/components/ui/CollapsibleNotice";
 import { TableColumns } from "@/components/ui";
+import { IconEye, IconEyeOff } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { CATALOG_OWNERS, ownerShorts } from "@/lib/catalog-owner";
 import { omitEmptyDerivedSections } from "@/lib/spec-build";
@@ -151,26 +153,6 @@ function staffAsCoverage(a: StaffRow) {
   };
 }
 
-function EyeIcon({ crossed }: { crossed?: boolean }) {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-      <circle cx="12" cy="12" r="3" />
-      {crossed && <path d="M4 4l16 16" />}
-    </svg>
-  );
-}
-
 function DragHandle({
   label,
   onDragStart,
@@ -275,7 +257,9 @@ export function SpecEditor({
       lineOrder: string[];
     }>(),
   );
-  lineOrderRef.current = lineOrder;
+  useLayoutEffect(() => {
+    lineOrderRef.current = lineOrder;
+  });
 
   useEffect(() => {
     if (loading || !canEdit || !editMode) return;
@@ -387,13 +371,9 @@ export function SpecEditor({
     dirtyRef.current = false;
   }, []);
 
-  const load = useCallback(
-    async (opts?: { silent?: boolean }) => {
-      const silent = Boolean(opts?.silent);
-      if (!silent) setLoading(true);
-      setError("");
+  const applySpecResponse = useCallback(
+    async (res: Response, silent: boolean) => {
       try {
-        const res = await fetch(`/api/quotes/${quoteId}/spec`);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           if (!silent) setMeta(null);
@@ -414,12 +394,45 @@ export function SpecEditor({
         if (!silent) setLoading(false);
       }
     },
-    [quoteId, applyPayload],
+    [applyPayload],
   );
 
+  const failSpecRequest = useCallback((silent: boolean) => {
+    if (!silent) setMeta(null);
+    setError("Не удалось связаться с сервером");
+    if (!silent) setLoading(false);
+  }, []);
+
+  const load = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      const silent = Boolean(opts?.silent);
+      if (!silent) setLoading(true);
+      setError("");
+      let res: Response;
+      try {
+        res = await fetch(`/api/quotes/${quoteId}/spec`);
+      } catch {
+        failSpecRequest(silent);
+        return;
+      }
+      await applySpecResponse(res, silent);
+    },
+    [quoteId, applySpecResponse, failSpecRequest],
+  );
+
+  const [specQuoteId, setSpecQuoteId] = useState(quoteId);
+  if (specQuoteId !== quoteId) {
+    setSpecQuoteId(quoteId);
+    setLoading(true);
+    setError("");
+  }
+
   useEffect(() => {
-    void load();
-  }, [load]);
+    void fetch(`/api/quotes/${quoteId}/spec`).then(
+      (res) => applySpecResponse(res, false),
+      () => failSpecRequest(false),
+    );
+  }, [quoteId, applySpecResponse, failSpecRequest]);
 
   const persist = useCallback(
     async (
@@ -599,8 +612,9 @@ export function SpecEditor({
           name: line.zoneName,
           sortOrder: line.zoneSortOrder ?? byId.size,
           active: line.zoneActive !== false,
-          workingDayIndexes: staffZones.find((z) => z.id === line.zoneId)
-            ?.workingDayIndexes,
+          workingDayIndexes:
+            staffZones.find((z) => z.id === line.zoneId)?.workingDayIndexes ??
+            undefined,
         });
       }
     }
@@ -1349,7 +1363,7 @@ export function SpecEditor({
             }
             onClick={() => setEditMode((v) => !v)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide transition-colors md:gap-2 md:rounded-md md:px-2.5 md:py-1.5 md:text-xs",
+              "inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11px] font-medium transition-colors md:gap-2 md:rounded-md md:px-2.5 md:py-1.5 md:text-xs",
               editMode
                 ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
                 : "border-[var(--line)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--ink)]",
@@ -1404,7 +1418,7 @@ export function SpecEditor({
       >
         <TableColumns tableId="spec.lines">
         <table className="data-table data-table--editable quote-estimate-table w-full min-w-[800px] table-fixed text-xs">
-          <thead className="bg-[var(--table-head)] text-caption uppercase tracking-wide text-[var(--muted)]">
+          <thead className="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)]">
             <tr>
               <th data-col="name" data-label="Название" className="px-1.5 py-1.5 text-left">Название</th>
               <th data-col="qty" data-label="Кол-во" className="w-14 px-1.5 py-1.5">Кол-во</th>
@@ -1506,7 +1520,7 @@ export function SpecEditor({
                         )}
                         <div className="min-w-0 flex-1">
                           {line.kitName && (
-                            <span className="mb-1 block w-fit rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-caption font-medium uppercase tracking-wide text-[var(--accent)]">
+                            <span className="mb-1 block w-fit rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-caption font-medium text-[var(--accent)]">
                               из комплекта «{line.kitName}»
                             </span>
                           )}
@@ -1680,7 +1694,7 @@ export function SpecEditor({
                             )}
                             onClick={() => toggleHideLine(line)}
                           >
-                            <EyeIcon crossed={line.hidden} />
+                            {line.hidden ? <IconEyeOff /> : <IconEye />}
                           </button>
                           <button
                             type="button"
@@ -1725,7 +1739,7 @@ export function SpecEditor({
               : String(staffLines.length)
           }
           className="overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--panel)] text-[11px] md:text-sm"
-          headerClassName="bg-[var(--table-head)] text-caption font-semibold uppercase tracking-wide text-[var(--muted)] md:px-3"
+          headerClassName="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)] md:px-3"
         >
           <ul className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
             {staffLines.map((line) => (
@@ -1777,7 +1791,7 @@ export function SpecEditor({
               !showHidden ? "text-[var(--accent)]" : "text-[var(--muted)]"
             }`}
           >
-            <EyeIcon crossed={!showHidden} />
+            {showHidden ? <IconEye /> : <IconEyeOff />}
             <span className="text-xs font-normal normal-case tracking-normal">
               {showHidden
                 ? hiddenCount > 0
@@ -1862,7 +1876,7 @@ export function SpecEditor({
             </ul>
             {importPreview.diff.added.length > 0 && (
               <div className="mt-3">
-                <p className="text-xs uppercase text-[var(--muted)]">Добавятся</p>
+                <p className="ui-label">Добавятся</p>
                 <ul className="mt-1 list-disc pl-5 text-sm">
                   {importPreview.diff.added.slice(0, 12).map((r) => (
                     <li key={r.key}>
@@ -1875,7 +1889,7 @@ export function SpecEditor({
             )}
             {importPreview.diff.removed.length > 0 && (
               <div className="mt-3">
-                <p className="text-xs uppercase text-[var(--muted)]">Уйдут</p>
+                <p className="ui-label">Уйдут</p>
                 <ul className="mt-1 list-disc pl-5 text-sm">
                   {importPreview.diff.removed.slice(0, 12).map((r) => (
                     <li key={r.key}>{r.label || "—"}</li>

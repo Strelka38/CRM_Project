@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import { ItemDrawer, type DrawerItem } from "@/components/ItemDrawer";
 import { formatMoney } from "@/lib/format";
@@ -103,6 +109,10 @@ function QtyAddControl({
   );
 }
 
+function subscribeNothing() {
+  return () => {};
+}
+
 export function CatalogPicker({
   open,
   onClose,
@@ -135,7 +145,10 @@ export function CatalogPicker({
       ...prev,
       [id]: (prev[id] || 0) + qty,
     }));
-    setToast({ text: `Добавлено: ${name} × ${qty}`, key: Date.now() });
+    setToast((prev) => ({
+      text: `Добавлено: ${name} × ${qty}`,
+      key: (prev?.key ?? 0) + 1,
+    }));
   }
 
   useEffect(() => {
@@ -144,12 +157,17 @@ export function CatalogPicker({
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  useEffect(() => {
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (!open) {
       setAddedCounts({});
       setToast(null);
-      return;
     }
+  }
+
+  useEffect(() => {
+    if (!open) return;
     const t = window.setTimeout(() => searchRef.current?.focus(), 40);
     return () => window.clearTimeout(t);
   }, [open]);
@@ -217,10 +235,11 @@ export function CatalogPicker({
     return () => clearTimeout(t);
   }, [open, q, kind, pathFilter, tab, eventDate, durationDays, includeHidden]);
 
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(
+    subscribeNothing,
+    () => true,
+    () => false,
+  );
 
   if (!open || !mounted) return null;
 

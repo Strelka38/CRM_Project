@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { formatUnitId } from "@/lib/equipment-id";
 import { downloadQrPng } from "@/lib/download-qr";
 import { TableColumns } from "@/components/ui";
+import { IconDownload } from "@/components/ui/icons";
 import {
   CATALOG_OWNERS,
   type CatalogOwnerValue,
@@ -146,11 +147,12 @@ export function EquipmentCard({
   const unitWarehouseSummary = warehouseSummary(units);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkValue, setLinkValue] = useState("");
-
-  useEffect(() => {
+  const [linkItemId, setLinkItemId] = useState(item.id);
+  if (linkItemId !== item.id) {
+    setLinkItemId(item.id);
     setLinkOpen(false);
     setLinkValue("");
-  }, [item.id]);
+  }
 
   const titleMeta = [
     item.model || item.manufacturer || null,
@@ -175,7 +177,7 @@ export function EquipmentCard({
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <p className="text-xs uppercase tracking-wide text-[var(--muted)]">
+        <p className="text-xs text-[var(--muted)]">
           {item.category?.path || "Оборудование"}
         </p>
         <h1 className="font-display text-2xl font-semibold text-[var(--ink)] sm:text-3xl">
@@ -196,7 +198,7 @@ export function EquipmentCard({
       </header>
 
       <section className="space-y-2">
-        <h2 className="text-xs uppercase text-[var(--muted)]">Фото</h2>
+        <h2 className="ui-label">Фото</h2>
         {item.photoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -293,7 +295,7 @@ export function EquipmentCard({
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-xs uppercase text-[var(--muted)]">Характеристики</h2>
+        <h2 className="ui-label">Характеристики</h2>
         <dl className="grid gap-3 sm:grid-cols-2">
           <Spec
             label="Мощность"
@@ -316,7 +318,7 @@ export function EquipmentCard({
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-xs uppercase text-[var(--muted)]">Каталог сметы</h2>
+        <h2 className="ui-label">Каталог сметы</h2>
         {editable && onToggleShowInCatalog ? (
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-[var(--line)] px-3 py-2.5">
             <input
@@ -347,7 +349,7 @@ export function EquipmentCard({
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xs uppercase text-[var(--muted)]">Документация</h2>
+          <h2 className="ui-label">Документация</h2>
           {editable && onUploadDoc ? (
             <label className="cursor-pointer rounded-md border border-[var(--line)] px-3 py-1.5 text-sm hover:bg-[var(--panel-muted)]">
               {busy ? "Загрузка…" : "+ Файл"}
@@ -412,7 +414,7 @@ export function EquipmentCard({
       {editable ? (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-xs uppercase text-[var(--muted)]">
+            <h2 className="ui-label">
               Единицы и QR
             </h2>
             <div className="flex flex-wrap gap-2">
@@ -448,7 +450,7 @@ export function EquipmentCard({
           ) : (
             <TableColumns tableId="equipment.units" className="data-table-shell overflow-x-auto">
               <table className="data-table w-full text-left text-sm">
-                <thead className="bg-[var(--panel-muted)] text-xs uppercase text-[var(--muted)]">
+                <thead className="bg-[var(--panel-muted)] text-caption font-medium text-[var(--muted)]">
                   <tr>
                     <th data-col="id" data-label="ID единицы" className="px-3 py-2 font-medium">ID единицы</th>
                     <th data-col="num" data-label="№" className="px-3 py-2 font-medium">№</th>
@@ -573,20 +575,7 @@ export function EquipmentCard({
                                 );
                               }}
                             >
-                              <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.8"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                className="h-4 w-4"
-                                aria-hidden
-                              >
-                                <path d="M12 4v12" />
-                                <path d="M7 11l5 5 5-5" />
-                                <path d="M5 20h14" />
-                              </svg>
+                              <IconDownload />
                             </button>
                           ) : null}
                         </td>

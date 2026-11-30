@@ -11,8 +11,11 @@ import { OwnerTagsPicker } from "@/components/OwnerTagsPicker";
 import {
   DirectoryCsvMenu,
   DirectoryIconButton,
-  IconSave,
 } from "@/components/DirectoryToolbar";
+import {
+  ICON_SIZE,
+  IconDeviceFloppy,
+} from "@/components/ui/icons";
 import { Button } from "@/components/ui";
 import { TableColumns } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -118,7 +121,7 @@ export function CalcEstimateTable({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-caption uppercase tracking-wide text-[var(--muted)]">
+        <p className="ui-label">
           Смета · закуп и владельцы справа
         </p>
         <div className="ml-auto flex items-center gap-1">
@@ -128,7 +131,7 @@ export function CalcEstimateTable({
             onClick={onSave}
             className="text-[var(--ink)]"
           >
-            <IconSave />
+            <IconDeviceFloppy size={ICON_SIZE.lg} />
           </DirectoryIconButton>
           <DirectoryCsvMenu
             busy={csvBusy}
@@ -182,7 +185,7 @@ export function CalcEstimateTable({
                       <td
                         colSpan={6}
                         className={cn(
-                          "px-1.5 py-1 text-xs font-medium uppercase tracking-wide",
+                          "px-1.5 py-1 text-xs font-medium",
                           !row.active && "opacity-50",
                         )}
                       >
@@ -246,7 +249,7 @@ export function CalcEstimateTable({
                     <td data-col="name" className="min-w-0 overflow-hidden py-1 pl-3 pr-1.5">
                       <div className="flex min-w-0 flex-col gap-0.5">
                         {block.isKit ? (
-                          <span className="w-fit rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-caption font-medium uppercase tracking-wide text-[var(--accent)]">
+                          <span className="w-fit rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-caption font-medium text-[var(--accent)]">
                             Комплект
                           </span>
                         ) : null}
@@ -308,7 +311,7 @@ export function CalcEstimateTable({
           disabled={saving || lines.length === 0}
           onClick={onSave}
         >
-          <IconSave />
+          <IconDeviceFloppy size={ICON_SIZE.lg} />
           Сохранить строки
         </Button>
       </div>

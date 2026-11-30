@@ -3,7 +3,7 @@ import Link from "next/link";
 export default function NotFound() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center px-6 py-16">
-      <p className="font-mono text-caption uppercase tracking-[0.12em] text-[var(--muted)]">
+      <p className="ui-label">
         404
       </p>
       <h1 className="mt-2 text-[length:var(--fs-h1)] leading-[var(--lh-h1)] font-medium tracking-tight text-[var(--ink)]">

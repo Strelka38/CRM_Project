@@ -6,7 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
+  useSyncExternalStore,
 } from "react";
 import {
   applyLayoutDensity,
@@ -28,29 +28,51 @@ const LayoutDensityContext = createContext<LayoutDensityContextValue | null>(
 
 const WIDE_MQ = "(min-width: 768px)";
 
+const modeListeners = new Set<() => void>();
+let modeOverride: LayoutDensity | null = null;
+
+function subscribeMode(onChange: () => void) {
+  modeListeners.add(onChange);
+  return () => {
+    modeListeners.delete(onChange);
+  };
+}
+
+function readMode(): LayoutDensity {
+  return modeOverride ?? readStoredLayoutDensity();
+}
+
+function subscribeWide(onChange: () => void) {
+  const mq = window.matchMedia(WIDE_MQ);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+
 export function LayoutDensityProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [mode, setModeState] = useState<LayoutDensity>("auto");
-  const [wide, setWide] = useState(true);
+  const mode = useSyncExternalStore(
+    subscribeMode,
+    readMode,
+    (): LayoutDensity => "auto",
+  );
+  const wide = useSyncExternalStore(
+    subscribeWide,
+    () => window.matchMedia(WIDE_MQ).matches,
+    () => true,
+  );
   useMobileViewportLock();
 
   useEffect(() => {
-    const stored = readStoredLayoutDensity();
-    setModeState(stored);
-    applyLayoutDensity(stored);
-    const mq = window.matchMedia(WIDE_MQ);
-    const sync = () => setWide(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
+    applyLayoutDensity(readStoredLayoutDensity());
   }, []);
 
   const setMode = useCallback((next: LayoutDensity) => {
-    setModeState(next);
+    modeOverride = next;
     persistLayoutDensity(next);
+    modeListeners.forEach((listener) => listener());
   }, []);
 
   const showingDesktop = mode === "desktop" || (mode === "auto" && wide);

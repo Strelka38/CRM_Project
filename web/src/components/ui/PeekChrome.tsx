@@ -8,6 +8,12 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
+import {
+  ICON_SIZE,
+  IconChevronLeft,
+  IconDotsVertical,
+  IconX,
+} from "./icons";
 
 export function DrawerCloseButton({
   onClick,
@@ -25,30 +31,9 @@ export function DrawerCloseButton({
       aria-label={variant === "back" ? "Назад" : "Закрыть"}
     >
       {variant === "back" ? (
-        <svg
-          viewBox="0 0 24 24"
-          className="size-5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-        >
-          <path d="M15 6 9 12l6 6" />
-        </svg>
+        <IconChevronLeft size={ICON_SIZE.lg} />
       ) : (
-        <svg
-          viewBox="0 0 24 24"
-          className="size-5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          aria-hidden
-        >
-          <path d="M6 6l12 12M18 6 6 18" />
-        </svg>
+        <IconX size={ICON_SIZE.lg} />
       )}
     </button>
   );
@@ -109,11 +94,7 @@ export function PeekKebabMenu({ items }: { items: PeekMenuItem[] }) {
         }}
         className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--muted)] hover:bg-[var(--ink)]/10 hover:text-[var(--ink)]"
       >
-        <span className="flex flex-col items-center gap-[3px]" aria-hidden>
-          <span className="size-1 rounded-full bg-current" />
-          <span className="size-1 rounded-full bg-current" />
-          <span className="size-1 rounded-full bg-current" />
-        </span>
+        <IconDotsVertical size={ICON_SIZE.lg} />
       </button>
       {open && rect
         ? createPortal(
@@ -176,7 +157,7 @@ export function PeekHeader({
         <DrawerCloseButton onClick={onClose} variant={closeVariant} />
         <p
           id={kindId}
-          className="min-w-0 flex-1 truncate text-xs font-medium uppercase tracking-wider text-[var(--muted)]"
+          className="ui-label min-w-0 flex-1 truncate"
         >
           {kind}
         </p>

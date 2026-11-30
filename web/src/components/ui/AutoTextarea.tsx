@@ -38,8 +38,9 @@ export function AutoTextarea({
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    const node = ref.current;
+    if (!node) return;
+    const el: HTMLTextAreaElement = node;
     let width = -1;
 
     function fit() {

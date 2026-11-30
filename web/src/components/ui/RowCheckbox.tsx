@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 type Props = {
   checked: boolean;
@@ -31,12 +31,12 @@ export function RowCheckbox({
   const dragged = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const checkedRef = useRef(checked);
-  checkedRef.current = checked;
 
   // preventDefault на клике отменяет родное переключение, и браузер
   // возвращает checked к старому значению уже после рендера. Пока фокус
   // на чекбоксе, :checked не срабатывает и строка не подсвечивается.
-  useEffect(() => {
+  useLayoutEffect(() => {
+    checkedRef.current = checked;
     const input = inputRef.current;
     if (input && input.checked !== checked) input.checked = checked;
   }, [checked]);

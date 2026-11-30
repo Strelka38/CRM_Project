@@ -26,6 +26,8 @@ import {
 } from "@/lib/export/print-options";
 import { quoteSheetShowsIdentity } from "@/lib/quote-sheet-chrome";
 import { cn } from "@/lib/cn";
+import { useAlert, useNotify } from "@/components/ui/ConfirmProvider";
+import { IconChevronDown, IconDeviceFloppy, ICON_SIZE } from "@/components/ui/icons";
 
 async function resolveExportMeta(meta: ExportMeta): Promise<ExportMeta> {
   let next = meta;
@@ -156,6 +158,8 @@ export function ExportQuoteModal({
   zones,
   blocks,
 }: Props) {
+  const notify = useNotify();
+  const alert = useAlert();
   const initial = standardFilters();
   const [templateId, setTemplateId] = useState(STANDARD_TEMPLATE_ID);
   const [templates, setTemplates] = useState<ExportTemplate[]>([]);
@@ -180,7 +184,9 @@ export function ExportQuoteModal({
   const [copied, setCopied] = useState(false);
   const closed = lifecycle === "COMPLETED";
 
-  useEffect(() => {
+  const [zonesSeen, setZonesSeen] = useState(zones);
+  if (zonesSeen !== zones) {
+    setZonesSeen(zones);
     setZoneOn((prev) => {
       const next = { ...prev };
       let changed = false;
@@ -192,7 +198,7 @@ export function ExportQuoteModal({
       }
       return changed ? next : prev;
     });
-  }, [zones]);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -423,7 +429,7 @@ export function ExportQuoteModal({
 
   async function run(kind: "pdf" | "xls" | "preview") {
     if (filters.zoneIds.length === 0) {
-      alert("Выберите хотя бы одну зону");
+      notify({ title: "Выберите хотя бы одну зону", tone: "warning" });
       return;
     }
     setBusy(kind);
@@ -466,7 +472,7 @@ export function ExportQuoteModal({
   async function publishLink() {
     if (closed) return;
     if (filters.zoneIds.length === 0) {
-      alert("Выберите хотя бы одну зону");
+      notify({ title: "Выберите хотя бы одну зону", tone: "warning" });
       return;
     }
     setBusy("link");
@@ -486,7 +492,7 @@ export function ExportQuoteModal({
           typeof data.error === "string"
             ? data.error
             : "Не удалось создать ссылку";
-        alert(message);
+        notify({ title: message, tone: "danger" });
         return;
       }
       const path =
@@ -509,7 +515,7 @@ export function ExportQuoteModal({
       await navigator.clipboard.writeText(url);
       setCopied(true);
     } catch {
-      alert(url);
+      await alert({ title: "Скопируйте ссылку", description: url });
     }
   }
 
@@ -581,20 +587,10 @@ export function ExportQuoteModal({
             ))}
             <option value={NEW_TEMPLATE_VALUE}>Создать новый</option>
           </select>
-          <svg
-            aria-hidden
-            viewBox="0 0 16 16"
-            className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]"
-          >
-            <path
-              d="M4 6.5 8 10.5 12 6.5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <IconChevronDown
+            size={ICON_SIZE.sm}
+            className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[var(--muted)]"
+          />
         </span>
       </label>
       {creating ? (
@@ -654,18 +650,14 @@ export function ExportQuoteModal({
                     }
                   }}
                 />
-                <span className={row.kind === "print" && row.caps ? "text-[11px] uppercase tracking-wide" : undefined}>
-                  {row.label}
-                </span>
+                <span>{row.label}</span>
               </label>
             );
           })}
           {zones.length > 0 ? (
             <>
               <div className="my-1.5 h-px bg-[var(--line)]" />
-              <p className="py-1 text-[11px] uppercase tracking-wide text-[var(--muted)]">
-                Зоны
-              </p>
+              <p className="ui-label py-1">Зоны</p>
               {zones.map((zone) => (
                 <label key={zone.id} className="flex items-start gap-2 py-1">
                   <input
@@ -709,29 +701,7 @@ export function ExportQuoteModal({
           onClick={startCreate}
           className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[var(--line)] text-[var(--muted)] hover:text-[var(--ink)] disabled:opacity-40"
         >
-          <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
-            <path
-              d="M6 3.75h9.2L19.25 7.8V20.25H4.75V3.75H6Z"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M8.25 3.75v4.5h6.25"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M8.25 20.25v-6.25h7.5v6.25"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <IconDeviceFloppy />
         </button>
         <button
           type="button"

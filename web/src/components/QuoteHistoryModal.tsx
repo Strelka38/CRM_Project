@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { isQuoteSnapshotPayload, MAX_QUOTE_SNAPSHOTS, MAX_SPEC_SNAPSHOTS } from "@/lib/quote-history";
+import { useConfirm } from "@/components/ui";
 
 type SnapshotRow = {
   id: string;
@@ -61,7 +62,7 @@ function SnapshotColumn({
 }) {
   return (
     <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-4">
-      <h3 className="text-xs uppercase tracking-wider text-[var(--muted)]">
+      <h3 className="ui-label">
         {title} ({count} из {max})
       </h3>
       <form
@@ -136,19 +137,30 @@ export function QuoteHistoryPanel({
   onBeforeQuoteSnapshot?: () => Promise<boolean | void>;
   onBeforeSpecSnapshot?: () => Promise<boolean | void>;
 }) {
+  const confirm = useConfirm();
   const [quoteSnaps, setQuoteSnaps] = useState<SnapshotRow[]>([]);
   const [specSnaps, setSpecSnaps] = useState<SnapshotRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [quoteTitle, setQuoteTitle] = useState("");
   const [specTitle, setSpecTitle] = useState("");
   const [savingKind, setSavingKind] = useState<"quote" | "spec" | null>(null);
 
+  const [historyQuoteId, setHistoryQuoteId] = useState(quoteId);
+  if (historyQuoteId !== quoteId) {
+    setHistoryQuoteId(quoteId);
+    setLoading(true);
+    setError("");
+  }
+
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const res = await fetch(`/api/quotes/${quoteId}/history`);
+    await applyHistory(await fetch(`/api/quotes/${quoteId}/history`));
+  }, [quoteId]);
+
+  async function applyHistory(res: Response) {
     if (!res.ok) {
       setError("Не удалось загрузить историю");
       setLoading(false);
@@ -158,11 +170,11 @@ export function QuoteHistoryPanel({
     setQuoteSnaps(Array.isArray(data.snapshots) ? data.snapshots : []);
     setSpecSnaps(Array.isArray(data.specSnapshots) ? data.specSnapshots : []);
     setLoading(false);
-  }, [quoteId]);
+  }
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void fetch(`/api/quotes/${quoteId}/history`).then(applyHistory);
+  }, [quoteId]);
 
   async function saveSnapshot(kind: "quote" | "spec") {
     const name = (kind === "quote" ? quoteTitle : specTitle).trim();
@@ -200,7 +212,14 @@ export function QuoteHistoryPanel({
 
   async function restore(kind: "quote" | "spec", id: string) {
     const label = kind === "quote" ? "смету" : "спецификацию";
-    if (!confirm(`Вернуть ${label} к этому снимку? Текущие правки заменятся.`)) {
+    if (
+      !(await confirm({
+        title: `Вернуть ${label} к этому снимку?`,
+        description: "Текущие правки заменятся.",
+        confirmLabel: "Вернуть",
+        tone: "danger",
+      }))
+    ) {
       return;
     }
     setBusyId(id);

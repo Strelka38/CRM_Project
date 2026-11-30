@@ -27,13 +27,22 @@ export function SaveTemplateModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  const [prevReset, setPrevReset] = useState<{
+    open: boolean;
+    defaultOwnerId: string;
+  } | null>(null);
+  if (
+    !prevReset ||
+    prevReset.open !== open ||
+    prevReset.defaultOwnerId !== defaultOwnerId
+  ) {
+    setPrevReset({ open, defaultOwnerId });
     if (open) {
       setName("");
       setOwnerId(defaultOwnerId);
       setError("");
     }
-  }, [open, defaultOwnerId]);
+  }
 
   async function save() {
     if (!name.trim()) {
@@ -135,14 +144,22 @@ export function DuplicateQuoteModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  const resetSource = [open, initialDate, initialDays, defaultOwnerId] as const;
+  const [prevResetSource, setPrevResetSource] = useState<
+    typeof resetSource | null
+  >(null);
+  if (
+    !prevResetSource ||
+    resetSource.some((value, i) => value !== prevResetSource[i])
+  ) {
+    setPrevResetSource(resetSource);
     if (open) {
       setDate(initialDate);
       setDurationDays(initialDays || 1);
       setOwnerId(defaultOwnerId);
       setError("");
     }
-  }, [open, initialDate, initialDays, defaultOwnerId]);
+  }
 
   async function submit() {
     if (!date.trim()) {
@@ -240,10 +257,17 @@ export function ApplyTemplateModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const [prevOpen, setPrevOpen] = useState(false);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (open) {
+      setError("");
+      setLoading(true);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
-    setError("");
-    setLoading(true);
     void fetch("/api/quote-templates")
       .then((r) => r.json())
       .then((data) => {
@@ -346,13 +370,27 @@ export function CreateFromTemplateModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const [prevReset, setPrevReset] = useState<{
+    open: boolean;
+    defaultOwnerId: string;
+  } | null>(null);
+  if (
+    !prevReset ||
+    prevReset.open !== open ||
+    prevReset.defaultOwnerId !== defaultOwnerId
+  ) {
+    setPrevReset({ open, defaultOwnerId });
+    if (open) {
+      setDate("");
+      setDurationDays(1);
+      setOwnerId(defaultOwnerId);
+      setError("");
+      setLoading(true);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
-    setDate("");
-    setDurationDays(1);
-    setOwnerId(defaultOwnerId);
-    setError("");
-    setLoading(true);
     void fetch("/api/quote-templates")
       .then((r) => r.json())
       .then((data) => {

@@ -16,12 +16,15 @@ import {
   DirectoryIconButton,
   DirectoryMobileBar,
   DirectorySelectionActions,
-  IconPlusFolder,
-  IconEdit,
   downloadCsvExport,
   postBulkAction,
   uploadCsvImport,
 } from "@/components/DirectoryToolbar";
+import {
+  ICON_SIZE,
+  IconFolder,
+  IconPencil,
+} from "@/components/ui/icons";
 import {
   KitEditorModal,
   type EditableKit,
@@ -54,6 +57,13 @@ function kitSortValue(kit: Kit, key: string) {
   }
 }
 
+function requestKits() {
+  return Promise.all([
+    fetch("/api/kits"),
+    fetch("/api/catalog/categories?tree=1"),
+  ]);
+}
+
 export function KitsAdmin() {
   const [kits, setKits] = useState<Kit[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -70,10 +80,10 @@ export function KitsAdmin() {
   const csvImportRef = useRef<HTMLInputElement>(null);
 
   async function load() {
-    const [kitsRes, catsRes] = await Promise.all([
-      fetch("/api/kits"),
-      fetch("/api/catalog/categories?tree=1"),
-    ]);
+    await applyLoaded(await requestKits());
+  }
+
+  async function applyLoaded([kitsRes, catsRes]: Response[]) {
     if (!kitsRes.ok) {
       setError("Не удалось загрузить комплекты");
       setKits([]);
@@ -89,7 +99,7 @@ export function KitsAdmin() {
   }
 
   useEffect(() => {
-    void load();
+    void requestKits().then(applyLoaded);
   }, []);
 
   const selectedCategory = categories.find((c) => c.id === categoryId) || null;
@@ -168,7 +178,7 @@ export function KitsAdmin() {
   return (
     <div className="w-full px-4 py-6 md:px-6">
       <header className="mb-8 animate-fade-up">
-        <p className="text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+        <p className="ui-label">
           Склад
         </p>
         <h1 className="mt-1 text-2xl font-medium tracking-tight md:text-3xl">
@@ -186,7 +196,7 @@ export function KitsAdmin() {
           onQ={setQ}
           searchPlaceholder="Поиск по комплектам…"
           filter={
-            <label className="block text-caption uppercase tracking-[0.04em] text-[var(--muted)]">
+            <label className="ui-label">
               Раздел для нового комплекта
               <select
                 className="field mt-1 w-full text-sm"
@@ -226,7 +236,7 @@ export function KitsAdmin() {
         <div className="hidden w-full flex-wrap items-center gap-2 border-b border-[var(--line)] px-4 py-3 md:flex">
           <DirectoryAddButton
             title="+ Комплект"
-            icon={<IconPlusFolder />}
+            icon={<IconFolder size={ICON_SIZE.bar} />}
             onClick={() => {
               setEditingKit(null);
               setEditorOpen(true);
@@ -331,7 +341,7 @@ export function KitsAdmin() {
           className="data-table-shell hidden overflow-x-auto md:block"
         >
           <table className="data-table w-full text-left text-sm">
-            <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+            <thead className="bg-[var(--table-head)] text-xs text-[var(--muted)] font-medium">
               <tr>
                 <th className="w-10 px-3 py-2 text-left">
                   <input
@@ -423,7 +433,7 @@ export function KitsAdmin() {
                         setEditorOpen(true);
                       }}
                     >
-                      <IconEdit />
+                      <IconPencil size={ICON_SIZE.lg} />
                     </DirectoryIconButton>
                   </td>
                 </tr>

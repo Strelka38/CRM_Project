@@ -1,7 +1,8 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useState } from "react";
-import { cn } from "@/lib/cn";
+import { useMemo, useState } from "react";
+import { cn } from "./cn";
+import { IconCaretDownFilled, IconCaretUpFilled, IconSelector } from "./icons";
 import {
   hasViewMemory,
   readViewMemory,
@@ -14,48 +15,48 @@ import {
   type SortState,
 } from "@/lib/table-sort";
 
+/** Память вида живёт только в браузере и пуста при загрузке — гидрация совпадает. */
+function rememberedSort(memoryKey: string | undefined): SortState | null {
+  if (!memoryKey || !hasViewMemory(memoryKey)) return null;
+  return readViewMemory<SortState | null>(memoryKey) ?? null;
+}
+
 export function useTableSort<T>(
   rows: T[],
   getValue: (row: T, key: string) => unknown,
   memoryKey?: string,
 ) {
-  const [sort, setSort] = useState<SortState | null>(null);
-  useLayoutEffect(() => {
-    if (!memoryKey || !hasViewMemory(memoryKey)) return;
-    setSort(readViewMemory<SortState | null>(memoryKey) ?? null);
-  }, [memoryKey]);
+  const [state, setState] = useState(() => ({
+    key: memoryKey,
+    sort: rememberedSort(memoryKey),
+  }));
+  let sort = state.sort;
+  if (state.key !== memoryKey) {
+    sort = rememberedSort(memoryKey);
+    setState({ key: memoryKey, sort });
+  }
   const sorted = useMemo(
     () => sortRows(rows, sort, getValue),
     [rows, sort, getValue],
   );
   function onSort(key: string) {
-    setSort((prev) => {
-      const next = nextSortState(prev, key);
+    setState((prev) => {
+      const next = nextSortState(prev.sort, key);
       if (memoryKey) writeViewMemory(memoryKey, next);
-      return next;
+      return { key: memoryKey, sort: next };
     });
   }
   return { sorted, sort, onSort };
 }
 
 function SortCaret({ active, dir }: { active: boolean; dir: SortDir | null }) {
-  const up = active && dir === "asc";
-  const down = active && dir === "desc";
+  const Icon = active && dir === "desc" ? IconCaretDownFilled : IconCaretUpFilled;
   return (
     <span
       className={cn("data-table-sort-caret", active && "is-active")}
       aria-hidden
     >
-      <svg viewBox="0 0 8 10" className="size-2.5" fill="currentColor">
-        <path
-          d="M4 1.2 7.2 4.6H.8Z"
-          className={up ? "opacity-100" : "opacity-40"}
-        />
-        <path
-          d="M4 8.8 0.8 5.4h6.4Z"
-          className={down ? "opacity-100" : "opacity-40"}
-        />
-      </svg>
+      {active ? <Icon size={10} /> : <IconSelector size={12} />}
     </span>
   );
 }

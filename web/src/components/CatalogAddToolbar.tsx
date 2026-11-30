@@ -4,9 +4,26 @@ import {
   useEffect,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
 import { cn } from "@/lib/cn";
+import {
+  ICON_SIZE,
+  IconBriefcase,
+  IconClipboard,
+  IconComponents,
+  IconFileExport,
+  IconFolder,
+  IconLock,
+  IconLockOpen,
+  IconPackage,
+  IconPencil,
+  IconQrcode,
+  IconScissors,
+  IconStack,
+  IconTool,
+  IconTrash,
+  type AppIcon,
+} from "@/components/ui/icons";
 
 type AddAction =
   | "section"
@@ -19,71 +36,14 @@ type AddAction =
 export const CATALOG_ADD_ACTIONS: Array<{
   id: AddAction;
   title: string;
-  icon: ReactNode;
+  icon: AppIcon;
 }> = [
-  {
-    id: "section",
-    title: "+ Раздел",
-    icon: (
-      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <path d="M3 7.5V6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8.5" />
-      </svg>
-    ),
-  },
-  {
-    id: "equipment",
-    title: "+ Оборудование",
-    icon: (
-      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <rect x="4" y="6" width="16" height="13" rx="2" />
-        <path d="M8 6V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1" />
-        <path d="M9 14h6" />
-      </svg>
-    ),
-  },
-  {
-    id: "service",
-    title: "+ Услуга",
-    icon: (
-      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <path d="M14.7 6.3a3 3 0 0 1 0 4.2l-1.4 1.4-4.2-4.2 1.4-1.4a3 3 0 0 1 4.2 0Z" />
-        <path d="m9 11-5.5 5.5a2 2 0 1 0 2.8 2.8L12 13.5" />
-      </svg>
-    ),
-  },
-  {
-    id: "consumable",
-    title: "+ Расходный материал",
-    icon: (
-      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <path d="M14 4 7 18" />
-        <path d="M9.5 7.5 15 5l2 5.5" />
-        <path d="M8 14h4" />
-      </svg>
-    ),
-  },
-  {
-    id: "kit",
-    title: "+ Комплект",
-    icon: (
-      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <ellipse cx="12" cy="6" rx="7" ry="2.5" />
-        <path d="M5 6v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6" />
-        <path d="M5 10v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4" />
-        <path d="M5 14v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4" />
-      </svg>
-    ),
-  },
-  {
-    id: "component",
-    title: "+ Комплектующие",
-    icon: (
-      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5">
-        <rect x="3" y="7" width="11" height="11" rx="2" />
-        <rect x="10" y="4" width="11" height="11" rx="2" />
-      </svg>
-    ),
-  },
+  { id: "section", title: "+ Раздел", icon: IconFolder },
+  { id: "equipment", title: "+ Оборудование", icon: IconBriefcase },
+  { id: "service", title: "+ Услуга", icon: IconTool },
+  { id: "consumable", title: "+ Расходный материал", icon: IconPackage },
+  { id: "kit", title: "+ Комплект", icon: IconStack },
+  { id: "component", title: "+ Комплектующие", icon: IconComponents },
 ];
 
 function PlusBadge() {
@@ -91,34 +51,6 @@ function PlusBadge() {
     <span className="absolute -bottom-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full bg-[var(--panel)] text-caption font-bold leading-none text-[var(--accent)] ring-1 ring-[var(--line)]">
       +
     </span>
-  );
-}
-
-function ExportIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <path d="M12 3v12" />
-      <path d="m8 7 4-4 4 4" />
-      <path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" />
-    </svg>
-  );
-}
-
-function IconLockClosed() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <rect x="5" y="11" width="14" height="9" rx="1.5" />
-      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-    </svg>
-  );
-}
-
-function IconLockOpen() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <rect x="5" y="11" width="14" height="9" rx="1.5" />
-      <path d="M8 11V8a4 4 0 0 1 7.5-1.5" />
-    </svg>
   );
 }
 
@@ -149,7 +81,7 @@ export function CatalogFolderLockButton({
           : "text-[var(--muted)] hover:text-[var(--ink)]"
       }`}
     >
-      {unlocked ? <IconLockOpen /> : <IconLockClosed />}
+      {unlocked ? <IconLockOpen size={ICON_SIZE.bar} /> : <IconLock size={ICON_SIZE.bar} />}
     </button>
   );
 }
@@ -177,34 +109,27 @@ export function CatalogAddToolbar({
           onClick={onAddUnit}
           className={toolbarBtn}
         >
-          <svg
-            viewBox="0 0 24 24"
-            className="size-6"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            aria-hidden
-          >
-            <rect x="4" y="4" width="16" height="16" rx="1.5" />
-            <path d="M8 8h.01M12 8h.01M16 8h.01M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01" />
-          </svg>
+          <IconQrcode size={ICON_SIZE.bar} />
           <PlusBadge />
         </button>
       ) : null}
-      {CATALOG_ADD_ACTIONS.map((a) => (
-        <button
-          key={a.id}
-          type="button"
-          title={a.title}
-          aria-label={a.title}
-          disabled={disabled}
-          onClick={() => onAction(a.id)}
-          className={toolbarBtn}
-        >
-          {a.icon}
-          <PlusBadge />
-        </button>
-      ))}
+      {CATALOG_ADD_ACTIONS.map((a) => {
+        const Icon = a.icon;
+        return (
+          <button
+            key={a.id}
+            type="button"
+            title={a.title}
+            aria-label={a.title}
+            disabled={disabled}
+            onClick={() => onAction(a.id)}
+            className={toolbarBtn}
+          >
+            <Icon size={ICON_SIZE.bar} />
+            <PlusBadge />
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -246,12 +171,7 @@ export function CatalogSelectionActions({
         className={cn(btn, "text-[var(--danger)]")}
         onClick={onDelete}
       >
-        <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-          <path d="M4 7h16" />
-          <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-          <path d="M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13" />
-          <path d="M10 11v6M14 11v6" />
-        </svg>
+        <IconTrash size={ICON_SIZE.bar} />
       </button>
       <button
         type="button"
@@ -261,12 +181,7 @@ export function CatalogSelectionActions({
         className={cn(btn, "text-[var(--ink)]")}
         onClick={onPrintQr}
       >
-        <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-          <rect x="3" y="3" width="7" height="7" rx="1" />
-          <rect x="14" y="3" width="7" height="7" rx="1" />
-          <rect x="3" y="14" width="7" height="7" rx="1" />
-          <path d="M14 14h3v3h-3zM20 14h1v3h-3v-1M14 20h3v1M20 18v3" />
-        </svg>
+        <IconQrcode size={ICON_SIZE.bar} />
       </button>
       <button
         type="button"
@@ -276,13 +191,7 @@ export function CatalogSelectionActions({
         className={cn(btn, "text-[var(--ink)]")}
         onClick={onCut}
       >
-        <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-          <circle cx="6" cy="7" r="2.5" />
-          <circle cx="6" cy="17" r="2.5" />
-          <path d="m8.2 8.8 11.3-5.3" />
-          <path d="M8.2 15.2 20 21" />
-          <path d="M14 12 8.2 8.8" />
-        </svg>
+        <IconScissors size={ICON_SIZE.bar} />
       </button>
       {onRename ? (
         <button
@@ -297,10 +206,7 @@ export function CatalogSelectionActions({
           className={cn(btn, "text-[var(--ink)]")}
           onClick={onRename}
         >
-          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-            <path d="M12 20h9" />
-            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" />
-          </svg>
+          <IconPencil size={ICON_SIZE.bar} />
         </button>
       ) : null}
         </>
@@ -314,11 +220,7 @@ export function CatalogSelectionActions({
           className={cn(btn, "text-[var(--ink)]")}
           onClick={onPaste}
         >
-          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-            <rect x="8" y="5" width="12" height="15" rx="2" />
-            <path d="M11 5V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1" />
-            <path d="M11 12h6M11 16h6" />
-          </svg>
+          <IconClipboard size={ICON_SIZE.bar} />
         </button>
       ) : null}
     </div>
@@ -372,7 +274,7 @@ export function CatalogExportMenu({
         onClick={() => setOpen((v) => !v)}
         className="rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--header-hover)] hover:text-[var(--ink)]"
       >
-        <ExportIcon />
+        <IconFileExport size={ICON_SIZE.bar} />
       </button>
       {open ? (
         <div className="absolute right-0 z-30 mt-1 w-52 rounded-md border border-[var(--line)] bg-[var(--panel)] py-1 shadow-lg">

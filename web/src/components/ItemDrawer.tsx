@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   CategorySelect,
   type CategoryOption,
@@ -12,7 +12,7 @@ import {
   ownerLabels,
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
-import { AutoTextarea } from "@/components/ui";
+import { AutoTextarea, useNotify } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import { SideDrawer } from "@/components/ui/SideDrawer";
 
@@ -150,22 +150,24 @@ export function ItemDrawer({
   modal = true,
 }: Props) {
   const editable = Boolean(onSave);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(() =>
+    item ? toDraft(item) : null,
+  );
+  const [draftItem, setDraftItem] = useState(item);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const notify = useNotify();
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkValue, setLinkValue] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (item) setDraft(toDraft(item));
-    else setDraft(null);
-  }, [item]);
-
-  useEffect(() => {
-    setLinkOpen(false);
-    setLinkValue("");
-  }, [item?.id]);
+  if (draftItem !== item) {
+    setDraftItem(item);
+    setDraft(item ? toDraft(item) : null);
+    if (draftItem?.id !== item?.id) {
+      setLinkOpen(false);
+      setLinkValue("");
+    }
+  }
 
   if (!item || !draft) return null;
 
@@ -219,9 +221,11 @@ export function ItemDrawer({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        alert(
-          typeof data.error === "string" ? data.error : "Не удалось загрузить",
-        );
+        notify({
+          title:
+            typeof data.error === "string" ? data.error : "Не удалось загрузить",
+          tone: "danger",
+        });
         return;
       }
       const updated = (await res.json()) as DrawerItem;
@@ -243,9 +247,11 @@ export function ItemDrawer({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        alert(
-          typeof data.error === "string" ? data.error : "Не удалось скачать фото",
-        );
+        notify({
+          title:
+            typeof data.error === "string" ? data.error : "Не удалось скачать фото",
+          tone: "danger",
+        });
         return false;
       }
       const updated = (await res.json()) as DrawerItem;
@@ -283,7 +289,7 @@ export function ItemDrawer({
             ×
           </button>
           <div className="min-w-0 flex-1">
-            <p className="text-xs uppercase tracking-wide text-[var(--muted)]">
+            <p className="ui-label">
               {item.category?.path || "Каталог"}
             </p>
             {editable ? (
@@ -303,7 +309,7 @@ export function ItemDrawer({
 
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 text-sm">
           <section className="space-y-2">
-            <h4 className="text-xs uppercase text-[var(--muted)]">Фото</h4>
+            <h4 className="ui-label">Фото</h4>
             {imgSrc ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -431,7 +437,7 @@ export function ItemDrawer({
                   </span>
                 </span>
               </label>
-              <h4 className="text-xs uppercase text-[var(--muted)]">
+              <h4 className="ui-label">
                 Характеристики
               </h4>
               <div className="grid grid-cols-2 gap-3">
@@ -520,7 +526,7 @@ export function ItemDrawer({
                 </span>
               </label>
               <label className="block">
-                <span className="mb-1 block text-caption uppercase text-[var(--muted)]">
+                <span className="ui-label mb-1">
                   Комментарий
                 </span>
                 <AutoTextarea
@@ -580,7 +586,7 @@ export function ItemDrawer({
 
               {(item.model || item.manufacturer) && (
                 <section>
-                  <h4 className="mb-1 text-xs uppercase text-[var(--muted)]">
+                  <h4 className="ui-label mb-1">
                     Описание
                   </h4>
                   {item.model && <p>{item.model}</p>}
@@ -592,7 +598,7 @@ export function ItemDrawer({
 
               {(dims || item.power != null || item.weight != null) && (
                 <section>
-                  <h4 className="mb-1 text-xs uppercase text-[var(--muted)]">
+                  <h4 className="ui-label mb-1">
                     Характеристики
                   </h4>
                   <ul className="space-y-1 text-[var(--ink)]">
@@ -605,7 +611,7 @@ export function ItemDrawer({
 
               {item.comment && (
                 <section>
-                  <h4 className="mb-1 text-xs uppercase text-[var(--muted)]">
+                  <h4 className="ui-label mb-1">
                     Комментарий
                   </h4>
                   <p>{item.comment}</p>
@@ -616,7 +622,7 @@ export function ItemDrawer({
 
           {editable && (item.model || item.manufacturer) && (
             <section>
-              <h4 className="mb-1 text-xs uppercase text-[var(--muted)]">
+              <h4 className="ui-label mb-1">
                 Описание
               </h4>
               {item.model && <p>{item.model}</p>}
@@ -695,7 +701,7 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-caption uppercase text-[var(--muted)]">
+      <span className="ui-label mb-1">
         {label}
       </span>
       <input
@@ -711,7 +717,7 @@ function Field({
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] px-3 py-2">
-      <p className="text-caption uppercase text-[var(--muted)]">{label}</p>
+      <p className="ui-label">{label}</p>
       <p className="font-medium tabular-nums">{value}</p>
     </div>
   );

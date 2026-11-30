@@ -16,6 +16,14 @@ import { TimesheetButton } from "@/components/TimesheetButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { NavLink } from "@/components/ui/NavLink";
 import { Button } from "@/components/ui/Button";
+import {
+  ICON_SIZE,
+  IconCalendar,
+  IconInbox,
+  IconMenu,
+  IconWallet,
+  IconX,
+} from "@/components/ui/icons";
 
 export type AppChromeProps = {
   children: React.ReactNode;
@@ -31,17 +39,15 @@ export type AppChromeProps = {
 function SidebarBrand() {
   const brand = useBrand();
   return (
-    <Link href="/calendar" className="flex items-center gap-2.5 px-1 py-1">
-      <span className="brand-logo-slot flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg">
+    <Link
+      href="/calendar"
+      className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-[var(--radius-sm)] px-1 py-1"
+    >
+      <span className="brand-logo-slot flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-md)]">
         <BrandLogo size={32} src={brand.crmLogoUrl} alt={brand.crmName} />
       </span>
-      <span className="flex min-w-0 flex-col leading-none">
-        <span className="truncate text-sm font-medium text-[var(--header-ink)]">
-          {brand.crmName}
-        </span>
-        <span className="mt-0.5 text-caption uppercase tracking-[0.2em] text-[var(--header-muted)]">
-          CRM
-        </span>
+      <span className="truncate text-sm font-medium text-[var(--header-ink)]">
+        {brand.crmName}
       </span>
     </Link>
   );
@@ -64,6 +70,7 @@ function AppNav({
   const has = (href: string) => allowedHrefs.includes(href);
   return (
     <nav
+      aria-label="Разделы"
       className={
         horizontal
           ? "flex min-w-0 flex-1 items-center gap-0.5 overflow-visible text-sm"
@@ -157,6 +164,9 @@ function SignOutForm({ logoutAction }: { logoutAction: () => Promise<void> }) {
   );
 }
 
+const PROFILE_LINK =
+  "min-w-0 rounded-[var(--radius-sm)] px-2 py-1.5 text-sm text-[var(--header-muted)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--header-hover)] hover:text-[var(--header-ink)]";
+
 /** Desktop topnav tools — theme stays here for desktop. */
 function DesktopChromeTools({
   userName,
@@ -166,19 +176,16 @@ function DesktopChromeTools({
   logoutAction: () => Promise<void>;
 }) {
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex shrink-0 items-center gap-1">
       <ThemeToggle />
       <TimesheetButton />
+      <LayoutDensityToggle compact className="hidden min-[380px]:flex" />
+      <span aria-hidden className="mx-1.5 h-5 w-px bg-[var(--header-line)]" />
       {userName ? (
-        <Link
-          href="/profile"
-          className="rounded-md px-2 py-1.5 text-sm text-[var(--header-muted)] transition-colors hover:bg-[var(--header-hover)] hover:text-[var(--header-ink)]"
-          title="Мой профиль"
-        >
-          <span className="max-w-[9rem] truncate">{userName}</span>
+        <Link href="/profile" className={PROFILE_LINK} title="Мой профиль">
+          <span className="block max-w-[12rem] truncate">{userName}</span>
         </Link>
       ) : null}
-      <LayoutDensityToggle compact className="hidden min-[380px]:flex" />
       <SignOutForm logoutAction={logoutAction} />
     </div>
   );
@@ -201,91 +208,14 @@ function DrawerChromeTools({
         <TimesheetButton placement="sidebar" />
       </div>
       {userName ? (
-        <Link
-          href="/profile"
-          className="rounded-md px-2 py-1.5 text-sm text-[var(--header-muted)] transition-colors hover:bg-[var(--header-hover)] hover:text-[var(--header-ink)]"
-          title="Мой профиль"
-        >
-          <span className="block truncate">{userName}</span>
-          <span className="text-caption uppercase tracking-wide opacity-70">
-            {roleLabel}
-          </span>
+        <Link href="/profile" className={PROFILE_LINK} title="Мой профиль">
+          <span className="block truncate text-[var(--header-ink)]">{userName}</span>
+          <span className="block text-xs">{roleLabel}</span>
         </Link>
       ) : null}
       <LayoutDensityToggle />
       <SignOutForm logoutAction={logoutAction} />
     </div>
-  );
-}
-
-function IconMenu({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      className={className ?? "h-6 w-6"}
-      aria-hidden
-    >
-      <path d="M4 7h16M4 12h16M4 17h16" />
-    </svg>
-  );
-}
-
-function IconCalendar({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className ?? "h-6 w-6"}
-      aria-hidden
-    >
-      <rect x="3.5" y="5" width="17" height="15" rx="2.5" />
-      <path d="M3.5 9.5h17M8 3.5v3M16 3.5v3" />
-    </svg>
-  );
-}
-
-function IconInbox({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className ?? "h-6 w-6"}
-      aria-hidden
-    >
-      <path d="M4 13h4l1.5 2h5L16 13h4" />
-      <path d="M5 6h14l1 13H4L5 6z" />
-    </svg>
-  );
-}
-
-function IconWallet({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className ?? "h-6 w-6"}
-      aria-hidden
-    >
-      <rect x="3" y="6" width="18" height="13" rx="2.5" />
-      <path d="M3 10.5h18" />
-      <circle cx="16.5" cy="14.5" r="1.1" fill="currentColor" stroke="none" />
-    </svg>
   );
 }
 
@@ -302,7 +232,13 @@ export function AppChrome({
   const brand = useBrand();
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerPath, setDrawerPath] = useState(pathname);
   const [requestCount, setRequestCount] = useState(0);
+
+  if (drawerPath !== pathname) {
+    setDrawerPath(pathname);
+    setDrawerOpen(false);
+  }
 
   useEffect(() => {
     if (!manager) return;
@@ -320,10 +256,6 @@ export function AppChrome({
       window.clearInterval(timer);
     };
   }, [manager, pathname]);
-
-  useEffect(() => {
-    setDrawerOpen(false);
-  }, [pathname]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -367,7 +299,7 @@ export function AppChrome({
 
       <header className="app-topbar">
         <Link href="/calendar" className="flex min-w-0 items-center gap-2">
-          <span className="brand-logo-slot flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg">
+          <span className="brand-logo-slot flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-md)]">
             <BrandLogo size={32} src={brand.crmLogoUrl} alt={brand.crmName} />
           </span>
           <span className="truncate text-sm font-medium text-[var(--header-ink)]">
@@ -396,12 +328,12 @@ export function AppChrome({
             <SidebarBrand />
             <button
               type="button"
-              className="flex size-8 items-center justify-center rounded-md text-[var(--header-muted)] hover:bg-[var(--header-hover)] hover:text-[var(--header-ink)]"
+              className="tap-target flex size-8 items-center justify-center rounded-[var(--radius-sm)] text-[var(--header-muted)] hover:bg-[var(--header-hover)] hover:text-[var(--header-ink)]"
               aria-label="Закрыть"
               tabIndex={drawerOpen ? 0 : -1}
               onClick={() => setDrawerOpen(false)}
             >
-              ×
+              <IconX size={ICON_SIZE.lg} />
             </button>
           </div>
           <AppNav {...navProps} />
@@ -426,7 +358,7 @@ export function AppChrome({
           aria-label="Календарь"
           title="Календарь"
         >
-          <IconCalendar />
+          <IconCalendar size={ICON_SIZE.bar} />
         </Link>
 
         <TimesheetButton placement="bottom" />
@@ -438,9 +370,9 @@ export function AppChrome({
             aria-label={requestCount > 0 ? `Заявки, новых ${requestCount}` : "Заявки"}
             title="Заявки"
           >
-            <IconInbox />
+            <IconInbox size={ICON_SIZE.bar} />
             {requestCount > 0 ? (
-              <span className="absolute right-1 top-1 min-w-4 rounded-full bg-[var(--danger)] px-1 text-center text-[10px] leading-4 text-white">
+              <span className="app-bottombar-count">
                 {requestCount > 9 ? "9+" : requestCount}
               </span>
             ) : null}
@@ -452,7 +384,7 @@ export function AppChrome({
             aria-label="Моя ЗП"
             title="Моя ЗП"
           >
-            <IconWallet />
+            <IconWallet size={ICON_SIZE.bar} />
           </Link>
         )}
 
@@ -466,7 +398,7 @@ export function AppChrome({
             setDrawerOpen((open) => !open);
           }}
         >
-          <IconMenu />
+          <IconMenu size={ICON_SIZE.bar} />
         </button>
       </nav>
     </div>

@@ -16,11 +16,14 @@ import {
   DirectoryCsvMenu,
   DirectoryMobileBar,
   DirectorySelectionActions,
-  IconPlusDoc,
   downloadCsvExport,
   postBulkAction,
   uploadCsvImport,
 } from "@/components/DirectoryToolbar";
+import {
+  ICON_SIZE,
+  IconFile,
+} from "@/components/ui/icons";
 import { CATALOG_OWNERS } from "@/lib/catalog-owner";
 
 type Account = {
@@ -84,7 +87,10 @@ export function LegalEntitiesAdmin() {
   const applyRange = useShiftRange();
 
   async function load() {
-    const res = await fetch("/api/legal-entities?active=0");
+    await applyLoaded(await fetch("/api/legal-entities?active=0"));
+  }
+
+  async function applyLoaded(res: Response) {
     if (!res.ok) {
       setError("Не удалось загрузить юрлица");
       setRows([]);
@@ -99,7 +105,7 @@ export function LegalEntitiesAdmin() {
   }
 
   useEffect(() => {
-    void load();
+    void fetch("/api/legal-entities?active=0").then(applyLoaded);
   }, []);
 
   async function createEntity() {
@@ -187,7 +193,7 @@ export function LegalEntitiesAdmin() {
   return (
     <div className="w-full px-4 py-6 md:px-6">
       <header className="mb-8 animate-fade-up">
-        <p className="text-xs uppercase tracking-[0.15em] text-[var(--muted)]">
+        <p className="ui-label">
           База данных
         </p>
         <h1 className="mt-1 text-2xl font-medium tracking-tight md:text-3xl">
@@ -221,7 +227,7 @@ export function LegalEntitiesAdmin() {
         <div className="hidden w-full items-center gap-2 border-b border-[var(--line)] px-4 py-3 md:flex">
           <DirectoryAddButton
             title="+ Юрлицо"
-            icon={<IconPlusDoc />}
+            icon={<IconFile size={ICON_SIZE.bar} />}
             onClick={() => setShowCreate((v) => !v)}
           />
           <div className="ml-auto flex items-center gap-1">
@@ -332,7 +338,7 @@ export function LegalEntitiesAdmin() {
           className="data-table-shell hidden overflow-x-auto md:block"
         >
           <table className="data-table w-full text-left text-sm">
-            <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+            <thead className="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)]">
               <tr>
                 <th className="w-10 px-3 py-2 text-left">
                   <input

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useConfirm } from "@/components/ui";
 
 export type ClientContactRow = {
   id: string;
@@ -29,6 +30,7 @@ function ContactCard({
   const [draft, setDraft] = useState(contact);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const confirm = useConfirm();
 
   async function save() {
     setSaving(true);
@@ -52,7 +54,14 @@ function ContactCard({
 
   async function remove() {
     const label = contact.name.trim() || contact.phone.trim() || "контакт";
-    if (!window.confirm(`Удалить контактное лицо «${label}»?`)) return;
+    if (
+      !(await confirm({
+        title: `Удалить контактное лицо «${label}»?`,
+        confirmLabel: "Удалить",
+        tone: "danger",
+      }))
+    )
+      return;
     setSaving(true);
     setError("");
     const res = await fetch(`/api/clients/${clientId}/contacts/${contact.id}`, {

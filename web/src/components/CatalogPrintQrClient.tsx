@@ -79,11 +79,7 @@ export function CatalogPrintQrClient() {
   }, []);
 
   useEffect(() => {
-    if (ids.length === 0) {
-      setError("Не выбраны позиции");
-      setLoading(false);
-      return;
-    }
+    if (ids.length === 0) return;
     let cancelled = false;
     (async () => {
       try {
@@ -128,12 +124,14 @@ export function CatalogPrintQrClient() {
     };
   }, [ids, unitIds]);
 
-  if (loading) {
+  const noSelection = ids.length === 0;
+  if (loading && !noSelection) {
     return <p className="p-6 text-sm text-neutral-600">Загрузка…</p>;
   }
 
-  if (error && units.length === 0) {
-    return <p className="p-6 text-sm text-danger">{error}</p>;
+  const shownError = noSelection ? "Не выбраны позиции" : error;
+  if (shownError && units.length === 0) {
+    return <p className="p-6 text-sm text-danger">{shownError}</p>;
   }
 
   const origin =

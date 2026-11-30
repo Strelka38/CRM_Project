@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { cn } from "@/lib/cn";
+import type { ReactNode } from "react";
+import { cn } from "./cn";
 
 export function NavLink({
   href,
@@ -10,7 +11,7 @@ export function NavLink({
   className,
 }: {
   href: string;
-  children: React.ReactNode;
+  children: ReactNode;
   className?: string;
 }) {
   const pathname = usePathname();
@@ -21,9 +22,9 @@ export function NavLink({
       href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm transition-[background-color,color] duration-150",
+        "flex items-center rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm transition-colors duration-[var(--duration-fast)]",
         active
-          ? "bg-[var(--header-active-bg)] font-medium text-[var(--ink)]"
+          ? "bg-[var(--header-active-bg)] font-medium text-[var(--header-ink)]"
           : "text-[var(--header-muted)] hover:bg-[var(--header-hover)] hover:text-[var(--header-ink)]",
         className,
       )}

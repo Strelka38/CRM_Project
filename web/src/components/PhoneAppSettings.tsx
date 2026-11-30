@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import {
@@ -65,25 +65,26 @@ function SwitchRow({
   );
 }
 
+function subscribeInstall(onChange: () => void) {
+  watchInstallPrompt();
+  return onInstallAvailability(onChange);
+}
+
 export function PhoneAppSettings() {
   const [settings, setSettings] = useState<DeviceSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
-  const [installed, setInstalled] = useState(false);
-  const [installReady, setInstallReady] = useState(false);
-  const [ios, setIos] = useState(false);
-
-  useEffect(() => {
-    watchInstallPrompt();
-    setInstalled(isStandaloneDisplay());
-    setIos(isIosDevice());
-    setInstallReady(canPromptInstall());
-    return onInstallAvailability(() => {
-      setInstalled(isStandaloneDisplay());
-      setInstallReady(canPromptInstall());
-    });
-  }, []);
+  const installed = useSyncExternalStore(
+    subscribeInstall,
+    isStandaloneDisplay,
+    () => false,
+  );
+  const installReady = useSyncExternalStore(
+    subscribeInstall,
+    canPromptInstall,
+    () => false,
+  );
 
   useEffect(() => {
     let alive = true;

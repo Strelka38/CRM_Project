@@ -45,7 +45,7 @@ function FirmBadges({ owners }: { owners?: CatalogOwnerValue[] | null }) {
         <span
           key={o.value}
           title={o.label}
-          className="rounded border border-[var(--solid)] bg-[var(--solid)] px-1.5 py-0.5 text-caption font-medium uppercase tracking-wide text-[var(--on-solid)]"
+          className="rounded border border-[var(--solid)] bg-[var(--solid)] px-1.5 py-0.5 text-caption font-medium uppercase text-[var(--on-solid)]"
         >
           {o.short}
         </span>
@@ -77,23 +77,24 @@ export function QuoteSummary({
   laborKey?: number;
 }) {
   const [labor, setLabor] = useState<LaborRow[]>([]);
-  const [laborLoading, setLaborLoading] = useState(true);
+  const laborFetchKey = `${quoteId}:${laborKey}`;
+  const [laborDoneKey, setLaborDoneKey] = useState<string | null>(null);
+  const laborLoading = laborDoneKey !== laborFetchKey;
 
   useEffect(() => {
     let cancelled = false;
-    setLaborLoading(true);
     void fetch(`/api/quotes/${quoteId}/assignments`)
       .then((r) => (r.ok ? r.json() : []))
       .then((data) => {
         if (!cancelled && Array.isArray(data)) setLabor(data);
       })
       .finally(() => {
-        if (!cancelled) setLaborLoading(false);
+        if (!cancelled) setLaborDoneKey(laborFetchKey);
       });
     return () => {
       cancelled = true;
     };
-  }, [quoteId, laborKey]);
+  }, [quoteId, laborKey, laborFetchKey]);
 
   const money = (value: number) => formatMoney(value, cashless ? 2 : 0);
 
@@ -162,7 +163,7 @@ export function QuoteSummary({
 
         <TableColumns tableId="quote.summary.zones" className="data-table-shell">
           <table className="data-table w-full min-w-[680px] text-sm">
-            <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+            <thead className="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)]">
               <tr>
                 <th data-col="num" data-label="№" className="px-3 py-2 text-left">№</th>
                 <th data-col="zone" data-label="Зона" className="px-3 py-2 text-left">Зона</th>
@@ -185,7 +186,7 @@ export function QuoteSummary({
                   <td data-col="zone" className="px-3 py-2 font-medium">
                     {z.name}
                     {z.active === false ? (
-                      <span className="ml-2 text-caption font-normal uppercase tracking-wide text-[var(--muted)]">
+                      <span className="ml-2 text-caption font-normal text-[var(--muted)]">
                         выкл.
                       </span>
                     ) : null}
@@ -248,9 +249,7 @@ export function QuoteSummary({
             </p>
           </div>
           <div className="text-right">
-            <p className="text-xs uppercase tracking-wider text-[var(--muted)]">
-              ФОТ всего
-            </p>
+            <p className="ui-label">ФОТ всего</p>
             <p className="font-display text-2xl tabular-nums">
               {formatMoney(laborAlloc.total)}
             </p>
@@ -288,7 +287,7 @@ export function QuoteSummary({
 
         <TableColumns tableId="quote.summary.labor" className="data-table-shell">
           <table className="data-table w-full min-w-[600px] text-sm">
-            <thead className="bg-[var(--table-head)] text-xs uppercase text-[var(--muted)]">
+            <thead className="bg-[var(--table-head)] text-caption font-medium text-[var(--muted)]">
               <tr>
                 <th data-col="person" data-label="Сотрудник" className="px-3 py-2 text-left">Сотрудник</th>
                 <th data-col="role" data-label="Должность" className="px-3 py-2 text-left">Должность</th>

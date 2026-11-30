@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/cn";
 import {
@@ -62,14 +62,14 @@ export function QuoteSheetParams({
   const [tab, setTab] = useState<Tab>("coef");
   const [draft, setDraft] = useState<ZonePricing>(value);
   const [firms, setFirms] = useState<Firm[]>([]);
-  const valueRef = useRef(value);
-  valueRef.current = value;
-
-  useEffect(() => {
-    if (!open) return;
-    setDraft(parseZonePricing(valueRef.current));
-    setTab("coef");
-  }, [open]);
+  const [prevOpen, setPrevOpen] = useState(false);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (open) {
+      setDraft(parseZonePricing(value));
+      setTab("coef");
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
