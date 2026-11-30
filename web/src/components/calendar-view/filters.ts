@@ -1,9 +1,6 @@
 import type { CalendarEntryKind } from "@/components/CalendarEntryFormModal";
-import type { LifecycleStatus } from "@/components/ui/Badge";
 import type { CatalogOwnerValue } from "@/lib/catalog-owner";
 import { readViewMemory, writeViewMemory } from "@/lib/view-memory";
-
-export const LIFE_FILTERS = ["CALCULATED", "CANCELLED"] as const satisfies readonly LifecycleStatus[];
 
 export const KIND_FILTERS = ["RENTAL", "TASK", "DAY_OFF"] as const satisfies readonly CalendarEntryKind[];
 
@@ -16,19 +13,15 @@ export const KIND_FILTER_LABELS: Record<CalendarEntryKind, string> = {
 export const FILTERS_MEMORY_KEY = "calendar.filters";
 
 export type CalendarFilters = {
-  lifecycles: Record<LifecycleStatus, boolean>;
+  /** Только мероприятия, где я менеджер или назначен, и мои записи. */
+  mine: boolean;
   kinds: Record<CalendarEntryKind, boolean>;
   companies: Record<CatalogOwnerValue, boolean>;
 };
 
 export function defaultFilters(hideDayOffs = false): CalendarFilters {
   return {
-    lifecycles: {
-      CALCULATED: true,
-      CONFIRMED: true,
-      CANCELLED: true,
-      COMPLETED: false,
-    },
+    mine: false,
     kinds: {
       RENTAL: true,
       TASK: true,
@@ -47,7 +40,7 @@ export function readStoredFilters(): CalendarFilters {
   if (!stored) return defaultFilters();
   const base = defaultFilters();
   return {
-    lifecycles: { ...base.lifecycles, ...stored.lifecycles },
+    mine: stored.mine === true,
     kinds: { ...base.kinds, ...stored.kinds },
     companies: { ...base.companies, ...stored.companies },
   };
@@ -55,7 +48,7 @@ export function readStoredFilters(): CalendarFilters {
 
 export function persistFilters(next: CalendarFilters) {
   writeViewMemory(FILTERS_MEMORY_KEY, {
-    lifecycles: { ...next.lifecycles },
+    mine: next.mine,
     kinds: { ...next.kinds },
     companies: { ...next.companies },
   });

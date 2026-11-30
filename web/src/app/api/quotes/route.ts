@@ -217,6 +217,9 @@ export async function GET(req: NextRequest) {
             ...rest,
             staffVacantCount: vacant.length,
             staffVacant: formatVacantRoles(vacant),
+            mine:
+              q.ownerId === session.user.id ||
+              assignments.some((a) => a.userId === session.user.id),
           };
         }),
       );

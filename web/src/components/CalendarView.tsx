@@ -20,7 +20,6 @@ import { useLayoutDensity } from "@/components/LayoutDensityProvider";
 import { OwnerTagsPicker } from "@/components/OwnerTagsPicker";
 import { ProjectModal } from "@/components/ProjectModal";
 import { Button, SideDrawer, useNotify } from "@/components/ui";
-import { LIFECYCLE_LABELS, type LifecycleStatus } from "@/components/ui/Badge";
 import { cn } from "@/lib/cn";
 import { ENTRY_KIND_COLORS } from "@/lib/calendar-entries";
 import { addDays, formatDateKey, startOfDay } from "@/lib/dates";
@@ -42,13 +41,12 @@ import { MonthWeeks } from "./calendar-view/MonthWeeks";
 import {
   KIND_FILTERS,
   KIND_FILTER_LABELS,
-  LIFE_FILTERS,
   defaultFilters,
   persistFilters,
   readStoredFilters,
   type CalendarFilters,
 } from "./calendar-view/filters";
-import { buildCalendarItems, calendarStatusColor } from "./calendar-view/items";
+import { buildCalendarItems } from "./calendar-view/items";
 import {
   DENSITY_TIMETREE,
   DENSITY_TIMETREE_DESKTOP,
@@ -120,12 +118,9 @@ export function CalendarView() {
     persistCalendarView({ cursor, selectedDay });
   }, [viewReady, cursor, selectedDay]);
 
-  function toggleLifecycle(status: LifecycleStatus) {
+  function toggleMine() {
     setFilters((prev) => {
-      const next = {
-        ...prev,
-        lifecycles: { ...prev.lifecycles, [status]: !prev.lifecycles[status] },
-      };
+      const next = { ...prev, mine: !prev.mine };
       persistFilters(next);
       return next;
     });
@@ -262,8 +257,8 @@ export function CalendarView() {
   const month = cursor.getMonth();
 
   const items = useMemo(
-    () => buildCalendarItems(quotes, entries, filters),
-    [quotes, entries, filters],
+    () => buildCalendarItems(quotes, entries, filters, session?.user?.id),
+    [quotes, entries, filters, session?.user?.id],
   );
 
   const pages = useMemo(() => {
@@ -536,17 +531,20 @@ export function CalendarView() {
         role="group"
         aria-label="Фильтры календаря"
       >
-        {LIFE_FILTERS.map((status) => (
-          <FilterChip
-            key={status}
-            label={LIFECYCLE_LABELS[status]}
-            color={calendarStatusColor(status)}
-            active={filters.lifecycles[status]}
-            onToggle={() => toggleLifecycle(status)}
-            showLabel={showingDesktop}
-            outlined={status === "CALCULATED" || status === "CANCELLED"}
-          />
-        ))}
+        <button
+          type="button"
+          aria-pressed={filters.mine}
+          onClick={toggleMine}
+          title="Только мои мероприятия и записи"
+          className={cn(
+            "inline-flex h-7 shrink-0 items-center rounded-[var(--radius-sm)] border px-2 text-caption font-medium transition-colors",
+            filters.mine
+              ? "border-[var(--accent)] bg-[var(--selected)] text-[var(--ink)]"
+              : "border-[var(--line)] text-[var(--muted)] hover:text-[var(--ink)]",
+          )}
+        >
+          Свои
+        </button>
         <span className="mx-0.5 h-3 w-px shrink-0 bg-[var(--line)]" aria-hidden />
         <OwnerTagsPicker
           label=""

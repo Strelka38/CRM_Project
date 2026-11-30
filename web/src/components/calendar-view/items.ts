@@ -90,21 +90,23 @@ export function quoteBriefPreview(brief: string | undefined): string {
   return brief?.replace(/\s+/g, " ").trim() ?? "";
 }
 
+export function entryIsMine(e: CalendarEntryRow, meId?: string | null): boolean {
+  if (!meId) return false;
+  if (e.responsibleUser?.id === meId) return true;
+  return e.assignees.some((a) => a.userId === meId);
+}
+
 /** Квоты и записи окна → полосы календаря с учётом фильтров. */
 export function buildCalendarItems(
   quotes: Quote[],
   entries: CalendarEntryRow[],
   filters: CalendarFilters,
+  meId?: string | null,
 ): CalItem[] {
   const list: CalItem[] = [];
   for (const q of quotes) {
+    if (filters.mine && !q.mine) continue;
     const status = calendarQuoteStatus(q);
-    if (
-      (status === "CALCULATED" || status === "CANCELLED") &&
-      !filters.lifecycles[status]
-    ) {
-      continue;
-    }
     const companies = quoteCalendarCompanies(
       q.calendarOwners,
       q.owner?.owners,
@@ -154,6 +156,7 @@ export function buildCalendarItems(
   }
   for (const e of entries) {
     if (!filters.kinds[e.kind]) continue;
+    if (filters.mine && !entryIsMine(e, meId)) continue;
     const start = parseEventDate(e.date);
     if (!start) continue;
     const day = startOfDay(start);

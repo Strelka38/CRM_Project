@@ -63,14 +63,28 @@ assert.equal(formatDateKey(bar.start), "2026-12-08");
 assert.equal(formatDateKey(bar.end), "2026-12-12");
 
 const hidden = defaultFilters();
-hidden.lifecycles.CALCULATED = false;
 hidden.kinds.DAY_OFF = false;
+assert.equal(buildCalendarItems([], [dayOff], hidden).length, 0);
+// Посчитанные и отменённые больше не фильтруются: видны всегда.
 assert.equal(
-  buildCalendarItems([quote({ lifecycle: "CALCULATED" })], [dayOff], hidden).length,
-  0,
+  buildCalendarItems(
+    [quote({ lifecycle: "CALCULATED" }), quote({ lifecycle: "CANCELLED" })],
+    [],
+    hidden,
+  ).length,
+  2,
 );
-// Confirmed quotes ignore the lifecycle chips; only CALCULATED / CANCELLED are filterable.
-assert.equal(buildCalendarItems([quote()], [], hidden).length, 1);
+
+// «Свои»: мероприятия, где я менеджер или назначен, и записи, где я ответственный или исполнитель.
+const mine = defaultFilters();
+mine.mine = true;
+assert.equal(
+  buildCalendarItems([quote({ mine: true }), quote({ mine: false }), quote()], [], mine, "me").length,
+  1,
+);
+const myTask = { ...dayOff, kind: "TASK" as const, responsibleUser: { id: "me", name: "Я" } };
+assert.equal(buildCalendarItems([], [myTask, dayOff], mine, "me").length, 1);
+assert.equal(buildCalendarItems([], [myTask], mine, null).length, 0);
 
 const noShm = defaultFilters();
 noShm.companies.SHOW_MASTER = false;

@@ -25,6 +25,8 @@ export type Quote = {
   staffVacantCount?: number;
   staffVacant?: string;
   brief?: string;
+  /** Я менеджер мероприятия или назначен на него. */
+  mine?: boolean;
 };
 
 export type CalendarEntryRow = {
