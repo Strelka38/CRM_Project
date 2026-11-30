@@ -106,8 +106,8 @@ export async function replaceSpecialtyCatalogItems(
 
 export function isUniqueCatalogLinkError(e: unknown): boolean {
   return (
-    Boolean(e) &&
     typeof e === "object" &&
+    e !== null &&
     "code" in e &&
     (e as { code?: string }).code === "P2002"
   );

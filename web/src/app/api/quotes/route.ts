@@ -211,9 +211,8 @@ export async function GET(req: NextRequest) {
               ? q.assignments
               : [];
           const vacant = vacantStaffLabels(assignments);
-          const { assignments: _drop, ...rest } = q as typeof q & {
-            assignments?: unknown;
-          };
+          const rest = { ...q };
+          Reflect.deleteProperty(rest, "assignments");
           return {
             ...rest,
             staffVacantCount: vacant.length,

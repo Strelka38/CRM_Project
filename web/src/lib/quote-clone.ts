@@ -16,6 +16,7 @@ import {
   fitImportedZones,
   MAX_QUOTE_ZONES,
   type CloneBlock,
+  type CloneZone,
   type QuoteStructurePayload,
 } from "@/lib/quote-structure";
 
@@ -110,7 +111,7 @@ export async function createQuoteFromStructure(
   const proposalNumber = await nextProposalNumber();
   const date = input.date || "";
   const durationDays = Math.max(1, input.durationDays || 1);
-  const zones =
+  const zones: CloneZone[] =
     input.structure.zones.length > 0
       ? input.structure.zones
       : defaultQuoteZones();

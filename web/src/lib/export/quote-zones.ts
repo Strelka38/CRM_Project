@@ -40,7 +40,6 @@ import {
   type QuotePrintOptions,
 } from "./print-options";
 import { loadSansFonts, registerPdfFont } from "./pdf-fonts";
-import { formatNumber } from "../format";
 
 /** Печатный знак КП крупнее прежнего квадрата 56px / 14 мм. */
 const KP_LOGO_SCALE = 2.5;
@@ -118,15 +117,16 @@ async function loadPrintBrand(origin = ""): Promise<PrintBrand> {
     logoUrl: BRAND_LOGO_URL,
     invert: true,
   };
-  let remote: {
+  type RemoteBrand = {
     kpName?: string;
     kpSite?: string;
     kpLogoUrl?: string;
     kpLogoInvert?: boolean;
-  } | null = null;
+  };
+  let remote: RemoteBrand | null = null;
   try {
     const res = await fetch(logoPath("/api/brand"));
-    if (res.ok) remote = (await res.json()) as typeof remote;
+    if (res.ok) remote = (await res.json()) as RemoteBrand;
   } catch {
     /* публичная страница обойдётся адресом логотипа */
   }
@@ -450,7 +450,6 @@ function writeExcelKpHeader(
   lastCol: number,
   brand: PrintBrand,
   header = buildKpHeader(meta),
-  showFirm = true,
 ) {
   ws.mergeCells(1, 1, 2, Math.max(2, lastCol - 2));
   const title = ws.getCell(1, 1);

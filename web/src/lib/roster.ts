@@ -238,7 +238,9 @@ function atomicItem(
     | "zoneName"
     | "zoneSortOrder"
     | "lifecycle"
+    | "mountDuty"
   > & {
+    mountDuty?: RosterItem["mountDuty"];
     slotOrdinal?: number;
     firmOwners?: CatalogOwnerValue[];
     mountStart?: string | null;
@@ -398,18 +400,10 @@ export function buildQuoteRosterItems(q: RosterQuoteInput): RosterItem[] {
     const name = vacant
       ? ""
       : assignmentDisplayName({
-          id: a.id,
-          specialtyId: a.specialtyId || a.specialty?.id || "",
-          payMode: "SHIFT",
-          hours: null,
-          rateOverride: null,
           isFreelancer: freelancer,
           freelancerName: a.freelancerName,
           userId: a.userId,
           user: a.user,
-          specialty: a.specialty
-            ? { id: a.specialty.id || "", name: a.specialty.name || "" }
-            : null,
         });
     const windows =
       kind === "MOUNT"

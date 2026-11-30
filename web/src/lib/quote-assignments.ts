@@ -77,7 +77,12 @@ export function isVacantAssignment(a: {
   return !a.userId && !a.isFreelancer;
 }
 
-export function assignmentDisplayName(a: AssignmentLike): string {
+export function assignmentDisplayName(a: {
+  isFreelancer?: boolean | null;
+  userId?: string | null;
+  freelancerName?: string | null;
+  user?: { name?: string; firstName?: string; lastName?: string } | null;
+}): string {
   if (isVacantAssignment(a)) return "";
   if (isFreelancerAssignment(a) || !a.userId) {
     const name = (a.freelancerName || "").trim();

@@ -7,7 +7,7 @@ import {
   type LegalDocInput,
 } from "./legal-docs";
 import { knockOutBlackToPng } from "./legal-seal";
-import { rublesInWords, rublesInWordsCapitalized } from "./rubles-words";
+import { rublesInWordsCapitalized } from "./rubles-words";
 import {
   loadSansFonts,
   loadSerifFonts,
@@ -87,7 +87,6 @@ function drawBankHeader(doc: jsPDF, font: string, input: LegalDocInput, y: numbe
   const row2 = 10;
   const row3 = 14;
   const leftW = 118;
-  const rightW = w - leftW;
   const h = row1 + row2 + row3;
 
   doc.setDrawColor(0);

@@ -116,11 +116,6 @@ function notesOf(v: unknown): string[] {
   return v.filter((x): x is string => typeof x === "string");
 }
 
-function asJson(v: unknown, fallback: Prisma.InputJsonValue = {}): Prisma.InputJsonValue {
-  if (v === undefined || v === null) return fallback;
-  return v as Prisma.InputJsonValue;
-}
-
 function requireId(row: Record<string, unknown>): string | null {
   const id = str(row.id).trim();
   return id || null;
