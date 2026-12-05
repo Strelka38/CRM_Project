@@ -80,7 +80,11 @@ function moneyCell(
 
 type EventLayout = {
   people: Array<{ key: string; name: string; col: number }>;
-  expenses: number;
+  /** Один столбик «Расходы», если расход не разложен по именам. */
+  expenses: number | null;
+  named: Array<{ key: string; name: string; col: number }>;
+  subs: Array<{ key: string; name: string; col: number }>;
+  cogs: number | null;
   agency: Record<CatalogOwnerValue, number>;
 };
 
@@ -96,14 +100,20 @@ function peopleOnEvent(
 
 function layoutForEvent(
   people: Array<{ key: string; name: string }>,
+  row: SummarySheetModel["rows"][number],
 ): EventLayout {
   const placed: EventLayout["people"] = [];
   let col = 7;
   for (const person of people) placed.push({ ...person, col: col++ });
-  const expenses = col++;
+  const named = row.split
+    ? row.named.map((item) => ({ ...item, col: col++ }))
+    : [];
+  const subs = row.split ? row.subs.map((item) => ({ ...item, col: col++ })) : [];
+  const cogs = row.split ? col++ : null;
+  const expenses = row.split ? null : col++;
   const agency = {} as Record<CatalogOwnerValue, number>;
   for (const company of FIRM_COLUMN_ORDER) agency[company] = col++;
-  return { people: placed, expenses, agency };
+  return { people: placed, expenses, named, subs, cogs, agency };
 }
 
 function writeSheet(wb: ExcelJS.Workbook, model: SummarySheetModel) {
@@ -173,12 +183,30 @@ function writeSheet(wb: ExcelJS.Workbook, model: SummarySheetModel) {
         wrap: true,
       });
     }
-    widen(layout.expenses, 14);
-    paint(ws.getCell(excelRow, layout.expenses), {
-      value: "Расходы",
-      bold: true,
-      wrap: true,
-    });
+    for (const item of [...layout.named, ...layout.subs]) {
+      widen(item.col, Math.min(28, Math.max(14, item.name.length + 2)));
+      paint(ws.getCell(excelRow, item.col), {
+        value: item.name,
+        bold: true,
+        wrap: true,
+      });
+    }
+    if (layout.cogs != null) {
+      widen(layout.cogs, 14);
+      paint(ws.getCell(excelRow, layout.cogs), {
+        value: "Закуп",
+        bold: true,
+        wrap: true,
+      });
+    }
+    if (layout.expenses != null) {
+      widen(layout.expenses, 14);
+      paint(ws.getCell(excelRow, layout.expenses), {
+        value: "Расходы",
+        bold: true,
+        wrap: true,
+      });
+    }
     for (const company of FIRM_COLUMN_ORDER) {
       widen(layout.agency[company], 16);
       paint(ws.getCell(excelRow, layout.agency[company]), {
@@ -213,7 +241,18 @@ function writeSheet(wb: ExcelJS.Workbook, model: SummarySheetModel) {
         row.personAmounts[person.key] || 0,
       );
     }
-    moneyCell(ws.getCell(excelRow, layout.expenses), row.expenses || 0);
+    for (const item of layout.named) {
+      const found = row.named.find((entry) => entry.key === item.key);
+      moneyCell(ws.getCell(excelRow, item.col), found?.amount || 0);
+    }
+    for (const item of layout.subs) {
+      const found = row.subs.find((entry) => entry.key === item.key);
+      moneyCell(ws.getCell(excelRow, item.col), found?.amount || 0);
+    }
+    if (layout.cogs != null) moneyCell(ws.getCell(excelRow, layout.cogs), row.cogs || 0);
+    if (layout.expenses != null) {
+      moneyCell(ws.getCell(excelRow, layout.expenses), row.expenses || 0);
+    }
     for (const company of FIRM_COLUMN_ORDER) {
       moneyCell(
         ws.getCell(excelRow, layout.agency[company]),
@@ -224,7 +263,7 @@ function writeSheet(wb: ExcelJS.Workbook, model: SummarySheetModel) {
 
   let excelRow = 2;
   for (const row of model.rows) {
-    const layout = layoutForEvent(peopleOnEvent(model, row));
+    const layout = layoutForEvent(peopleOnEvent(model, row), row);
     writeHeader(excelRow, layout);
     writeData(excelRow + 1, layout, row);
     excelRow += 3;

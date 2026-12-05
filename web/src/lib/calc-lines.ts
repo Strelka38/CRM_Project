@@ -37,6 +37,7 @@ type OverrideLike = {
   amountDiakom: number;
   amountNeEvent: number;
   costOverride?: number | null;
+  toSub?: boolean;
 };
 
 export function ownersOnBudgetLine(
@@ -74,6 +75,7 @@ export function buildCalcLines(
         amounts: amountsFromOverride(ov),
         costOverride:
           ov.costOverride == null ? null : Number(ov.costOverride),
+        toSub: Boolean(ov.toSub),
       };
     }
     const unitCost =
@@ -114,5 +116,6 @@ export function defaultLineOverride(
     owners,
     amounts,
     costOverride: null,
+    toSub: false,
   };
 }

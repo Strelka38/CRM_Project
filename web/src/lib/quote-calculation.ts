@@ -41,6 +41,8 @@ export type LineCalcOverride = {
   amounts: LineAmountSplit;
   /** Абсолютная себестоимость строки; null = из каталога / дефолт (услуга 0, лицензия passthrough). */
   costOverride?: number | null;
+  /** Маржа строки целиком субподрядчику, не фирмам. */
+  toSub?: boolean;
 };
 
 export type LineOwnerInput = {
@@ -82,6 +84,8 @@ export type QuoteCalculationResult = {
   sharesCustom: boolean;
   companiesPresent: CatalogOwnerValue[];
   unassignedRevenue: number;
+  /** Маржа строк с кнопкой «суб». В фирмы не входит. */
+  subRevenue: number;
   breakdown: CompanyBreakdown[];
   autoShares: CalcShareInput[];
 };
@@ -165,6 +169,7 @@ export function computeQuoteCalculation(input: {
   const amountAuto = new Map<CatalogOwnerValue, number>();
   const cogsRawByCompany = new Map<CatalogOwnerValue, number>();
   let unassignedRevenue = 0;
+  let subRevenue = 0;
   let cogsRawTotal = 0;
 
   function addMap(
@@ -211,6 +216,11 @@ export function computeQuoteCalculation(input: {
       costOverride: line.override?.costOverride,
     });
     cogsRawTotal += eco.cost;
+
+    if (line.override?.toSub) {
+      subRevenue += eco.margin;
+      continue;
+    }
 
     const mode = line.override?.mode ?? "SHARE";
     if (mode === "AMOUNT" && line.override) {
@@ -439,6 +449,7 @@ export function computeQuoteCalculation(input: {
     sharesCustom,
     companiesPresent,
     unassignedRevenue: Math.round(unassignedRevenue),
+    subRevenue: Math.round(subRevenue),
     breakdown,
     autoShares,
   };

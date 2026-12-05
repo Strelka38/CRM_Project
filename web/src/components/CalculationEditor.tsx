@@ -13,6 +13,7 @@ import {
 import { Button, PageHeader, StatusBadge } from "@/components/ui";
 import type { LifecycleStatus } from "@/components/ui";
 import { CalcAgencyCard } from "@/components/calculation-editor/CalcAgencyCard";
+import { CalcSubcontractors } from "@/components/calculation-editor/CalcSubcontractors";
 import { CalcCompanyShares } from "@/components/calculation-editor/CalcCompanyShares";
 import { CalcCostPositions } from "@/components/calculation-editor/CalcCostPositions";
 import { CalcExtraExpenses } from "@/components/calculation-editor/CalcExtraExpenses";
@@ -34,6 +35,7 @@ import {
   withLineCost,
   withLineMode,
   withLineOwners,
+  withLineSub,
   withLineReset,
   withShare,
 } from "@/components/calculation-editor/rows";
@@ -70,6 +72,8 @@ export function CalculationEditor({
     estimateBlocks,
     assignments,
     setAssignments,
+    subAllocations,
+    setSubAllocations,
     error,
     saving,
     savedAt,
@@ -258,6 +262,9 @@ export function CalculationEditor({
             onSetLineOwners={(id, owners) =>
               setLines((prev) => withLineOwners(prev, id, owners))
             }
+            onSetLineSub={(id, toSub) =>
+              setLines((prev) => withLineSub(prev, id, toSub))
+            }
             onSetLineAmount={(id, company, value) =>
               setLines((prev) => withLineAmount(prev, id, company, value))
             }
@@ -304,6 +311,18 @@ export function CalculationEditor({
         />
       ) : null}
 
+      {tab === "subs" && data ? (
+        <CalcSubcontractors
+          lines={lines}
+          allocations={subAllocations}
+          subRevenue={data.calculation.subRevenue ?? data.subRevenue ?? 0}
+          unassigned={data.calculation.unassignedRevenue}
+          saving={saving}
+          onChange={setSubAllocations}
+          onSave={() => void save({ subAllocations })}
+        />
+      ) : null}
+
       {tab === "stats" ? (
         <div className="space-y-6 pt-4">
           <div className="flex items-center justify-end">
@@ -327,6 +346,15 @@ export function CalculationEditor({
             sharesCustom={sharesCustom}
             shareSum={shareSum}
             breakdown={calc.breakdown}
+            air={Math.max(
+              0,
+              (calc.unassignedRevenue ?? 0) +
+                Math.max(
+                  0,
+                  (calc.subRevenue ?? 0) -
+                    subAllocations.reduce((sum, row) => sum + (Number(row.amount) || 0), 0),
+                ),
+            )}
             saving={saving}
             onEnableCustom={enableCustomShares}
             onResetAuto={resetAutoShares}

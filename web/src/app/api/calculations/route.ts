@@ -123,7 +123,15 @@ export async function GET(req: NextRequest) {
           },
         },
         calcShares: true,
-        extraExpenses: { orderBy: { sortOrder: "asc" } },
+        extraExpenses: {
+          orderBy: { sortOrder: "asc" },
+          include: {
+            user: { select: { id: true, name: true, firstName: true, lastName: true } },
+          },
+        },
+        subAllocations: {
+          include: { subcontractor: { select: { id: true, name: true } } },
+        },
         calcLineOverrides: true,
         assignments: {
           include: {
@@ -286,6 +294,39 @@ export async function GET(req: NextRequest) {
         sharesCustom: q.sharesCustom,
         extraByCompany,
         people,
+        expenseItems: q.extraExpenses.map((expense) => ({
+          key: expense.id,
+          name: expense.name.trim() || "Расход",
+          byCompany: allocateExpenseInputs(
+            [
+              {
+                name: expense.name,
+                amount: expense.amount,
+                mode: expense.mode,
+                owners: expense.owners as CatalogOwnerValue[],
+                company: expense.company,
+                amounts: amountsFromOverride(expense),
+              },
+            ],
+            revenueByCompany,
+          ),
+          personKey:
+            (expense.payeeKind === "RENTAL" || expense.payeeKind === "COMPENSATION") &&
+            expense.userId
+              ? `st:${expense.userId}`
+              : null,
+          personName: expense.user
+            ? [expense.user.lastName, expense.user.firstName].filter(Boolean).join(" ") ||
+              expense.user.name
+            : "",
+        })),
+        subcontractors: q.subAllocations
+          .filter((row) => row.amount > 0)
+          .map((row) => ({
+            key: `sub:${row.subcontractorId}`,
+            name: row.subcontractor.name,
+            amount: Math.round(row.amount),
+          })),
       };
     });
 

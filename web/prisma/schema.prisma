@@ -833,6 +833,7 @@ model Quote {
   attachments     QuoteAttachment[]
   calcShares         QuoteCalcShare[]
   extraExpenses      QuoteExtraExpense[]
+  subAllocations     QuoteSubAllocation[]
   ownerTimesheets    QuoteOwnerTimesheet[]
   calcLineOverrides  QuoteCalcLineOverride[]
   snapshots          QuoteSnapshot[]
@@ -890,6 +891,8 @@ model QuoteCalcLineOverride {
   amountNeEvent    Float    @default(0)
   /// Себестоимость строки в калькуляции (абсолют). Null = каталог / дефолт (услуга 0).
   costOverride     Float?
+  /// Маржа строки уходит субподрядчику, а не фирмам ШМ / ДК / NE.
+  toSub            Boolean  @default(false)
   /// Монтажные по факту калькуляции (отдельно от суммы позиции)
   montageAmount    Float    @default(0)
   createdAt    DateTime     @default(now())
@@ -926,6 +929,34 @@ model QuoteExtraExpense {
 
   @@index([quoteId])
   @@index([userId])
+}
+
+/// Справочник субподрядчиков. Не тег склада и не юрлицо документов.
+model Subcontractor {
+  id          String              @id @default(cuid())
+  name        String
+  note        String              @default("")
+  active      Boolean             @default(true)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  allocations QuoteSubAllocation[]
+
+  @@index([active])
+}
+
+/// Сколько по смете должны конкретному субподрядчику.
+model QuoteSubAllocation {
+  id              String        @id @default(cuid())
+  quoteId         String
+  quote           Quote         @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  subcontractorId String
+  subcontractor   Subcontractor @relation(fields: [subcontractorId], references: [id], onDelete: Restrict)
+  amount          Float         @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([quoteId])
+  @@index([subcontractorId])
 }
 
 /// Комментарий менеджера в своём табеле по мероприятию, которое он ведёт.

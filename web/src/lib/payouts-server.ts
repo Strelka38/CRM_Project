@@ -178,7 +178,7 @@ export async function buildPayoutBoard(opts?: {
     ),
   );
 
-  const [users, assignments, ownedQuotes, eventExpenses, marksRaw, taskRentals, closesRaw, advancesRaw, taskNotes] =
+  const [users, assignments, ownedQuotes, subAllocations, eventExpenses, marksRaw, taskRentals, closesRaw, advancesRaw, taskNotes] =
     await Promise.all([
     prisma.user.findMany({
       select: {
@@ -235,6 +235,18 @@ export async function buildPayoutBoard(opts?: {
         eventDate: { gte: rangeFrom, lt: rangeTo },
       },
       include: quoteSettlementInclude,
+    }),
+    prisma.quoteSubAllocation.findMany({
+      where: {
+        amount: { gt: 0 },
+        quote: { lifecycle: { in: [...STATS_LIFECYCLES] } },
+      },
+      include: {
+        subcontractor: { select: { name: true } },
+        quote: {
+          select: { id: true, eventName: true, date: true, eventDate: true },
+        },
+      },
     }),
     prisma.quoteExtraExpense.findMany({
       where: {
@@ -524,6 +536,29 @@ export async function buildPayoutBoard(opts?: {
         owners: part.company ? [part.company] : [],
       });
     }
+  }
+
+  for (const allocation of subAllocations) {
+    const eventDate = quoteEventDate(allocation.quote);
+    if (!eventDate) continue;
+    const periodYm = dateToYmParam(eventDate);
+    if (!monthSet.has(periodYm)) continue;
+    live.push({
+      sourceKey: `sub:${allocation.id}`,
+      kind: "EVENT_EXPENSE",
+      periodYm,
+      payeeName: allocation.subcontractor.name || "Субподряд",
+      userId: null,
+      assignmentId: null,
+      quoteId: allocation.quoteId,
+      quoteName: allocation.quote.eventName || "",
+      quoteDate: allocation.quote.date || "",
+      specialtyName: "Субподряд",
+      amount: Math.round(allocation.amount),
+      breakdown: null,
+      expenseClass: "vendor",
+      owners: [],
+    });
   }
 
   for (const row of taskRentals) {

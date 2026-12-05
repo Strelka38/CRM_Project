@@ -126,6 +126,18 @@ assert.equal(ne.revenue, 1200);
 assert.equal(ne.cogs, 1800);
 assert.equal(ne.expenses, 0);
 assert.equal(ne.net, 1200);
+assert.equal(calc.subRevenue, 0);
+
+const toSub = computeQuoteCalculation({
+  durationDays: 1,
+  discountPercent: 0,
+  lines: [{ ...zoomLine, override: { ...zoomLine.override, toSub: true } }],
+  expenses: [],
+  sharesCustom: false,
+});
+assert.equal(toSub.subRevenue, 1200);
+assert.equal(toSub.breakdown.reduce((sum, row) => sum + row.revenue, 0), 0);
+assert.equal(toSub.unassignedRevenue, 0);
 
 const noCost = computeQuoteCalculation({
   durationDays: 1,

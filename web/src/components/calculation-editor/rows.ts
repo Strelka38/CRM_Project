@@ -31,6 +31,19 @@ export function seedAmounts(
   return amounts;
 }
 
+/** Кнопка «суб»: маржа строки не делится между фирмами. */
+export function withLineSub(rows: LineRow[], id: string, toSub: boolean): LineRow[] {
+  return rows.map((line) => {
+    if (line.id !== id) return line;
+    return {
+      ...line,
+      toSub,
+      ownersCustom: true,
+      owners: toSub ? [] : line.owners,
+    };
+  });
+}
+
 export function withLineOwners(
   rows: LineRow[],
   id: string,
@@ -43,6 +56,7 @@ export function withLineOwners(
       ...l,
       owners: nextOwners,
       ownersCustom: true,
+      toSub: false,
       amounts:
         l.mode === "AMOUNT" ? seedAmounts(nextOwners, l.lineTotal) : l.amounts,
     };
@@ -121,6 +135,7 @@ export function withLineReset(rows: LineRow[], id: string): LineRow[] {
           owners: l.catalogOwners,
           amounts: seedAmounts(l.catalogOwners, l.lineTotal),
           costOverride: null,
+          toSub: false,
         }
       : l,
   );

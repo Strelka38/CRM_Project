@@ -154,6 +154,7 @@ export function CalcCompanyShares({
   sharesCustom,
   shareSum,
   breakdown,
+  air = 0,
   saving,
   onEnableCustom,
   onResetAuto,
@@ -164,6 +165,8 @@ export function CalcCompanyShares({
   sharesCustom: boolean;
   shareSum: number;
   breakdown: CompanyBreakdownRow[];
+  /** Маржа без фирмы и без назначенного субподрядчика. */
+  air?: number;
   saving: boolean;
   onEnableCustom: () => void;
   onResetAuto: () => void;
@@ -224,6 +227,15 @@ export function CalcCompanyShares({
             />
           ))}
         </div>
+        <p className="mt-3 flex items-baseline justify-between gap-3 border-t border-[var(--line)] pt-3 text-sm">
+          <span>
+            Воздух
+            <span className="ml-2 text-xs text-[var(--muted)]">
+              не отнесено ни к фирме, ни к субподрядчику
+            </span>
+          </span>
+          <span className="tabular-nums">{formatMoney(air)}</span>
+        </p>
         {sharesCustom && (
           <p
             className={`mt-3 text-xs ${

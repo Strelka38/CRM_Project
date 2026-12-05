@@ -133,6 +133,7 @@ assert.deepEqual(buildSaveBody({ lines: [lineRow] }, current).lineOverrides, [
     owners: ["SHOW_MASTER"],
     amounts: emptyAmounts(),
     costOverride: 1500,
+    toSub: false,
   },
 ]);
 
@@ -144,6 +145,7 @@ assert.deepEqual(buildSaveBody({ lines: [lineRow] }, current).lineOverrides, [
     "expenses",
     "lineOverrides",
     "assignmentPay",
+    "subAllocations",
   ]);
   assert.equal(body.sharesCustom, false);
   const custom = buildSaveBody({}, { ...current, sharesCustom: true });
