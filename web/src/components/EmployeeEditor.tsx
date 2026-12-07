@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useReturnTo } from "@/lib/use-return-to";
 import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 import { PhoneAppSettings } from "@/components/PhoneAppSettings";
 import { TelegramLink } from "@/components/TelegramLink";
@@ -252,6 +253,11 @@ export function EmployeeEditor({
   canEditAgency?: boolean;
 }) {
   const router = useRouter();
+  const back = useReturnTo(
+    selfView
+      ? { href: "/calendar", label: "Назад" }
+      : { href: "/users", label: "Назад" },
+  );
   const [user, setUser] = useState<UserDetail | null>(null);
   const [allSpecialties, setAllSpecialties] = useState<Specialty[]>([]);
   const [rows, setRows] = useState<
@@ -489,9 +495,9 @@ export function EmployeeEditor({
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
-              onClick={() => router.push(selfView ? "/calendar" : "/users")}
+              onClick={back.go}
             >
-              ← Назад
+              ← {back.label}
             </Button>
             <Button
               disabled={saving}

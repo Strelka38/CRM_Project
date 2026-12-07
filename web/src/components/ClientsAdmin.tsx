@@ -12,8 +12,8 @@ import {
 } from "@/components/ui";
 import {
   DirectoryAddButton,
-  DirectoryCardLink,
   DirectoryCsvMenu,
+  DirectoryNameLink,
   DirectoryMobileBar,
   DirectorySelectionActions,
   downloadCsvExport,
@@ -532,7 +532,6 @@ export function ClientsAdmin() {
                   onSort={onSort}
                   className="px-3 py-2"
                 />
-                <th className="w-12 px-3 py-2 text-left" />
               </tr>
             </thead>
             <tbody>
@@ -551,7 +550,9 @@ export function ClientsAdmin() {
                     />
                   </td>
                   <td data-col="company" className="px-3 py-2 text-left">
-                    {c.companyName}
+                    <DirectoryNameLink href={`/clients/${c.id}`}>
+                      {c.companyName}
+                    </DirectoryNameLink>
                     {(c._count?.portalAccounts ?? 0) > 0 ? (
                       <span className="ml-2 text-xs text-[var(--accent)]">Кабинет</span>
                     ) : null}
@@ -586,15 +587,12 @@ export function ClientsAdmin() {
                       {c.active ? "Активен" : "Отключён"}
                     </button>
                   </td>
-                  <td className="px-3 py-2 text-left">
-                    <DirectoryCardLink href={`/clients/${c.id}`} />
-                  </td>
                 </tr>
               ))}
               {sorted.length === 0 && (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={6}
                     className="px-3 py-8 text-left text-[var(--muted)]"
                   >
                     Клиентов пока нет

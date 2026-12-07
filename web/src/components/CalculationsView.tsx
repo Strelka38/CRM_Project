@@ -20,7 +20,6 @@ import {
 } from "@/lib/export/calc-summary";
 import { Card, EmptyState, MonthStepper, RowCheckbox, SortableTh, StatusBadge, TableColumns, useShiftRange, useTableSort, type LifecycleStatus, lifecycleLabel } from "@/components/ui";
 import {
-  DirectoryCardLink,
   DirectoryCsvMenu,
   DirectoryIconButton,
   downloadCsvRows,
@@ -432,7 +431,6 @@ export function CalculationsView({
                       onSort={onSort}
                       className="px-4 py-3"
                     />
-                    <th className="w-12 px-3 py-2 text-left" />
                   </tr>
                 </thead>
                 <tbody>
@@ -512,9 +510,6 @@ export function CalculationsView({
                       </td>
                       <td data-col="net" className="px-4 py-3 text-left tabular-nums font-medium">
                         {formatMoney(r.netTotal)}
-                      </td>
-                      <td className="px-3 py-2 text-left">
-                        <DirectoryCardLink href={`/calculations/${r.id}`} />
                       </td>
                     </tr>
                   ))}

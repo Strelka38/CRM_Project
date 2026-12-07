@@ -6,7 +6,7 @@ import { isFolderDropBlocked } from "@/lib/catalog-move";
 import { formatUnitId } from "@/lib/equipment-id";
 import { formatMoney } from "@/lib/format";
 import type { SortState } from "@/lib/table-sort";
-import { CardProfileButton, FirmTag, TypeGlyph } from "./glyphs";
+import { FirmTag, TypeGlyph } from "./glyphs";
 import type { CatalogRowProps, TableRow } from "./types";
 
 /** Таблица каталога (десктоп): разделы, позиции, комплекты, состав, единицы. */
@@ -282,7 +282,11 @@ export function CatalogTable({
                         : ci.id.slice(-6)}
                     </td>
                     <td className="px-3 py-2">
-                      <span className="inline-flex items-center gap-2 font-semibold text-[var(--ink)]">
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-2 text-left font-semibold text-[var(--ink)] hover:underline"
+                        onClick={() => setCardItemId(ci.id)}
+                      >
                         <TypeGlyph
                           kind={
                             "itemKind" in ci && typeof ci.itemKind === "string"
@@ -291,7 +295,7 @@ export function CatalogTable({
                           }
                         />
                         {ci.name}
-                      </span>
+                      </button>
                     </td>
                     <td className="px-2 py-2 tabular-nums">
                       {formatMoney(ci.basePrice)}
@@ -299,12 +303,7 @@ export function CatalogTable({
                     <td className="px-2 py-2 text-center tabular-nums">
                       {part.qty}
                     </td>
-                    <td className="px-2 py-2 text-right">
-                      <CardProfileButton
-                        label="Карточка"
-                        onClick={() => setCardItemId(ci.id)}
-                      />
-                    </td>
+                    <td className="px-2 py-2 text-right" />
                   </tr>
                 );
               }
@@ -357,15 +356,11 @@ export function CatalogTable({
                       <button
                         type="button"
                         disabled={bulkBusy}
-                        className="mr-2 text-sm text-[var(--danger)] hover:underline disabled:opacity-50"
+                        className="text-sm text-[var(--danger)] hover:underline disabled:opacity-50"
                         onClick={() => void removeSelectedItemUnit(unit)}
                       >
                         Убрать
                       </button>
-                      <CardProfileButton
-                        label="Карточка"
-                        onClick={() => setCardItemId(item.id)}
-                      />
                     </td>
                   </tr>
                 );
@@ -506,12 +501,7 @@ export function CatalogTable({
                     {item.stockQty}
                   </td>
                   <td className="px-2 py-2 text-right">
-                    {item.itemKind === "EQUIPMENT" || !item.itemKind ? (
-                      <CardProfileButton
-                        label="Карточка"
-                        onClick={() => setCardItemId(item.id)}
-                      />
-                    ) : (
+                    {item.itemKind === "EQUIPMENT" || !item.itemKind ? null : (
                       <button
                         type="button"
                         className="text-sm text-[var(--danger)]"

@@ -4,6 +4,7 @@ import "@fontsource-variable/golos-text";
 import { Providers } from "@/components/Providers";
 import { getBrandSettings } from "@/lib/brand-settings";
 import { LAYOUT_BOOT_SCRIPT } from "@/lib/layout-density";
+import { SIDEBAR_BOOT_SCRIPT } from "@/lib/sidebar-pref";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -46,6 +47,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: LAYOUT_BOOT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: SIDEBAR_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-full antialiased">
         <Providers>{children}</Providers>

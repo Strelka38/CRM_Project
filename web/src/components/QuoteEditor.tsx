@@ -32,6 +32,7 @@ import {
 import { moveBlockInGroups, reorderBlocksByDrop } from "@/lib/quote-block-groups";
 import { calcByZones, calcDocument } from "@/lib/quote-calc";
 import { quoteSheetShowsIdentity } from "@/lib/quote-sheet-chrome";
+import { useReturnTo } from "@/lib/use-return-to";
 import { readViewMemory, writeViewMemory } from "@/lib/view-memory";
 import { defaultZonePricing, type ZonePricing } from "@/lib/zone-pricing";
 import {
@@ -130,6 +131,10 @@ export function QuoteEditor({
   importUnmatched?: number | null;
 }) {
   const router = useRouter();
+  const back = useReturnTo({
+    href: "/quotes",
+    label: isManager ? "Сметы" : "Мероприятия",
+  });
   const confirm = useConfirm();
   const viewQuote = isManager || canViewQuote || canEditSpec;
   const editBrief = isManager || canEditBrief || canEditSpec;
@@ -802,7 +807,8 @@ export function QuoteEditor({
         eventName={meta.eventName}
         onProposalNumberChange={(value) => updateMeta("proposalNumber", value)}
         onEventNameChange={(value) => updateMeta("eventName", value)}
-        onBack={() => router.push("/quotes")}
+        onBack={back.go}
+        backLabel={back.label}
         saving={saving}
         savedAt={savedAt}
         error={error}

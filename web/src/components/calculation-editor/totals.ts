@@ -1,4 +1,3 @@
-import { CATALOG_OWNERS, type CatalogOwnerValue } from "@/lib/catalog-owner";
 import { staffAssignmentTotal } from "@/lib/calc-labor";
 import { rentabilityRatio } from "@/lib/rentability";
 import type {
@@ -81,32 +80,6 @@ export function linesCogsTotal(lines: LineRow[]): number {
 
 export function extraExpensesTotal(expenses: ExpenseRow[]): number {
   return expenses.reduce((s, e) => s + nonNegative(e.amount), 0);
-}
-
-export type CostPosition = {
-  id: string;
-  name: string;
-  cost: number;
-  diff: number;
-  owners: CatalogOwnerValue[];
-};
-
-/** Позиции с закупом. Passthrough без своего закупа — целиком расход, не здесь. */
-export function costPositions(lines: LineRow[]): CostPosition[] {
-  return lines.flatMap((l) => {
-    const passthrough = l.costSource === "passthrough" && l.costOverride == null;
-    if (passthrough) return [];
-    const cost = Math.round(Math.max(0, lineCost(l)));
-    if (cost <= 0) return [];
-    const client = Math.round(nonNegative(l.lineTotal));
-    const owners =
-      l.mode === "AMOUNT"
-        ? CATALOG_OWNERS.map((o) => o.value).filter(
-            (company) => (l.amounts[company] || 0) > 0,
-          )
-        : l.owners;
-    return [{ id: l.id, name: l.name || "Позиция", cost, diff: client - cost, owners }];
-  });
 }
 
 export type CompanyCosts = {

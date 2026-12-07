@@ -12,8 +12,8 @@ import {
 } from "@/components/ui";
 import {
   DirectoryAddButton,
-  DirectoryCardLink,
   DirectoryCsvMenu,
+  DirectoryNameLink,
   DirectoryMobileBar,
   DirectorySelectionActions,
   downloadCsvExport,
@@ -383,7 +383,6 @@ export function LegalEntitiesAdmin() {
                   onSort={onSort}
                   className="px-3 py-2"
                 />
-                <th className="w-12 px-3 py-2 text-left" />
               </tr>
             </thead>
             <tbody>
@@ -402,7 +401,9 @@ export function LegalEntitiesAdmin() {
                     />
                   </td>
                   <td data-col="name" className="px-3 py-2 text-left">
-                    {row.shortName}
+                    <DirectoryNameLink href={`/legal-entities/${row.id}`}>
+                      {row.shortName}
+                    </DirectoryNameLink>
                     {!row.active && (
                       <span className="ml-2 text-xs text-[var(--muted)]">выкл</span>
                     )}
@@ -424,14 +425,11 @@ export function LegalEntitiesAdmin() {
                     {row.signaturePath ? "подпись" : ""}
                     {!row.sealPath && !row.signaturePath ? "—" : ""}
                   </td>
-                  <td className="px-3 py-2 text-left">
-                    <DirectoryCardLink href={`/legal-entities/${row.id}`} />
-                  </td>
                 </tr>
               ))}
               {rows.length === 0 && (
                 <tr>
-                  <td className="px-3 py-6 text-left text-[var(--muted)]" colSpan={7}>
+                  <td className="px-3 py-6 text-left text-[var(--muted)]" colSpan={6}>
                     Пока пусто — создайте карточку или импортируйте CSV.
                   </td>
                 </tr>

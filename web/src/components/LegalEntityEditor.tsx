@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useReturnTo } from "@/lib/use-return-to";
 import { CATALOG_OWNERS } from "@/lib/catalog-owner";
 import { useConfirm } from "@/components/ui";
 
@@ -47,6 +48,7 @@ const emptyAccount = (): Account => ({
 
 export function LegalEntityEditor({ entityId }: { entityId: string }) {
   const router = useRouter();
+  const back = useReturnTo({ href: "/legal-entities", label: "Назад" });
   const confirm = useConfirm();
   const [entity, setEntity] = useState<EntityDetail | null>(null);
   const [error, setError] = useState("");
@@ -160,10 +162,10 @@ export function LegalEntityEditor({ entityId }: { entityId: string }) {
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
         <button
           type="button"
-          onClick={() => router.push("/legal-entities")}
+          onClick={back.go}
           className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm"
         >
-          ← Назад
+          ← {back.label}
         </button>
         <h1 className="text-xl font-medium">Карточка юрлица</h1>
         <button

@@ -14,8 +14,8 @@ import { cn } from "@/lib/cn";
 import { useRememberedState } from "@/lib/use-view-memory";
 import {
   DirectoryAddButton,
-  DirectoryCardLink,
   DirectoryCsvMenu,
+  DirectoryNameLink,
   DirectoryMobileBar,
   DirectorySelectionActions,
   downloadCsvExport,
@@ -407,7 +407,6 @@ export function VenuesAdmin() {
                   onSort={onSort}
                   className="px-3 py-2"
                 />
-                <th className="w-12 px-3 py-2 text-left" />
               </tr>
             </thead>
             <tbody>
@@ -425,7 +424,9 @@ export function VenuesAdmin() {
                       onToggle={(shiftKey) => toggleOne(v.id, shiftKey)}
                     />
                   </td>
-                  <td data-col="name" className="px-3 py-2 text-left">{v.name}</td>
+                  <td data-col="name" className="px-3 py-2 text-left">
+                    <DirectoryNameLink href={`/venues/${v.id}`}>{v.name}</DirectoryNameLink>
+                  </td>
                   <td data-col="address" className="px-3 py-2 text-left text-[var(--muted)]">
                     {v.address || "—"}
                   </td>
@@ -446,15 +447,12 @@ export function VenuesAdmin() {
                       {v.active ? "Активна" : "Отключена"}
                     </button>
                   </td>
-                  <td className="px-3 py-2 text-left">
-                    <DirectoryCardLink href={`/venues/${v.id}`} />
-                  </td>
                 </tr>
               ))}
               {venues.length === 0 && (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={6}
                     className="px-3 py-8 text-left text-[var(--muted)]"
                   >
                     Площадок пока нет

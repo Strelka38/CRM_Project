@@ -13,8 +13,8 @@ import {
 } from "@/components/ui";
 import {
   DirectoryAddButton,
-  DirectoryCardLink,
   DirectoryCsvMenu,
+  DirectoryNameLink,
   DirectoryIconButton,
   DirectoryMobileBar,
   DirectorySelectionActions,
@@ -670,7 +670,7 @@ export function UsersAdmin({ actorRole }: { actorRole: string }) {
                   onSort={onSort}
                   className="px-3 py-2"
                 />
-                <th className="w-20 px-3 py-2 text-left" />
+                {canReset ? <th className="w-12 px-3 py-2 text-left" /> : null}
               </tr>
             </thead>
             <tbody>
@@ -688,7 +688,9 @@ export function UsersAdmin({ actorRole }: { actorRole: string }) {
                       onToggle={(shiftKey) => toggleOne(u.id, shiftKey)}
                     />
                   </td>
-                  <td data-col="name" className="px-3 py-2 text-left">{u.name}</td>
+                  <td data-col="name" className="px-3 py-2 text-left">
+                    <DirectoryNameLink href={`/users/${u.id}`}>{u.name}</DirectoryNameLink>
+                  </td>
                   <td data-col="email" className="px-3 py-2 text-left">{u.email}</td>
                   <td data-col="owners" className="px-3 py-2 text-left text-xs font-medium">
                     {ownerShorts(u.owners)}
@@ -731,21 +733,18 @@ export function UsersAdmin({ actorRole }: { actorRole: string }) {
                       {u.active ? "Активен" : "Отключён"}
                     </button>
                   </td>
-                  <td className="px-3 py-2 text-left">
-                    <div className="flex items-center gap-0.5">
-                      <DirectoryCardLink href={`/users/${u.id}`} />
-                      {canReset ? (
-                        <DirectoryIconButton
-                          title="Сбросить пароль"
-                          onClick={() =>
-                            setResetUser({ id: u.id, name: u.name })
-                          }
-                        >
-                          <IconKey size={ICON_SIZE.lg} />
-                        </DirectoryIconButton>
-                      ) : null}
-                    </div>
-                  </td>
+                  {canReset ? (
+                    <td className="px-3 py-2 text-left">
+                      <DirectoryIconButton
+                        title="Сбросить пароль"
+                        onClick={() =>
+                          setResetUser({ id: u.id, name: u.name })
+                        }
+                      >
+                        <IconKey size={ICON_SIZE.lg} />
+                      </DirectoryIconButton>
+                    </td>
+                  ) : null}
                 </tr>
               ))}
             </tbody>

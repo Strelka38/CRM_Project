@@ -46,13 +46,20 @@ export function notificationPath(n: {
     if (entryId) return `/chats?task=${entryId}`;
   }
   if (n.type === "TASK_OPEN" && entryId) return `/calendar?entry=${entryId}`;
-  if (
-    quoteId &&
-    (n.type === "EVENT_ASSIGNED" || n.type === "MOUNT_CONFIRMED")
-  ) {
+  if (n.type === "MOUNT_CONFIRMED" && quoteId) {
+    return `/quotes/${quoteId}?tab=team`;
+  }
+  if (n.type === "EVENT_ASSIGNED" && quoteId) {
     return `/calendar?quote=${quoteId}`;
   }
+  if (n.type === "EVENT_CREATED" && quoteId) {
+    return `/calendar?quote=${quoteId}`;
+  }
+  if (n.type === "INVOICE_DUE" && quoteId) {
+    return `/quotes/${quoteId}?tab=main`;
+  }
   if (quoteId) return `/quotes/${quoteId}?tab=main`;
+  if (entryId) return `/calendar?entry=${entryId}`;
   return "/notifications";
 }
 
@@ -66,11 +73,9 @@ export function notificationHref(n: AppNotification): string | null {
     return `/calendar?entry=${n.calendarEntry.id}`;
   }
   if (n.type === "SYSTEM" && n.title.startsWith("Заявка")) return "/requests";
+  if (n.calendarEntry) return `/calendar?entry=${n.calendarEntry.id}`;
   if (!n.quote) return null;
-  if (n.type === "EVENT_ASSIGNED" || n.type === "MOUNT_CONFIRMED") {
-    return `/calendar?quote=${n.quote.id}`;
-  }
-  return `/quotes/${n.quote.id}?tab=main`;
+  return notificationPath(n);
 }
 
 export function notificationLinkLabel(n: AppNotification): string {

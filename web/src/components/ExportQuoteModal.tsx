@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { QuotePdfSheet } from "@/components/QuotePdfSheet";
 import type { ZoneTab } from "@/components/QuoteZoneTabs";
 import type { QuoteBlockInput } from "@/lib/quote-calc";
 import { resolveEstimateDisclaimer } from "@/lib/commercial-terms";
@@ -180,6 +181,12 @@ export function ExportQuoteModal({
     Object.fromEntries(zones.map((z) => [z.id, true])),
   );
   const [busy, setBusy] = useState<"pdf" | "xls" | "preview" | "link" | null>(null);
+  const [preview, setPreview] = useState<{
+    url: string;
+    filename: string;
+    title: string;
+  } | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
   const [sharePath, setSharePath] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const closed = lifecycle === "COMPLETED";
@@ -271,12 +278,20 @@ export function ExportQuoteModal({
   }, [open, quoteId]);
 
   useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!open) return;
     function onPointer(event: MouseEvent) {
+      if (previewUrlRef.current) return;
       if (anchorRef.current?.contains(event.target as Node)) return;
       onClose();
     }
     function onKey(event: KeyboardEvent) {
+      if (previewUrlRef.current) return;
       if (event.key === "Escape") onClose();
     }
     document.addEventListener("mousedown", onPointer);
@@ -328,7 +343,13 @@ export function ExportQuoteModal({
     return out;
   }, [summaryAvailable]);
 
-  if (!open) return null;
+  function closePreview() {
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    previewUrlRef.current = null;
+    setPreview(null);
+  }
+
+  if (!open && !preview) return null;
 
   function applyStandard() {
     const next = standardFilters();
@@ -448,17 +469,32 @@ export function ExportQuoteModal({
         ),
       };
       if (kind === "preview") {
-        const html = await mod.buildExportPreviewHtml(
-          printed,
-          zones,
-          blocks,
-          filters,
-        );
-        const url = URL.createObjectURL(
-          new Blob([html], { type: "text/html;charset=utf-8" }),
-        );
-        const w = window.open(url, "_blank");
-        if (!w) URL.revokeObjectURL(url);
+        try {
+          const file = await mod.exportQuoteZonesPdf(
+            printed,
+            zones,
+            blocks,
+            filters,
+            { download: false },
+          );
+          const url = URL.createObjectURL(file.blob);
+          const previous = previewUrlRef.current;
+          previewUrlRef.current = url;
+          if (previous) {
+            window.setTimeout(() => URL.revokeObjectURL(previous), 1500);
+          }
+          setPreview({
+            url,
+            filename: file.filename,
+            title: printed.eventName?.trim() || "Коммерческое предложение",
+          });
+        } catch (error) {
+          notify({
+            title:
+              error instanceof Error ? error.message : "Не удалось собрать PDF",
+            tone: "danger",
+          });
+        }
       } else if (kind === "pdf") {
         await mod.exportQuoteZonesPdf(printed, zones, blocks, filters);
       } else {
@@ -533,6 +569,17 @@ export function ExportQuoteModal({
   const shareUrl = sharePath ? `${typeof window === "undefined" ? "" : window.location.origin}${sharePath}` : "";
 
   return (
+    <>
+    {preview ? (
+      <QuotePdfSheet
+        variant="modal"
+        url={preview.url}
+        filename={preview.filename}
+        title={preview.title}
+        onClose={closePreview}
+      />
+    ) : null}
+    {open ? (
     <div
       role="dialog"
       aria-label="Экспорт сметы"
@@ -758,5 +805,7 @@ export function ExportQuoteModal({
         </div>
       ) : null}
     </div>
+    ) : null}
+    </>
   );
 }

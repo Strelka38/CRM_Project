@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { AccountingMenu } from "@/components/AccountingMenu";
 import { BrandLogo } from "@/components/BrandLogo";
 import { useBrand } from "@/lib/use-brand";
@@ -14,12 +14,15 @@ import { PresencePing } from "@/components/PresencePing";
 import { LayoutDensityToggle } from "@/components/LayoutDensityToggle";
 import { TimesheetButton } from "@/components/TimesheetButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { persistSidebarOpen } from "@/lib/sidebar-pref";
+import { ReturnTrail } from "@/components/ReturnTrail";
 import { NavLink } from "@/components/ui/NavLink";
 import { Button } from "@/components/ui/Button";
 import {
   ICON_SIZE,
   IconCalendar,
   IconInbox,
+  IconLayoutSidebar,
   IconMenu,
   IconWallet,
   IconX,
@@ -59,12 +62,15 @@ function AppNav({
   payoutsAccess,
   allowedHrefs,
   variant = "sidebar",
+  mobile = false,
 }: {
   manager: boolean;
   showBackup: boolean;
   payoutsAccess: boolean;
   allowedHrefs: string[];
   variant?: "sidebar" | "top";
+  /** Ящик телефона: прячем пункты, которые есть только в полной версии. */
+  mobile?: boolean;
 }) {
   const horizontal = variant === "top";
   const has = (href: string) => allowedHrefs.includes(href);
@@ -92,6 +98,7 @@ function AppNav({
           variant={variant}
           showPayouts={payoutsAccess}
           allowedHrefs={allowedHrefs}
+          mobile={mobile}
         />
       ) : (
         <>
@@ -115,7 +122,7 @@ function AppNav({
               Оплаты
             </NavLink>
           ) : null}
-          {has("/roster") && variant === "top" ? (
+          {has("/roster") && !mobile ? (
             <NavLink href="/roster" className={horizontal ? "whitespace-nowrap" : undefined}>
               Срост
             </NavLink>
@@ -143,8 +150,13 @@ function AppNav({
         showBackup={showBackup}
         variant={variant}
         allowedHrefs={allowedHrefs}
+        mobile={mobile}
       />
-      <SettingsMenu variant={variant} allowedHrefs={allowedHrefs} />
+      <SettingsMenu
+        variant={variant}
+        allowedHrefs={allowedHrefs}
+        mobile={mobile}
+      />
     </nav>
   );
 }
@@ -167,31 +179,10 @@ function SignOutForm({ logoutAction }: { logoutAction: () => Promise<void> }) {
 const PROFILE_LINK =
   "min-w-0 rounded-[var(--radius-sm)] px-2 py-1.5 text-sm text-[var(--header-muted)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--header-hover)] hover:text-[var(--header-ink)]";
 
-/** Desktop topnav tools — theme stays here for desktop. */
-function DesktopChromeTools({
-  userName,
-  logoutAction,
-}: {
-  userName: string | null;
-  logoutAction: () => Promise<void>;
-}) {
-  return (
-    <div className="flex shrink-0 items-center gap-1">
-      <ThemeToggle />
-      <TimesheetButton />
-      <LayoutDensityToggle compact className="hidden min-[380px]:flex" />
-      <span aria-hidden className="mx-1.5 h-5 w-px bg-[var(--header-line)]" />
-      {userName ? (
-        <Link href="/profile" className={PROFILE_LINK} title="Мой профиль">
-          <span className="block max-w-[12rem] truncate">{userName}</span>
-        </Link>
-      ) : null}
-      <SignOutForm logoutAction={logoutAction} />
-    </div>
-  );
-}
+const SIDEBAR_TOGGLE =
+  "tap-target flex size-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--header-muted)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--header-hover)] hover:text-[var(--header-ink)]";
 
-/** Drawer footer: theme + density only here on mobile (not on bottom bar). */
+/** Низ панели и ящика: тема, плотность, профиль. На телефоне не дублируем нижнее меню. */
 function DrawerChromeTools({
   userName,
   roleLabel,
@@ -202,7 +193,7 @@ function DrawerChromeTools({
   logoutAction: () => Promise<void>;
 }) {
   return (
-    <div className="mt-auto flex flex-col gap-1 border-t border-[var(--header-line)] pt-3">
+    <div className="mt-auto flex shrink-0 flex-col gap-1 border-t border-[var(--header-line)] pt-3">
       <div className="flex items-center gap-1">
         <ThemeToggle />
         <TimesheetButton placement="sidebar" />
@@ -231,13 +222,42 @@ export function AppChrome({
 }: AppChromeProps) {
   const brand = useBrand();
   const pathname = usePathname();
+  const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerPath, setDrawerPath] = useState(pathname);
   const [requestCount, setRequestCount] = useState(0);
+  /** null до чтения localStorage: ширину на первый кадр задаёт data-sidebar. */
+  const [sidebarOpen, setSidebarOpen] = useState<boolean | null>(null);
+  const sidebarHideRef = useRef<HTMLButtonElement>(null);
+  const sidebarRevealRef = useRef<HTMLButtonElement>(null);
 
   if (drawerPath !== pathname) {
     setDrawerPath(pathname);
     setDrawerOpen(false);
+  }
+
+  useEffect(() => {
+    setSidebarOpen(document.documentElement.dataset.sidebar !== "0");
+    document.documentElement.classList.add("app-sidebar-ready");
+  }, []);
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    function onPushOpen(event: MessageEvent) {
+      const data = event.data as { type?: string; url?: string } | null;
+      if (!data || data.type !== "crm:navigate") return;
+      if (typeof data.url !== "string" || !data.url.startsWith("/")) return;
+      router.push(data.url);
+    }
+    navigator.serviceWorker.addEventListener("message", onPushOpen);
+    return () => navigator.serviceWorker.removeEventListener("message", onPushOpen);
+  }, [router]);
+
+  function setSidebar(open: boolean) {
+    setSidebarOpen(open);
+    persistSidebarOpen(open);
+    const target = open ? sidebarHideRef.current : sidebarRevealRef.current;
+    requestAnimationFrame(() => target?.focus());
   }
 
   useEffect(() => {
@@ -280,7 +300,12 @@ export function AppChrome({
   const isPrintSheet = pathname.startsWith("/catalog/print-qr");
 
   if (isPrintSheet) {
-    return <div className="qr-print-frame min-h-dvh bg-white text-black">{children}</div>;
+    return (
+      <div className="qr-print-frame min-h-dvh bg-white text-black">
+        <ReturnTrail />
+        {children}
+      </div>
+    );
   }
 
   return (
@@ -291,11 +316,52 @@ export function AppChrome({
       >
         К содержимому
       </a>
-      <header className="app-topnav">
-        <SidebarBrand />
-        <AppNav {...navProps} variant="top" />
-        <DesktopChromeTools userName={userName} logoutAction={logoutAction} />
-      </header>
+      <aside
+        id="app-sidebar"
+        className="app-sidebar"
+        aria-label="Навигация"
+        data-open={sidebarOpen == null ? undefined : sidebarOpen ? "1" : "0"}
+        aria-hidden={sidebarOpen === false ? true : undefined}
+        {...(sidebarOpen === false ? { inert: true } : {})}
+      >
+        <div className="app-sidebar-clip">
+          <div className="app-sidebar-brand">
+            <SidebarBrand />
+            <button
+              ref={sidebarHideRef}
+              type="button"
+              className={SIDEBAR_TOGGLE}
+              aria-expanded={sidebarOpen !== false}
+              aria-controls="app-sidebar"
+              title="Скрыть меню"
+              onClick={() => setSidebar(false)}
+            >
+              <IconLayoutSidebar size={18} />
+              <span className="sr-only">Скрыть меню</span>
+            </button>
+          </div>
+          <AppNav {...navProps} />
+          <DrawerChromeTools
+            userName={userName}
+            roleLabel={roleLabel}
+            logoutAction={logoutAction}
+          />
+        </div>
+      </aside>
+      <button
+        ref={sidebarRevealRef}
+        type="button"
+        className="app-sidebar-reveal"
+        aria-expanded={sidebarOpen === true}
+        aria-controls="app-sidebar"
+        aria-hidden={sidebarOpen !== false}
+        tabIndex={sidebarOpen === false ? 0 : -1}
+        title="Показать меню"
+        onClick={() => setSidebar(true)}
+      >
+        <IconLayoutSidebar size={18} />
+        <span className="sr-only">Показать меню</span>
+      </button>
 
       <header className="app-topbar">
         <Link href="/calendar" className="flex min-w-0 items-center gap-2">
@@ -336,7 +402,7 @@ export function AppChrome({
               <IconX size={ICON_SIZE.lg} />
             </button>
           </div>
-          <AppNav {...navProps} />
+          <AppNav {...navProps} mobile />
           <DrawerChromeTools
             userName={userName}
             roleLabel={roleLabel}
@@ -346,6 +412,7 @@ export function AppChrome({
       </div>
 
       <main id="main-content" className="app-main">
+        <ReturnTrail />
         {children}
       </main>
       <PresencePing />

@@ -15,7 +15,6 @@ import {
   IconDots,
   IconFile,
   IconFolder,
-  IconId,
   IconPencil,
   IconTrash as TrashGlyph,
   IconUpload,
@@ -449,21 +448,25 @@ export function DirectoryMobileBar({
   );
 }
 
-export function DirectoryCardLink({
+/** Название в первом столбце списка: переход в карточку вместо иконки справа. */
+export function DirectoryNameLink({
   href,
-  label = "Карточка",
+  children,
+  className,
 }: {
   href: string;
-  label?: string;
+  children: ReactNode;
+  className?: string;
 }) {
   return (
     <Link
       href={href}
-      title={label}
-      aria-label={label}
-      className="inline-flex rounded-md p-1 text-[var(--accent)] hover:bg-[var(--header-hover)]"
+      className={cn(
+        "font-medium text-[var(--accent-deep)] underline-offset-2 hover:text-[var(--accent)] hover:underline",
+        className,
+      )}
     >
-      <IconId size={ICON_SIZE.lg} />
+      {children}
     </Link>
   );
 }

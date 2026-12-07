@@ -14,6 +14,7 @@ export function QuoteEditorHeader({
   onProposalNumberChange,
   onEventNameChange,
   onBack,
+  backLabel,
   saving,
   savedAt,
   error,
@@ -29,6 +30,7 @@ export function QuoteEditorHeader({
   onProposalNumberChange: (value: string) => void;
   onEventNameChange: (value: string) => void;
   onBack: () => void;
+  backLabel: string;
   saving: boolean;
   savedAt: string | null;
   error: string;
@@ -46,7 +48,7 @@ export function QuoteEditorHeader({
           onClick={onBack}
           className="shrink-0 text-sm text-[var(--muted)] hover:text-[var(--accent-deep)]"
         >
-          ← {isManager ? "Сметы" : "Мероприятия"}
+          ← {backLabel}
         </button>
         <label className="flex shrink-0 items-center gap-1 text-sm">
           <span className="shrink-0 text-[var(--muted)]">№</span>
@@ -85,7 +87,7 @@ export function QuoteEditorHeader({
           onChange={(e) => onEventNameChange(e.target.value)}
         />
       </div>
-      <div className="flex items-end gap-1 border-b border-[var(--line)] md:gap-x-3">
+      <div className="flex flex-col border-b border-[var(--line)] md:flex-row md:items-end md:gap-x-3">
         <div
           className="flex min-w-0 flex-1 flex-nowrap items-end gap-0.5 overflow-x-auto md:gap-1 md:overflow-visible"
           role="tablist"
@@ -109,7 +111,7 @@ export function QuoteEditorHeader({
             </button>
           ))}
         </div>
-        <div className="relative z-10 flex shrink-0 items-center gap-1 pb-1 md:gap-1.5 md:pb-1.5">
+        <div className="relative z-10 flex shrink-0 items-center gap-1 overflow-x-auto py-1 md:gap-1.5 md:py-0 md:pb-1.5">
           {actions}
         </div>
       </div>

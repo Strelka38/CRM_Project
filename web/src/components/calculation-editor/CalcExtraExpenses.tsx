@@ -189,7 +189,7 @@ function ExpenseRowView({
   );
 }
 
-/** Доп. расходы: доли по тегам фирм или натуральные суммы на компании. */
+/** Расходы: доли по тегам фирм или натуральные суммы на компании. */
 export function CalcExtraExpenses({
   expenses,
   staffPeople,
@@ -211,7 +211,7 @@ export function CalcExtraExpenses({
     <section className="mb-6 space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-medium">Дополнительные расходы</h2>
+          <h2 className="text-lg font-medium">Расходы</h2>
           <p className="mt-1 text-sm text-[var(--muted)]">
             Режим «Доли»: без тегов — по долям выручки; с тегами ШМ/ДК/NE —
             поровну между выбранными. Режим «Суммы» — натуральные суммы на
@@ -228,7 +228,7 @@ export function CalcExtraExpenses({
       <Card>
         {expenses.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-[var(--muted)]">
-            Доп. расходов пока нет
+            Расходов пока нет
           </p>
         ) : (
           <TableColumns tableId="calc.expenses" className="data-table-shell">

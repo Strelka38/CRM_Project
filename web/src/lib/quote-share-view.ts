@@ -8,8 +8,7 @@ import {
   baseTemplateNote,
   parseExportTemplates,
 } from "@/lib/export/export-templates";
-import { buildExportPreviewHtml, type ExportMeta } from "@/lib/export/quote-zones";
-import { loadServerPrintBrand } from "@/lib/export/server-print-brand";
+import type { ExportFilters, ExportMeta } from "@/lib/export/quote-zones";
 import { getOrgSettings } from "@/lib/org-settings";
 import type { QuoteBlockInput, ZoneInput } from "@/lib/quote-calc";
 import { blockItemKind } from "@/lib/quote-defaults";
@@ -31,10 +30,17 @@ const shareInclude = {
   venueRef: { select: { address: true } },
 } satisfies Prisma.QuoteInclude;
 
-export async function renderPublicQuoteHtml(
+export type PublicQuoteDocument = {
+  meta: ExportMeta;
+  zones: ZoneInput[];
+  blocks: QuoteBlockInput[];
+  filters: ExportFilters;
+};
+
+/** Данные ссылки для того же PDF, что кнопка «Скачать». */
+export async function loadPublicQuoteDocument(
   token: string,
-  origin: string,
-): Promise<{ html: string } | null> {
+): Promise<PublicQuoteDocument | null> {
   if (!isShareToken(token)) return null;
   await ensureQuoteSchemaColumns();
 
@@ -115,13 +121,5 @@ export async function renderPublicQuoteHtml(
     share.filters,
     zones.map((zone) => zone.id),
   );
-  const html = await buildExportPreviewHtml(
-    meta,
-    zones,
-    blocks,
-    filters,
-    origin,
-    await loadServerPrintBrand(),
-  );
-  return { html };
+  return { meta, zones, blocks, filters };
 }

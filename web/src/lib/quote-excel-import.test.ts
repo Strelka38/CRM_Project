@@ -797,6 +797,83 @@ assert.equal(
   assert.equal(pricing?.discountConsumable, 5);
 }
 
+{
+  const parsed = await parseBuilt((wb) => {
+    const ws = wb.addWorksheet("КП");
+    ws.getCell("A1").value = "Звуковое оборудование";
+    ws.mergeCells("A1:F2");
+    ws.getCell("A3").value = "№";
+    ws.getCell("B3").value = "Наименование";
+    ws.getCell("C3").value = "Кол-во";
+    ws.getCell("D3").value = "Цена";
+    ws.getCell("A4").value = 1;
+    ws.getCell("B4").value = "Behringer X32";
+    ws.getCell("C4").value = 1;
+    ws.getCell("D4").value = 5000;
+    ws.getCell("A6").value = "Свет";
+    ws.getCell("A7").value = "№";
+    ws.getCell("B7").value = "Оборудование";
+    ws.getCell("C7").value = "Кол-во";
+    ws.getCell("D7").value = "Цена";
+    ws.getCell("A8").value = 1;
+    ws.getCell("B8").value = "Прибор";
+    ws.getCell("C8").value = 2;
+    ws.getCell("D8").value = 1000;
+  });
+  assert.deepEqual(
+    parsed.structure.blocks.filter((b) => b.type === "ITEM").map((b) => b.name),
+    ["Behringer X32", "Прибор"],
+  );
+  assert.deepEqual(
+    parsed.structure.blocks.filter((b) => b.type === "SECTION").map((b) => b.title),
+    ["Звук", "Свет"],
+  );
+}
+
+{
+  const parsed = await parseBuilt((wb) => {
+    const ws = wb.addWorksheet("1. Звук 1");
+    ws.getCell("A1").value = "Звук";
+    ws.getCell("B1").value = "Оборудование";
+    ws.getCell("C1").value = "Кол-во";
+    ws.getCell("D1").value = "Цена";
+    ws.getCell("A2").value = 1;
+    ws.getCell("B2").value = "Микрофон";
+    ws.getCell("C2").value = 2;
+    ws.getCell("D2").value = 4000;
+  });
+  assert.deepEqual(
+    parsed.structure.blocks.filter((b) => b.type === "SECTION").map((b) => b.title),
+    ["Звук"],
+  );
+  assert.equal(
+    parsed.structure.blocks.find((b) => b.type === "ITEM")?.name,
+    "Микрофон",
+  );
+}
+
+{
+  const parsed = await parseBuilt(
+    (wb) => {
+      const ws = wb.addWorksheet("1. Свет 1");
+      ws.getCell("A1").value = "№";
+      ws.getCell("B1").value = "Оборудование";
+      ws.getCell("C1").value = "Кол-во";
+      ws.getCell("D1").value = "Цена";
+      ws.getCell("A2").value = 1;
+      ws.getCell("B2").value = "Прожектор";
+      ws.getCell("C2").value = 4;
+      ws.getCell("D2").value = 2000;
+    },
+    "sheet-name.xlsx",
+    { source: "golova" },
+  );
+  assert.deepEqual(
+    parsed.structure.blocks.filter((b) => b.type === "SECTION").map((b) => b.title),
+    ["Свет"],
+  );
+}
+
 console.log("quote-excel-import.test.ts: ok");
 }
 

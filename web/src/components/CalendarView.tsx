@@ -330,7 +330,7 @@ export function CalendarView() {
     setOpenQuoteId(null);
     setOpenEntryId(null);
     setPeekReturnToDay(false);
-    if (searchParams.get("quote")) {
+    if (searchParams.get("quote") || searchParams.get("entry")) {
       router.replace("/calendar", { scroll: false });
     }
   }
@@ -338,7 +338,7 @@ export function CalendarView() {
   function closeEventPeek() {
     setOpenQuoteId(null);
     setOpenEntryId(null);
-    if (searchParams.get("quote")) {
+    if (searchParams.get("quote") || searchParams.get("entry")) {
       router.replace("/calendar", { scroll: false });
     }
     if (peekReturnToDay) setDayPanelOpen(true);

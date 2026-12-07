@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { emptyAmounts } from "@/lib/quote-calculation";
 import {
   companyExpenses,
-  costPositions,
   displayTotals,
   extraExpensesTotal,
   freelanceTotal,
@@ -98,29 +97,6 @@ assert.equal(lineCost(line()), 1800);
 assert.equal(lineCost(line({ costOverride: 0 })), 0);
 assert.equal(lineCost(line({ costOverride: 2000 })), 2000);
 assert.equal(linesCogsTotal([line(), line({ id: "l2", costTotal: -50 })]), 1800);
-
-// Позиции с закупом: passthrough без своего закупа целиком уходит в расход
-assert.deepEqual(
-  costPositions([
-    line(),
-    line({ id: "pass", costSource: "passthrough", costTotal: 900 }),
-    line({ id: "pass-own", costSource: "passthrough", costOverride: 400, lineTotal: 300 }),
-    line({ id: "free", costTotal: 0 }),
-    line({
-      id: "split",
-      name: "",
-      mode: "AMOUNT",
-      costTotal: 100.4,
-      lineTotal: 99.6,
-      amounts: { SHOW_MASTER: 0, DIAKOM: 60, NE_EVENT: 40 },
-    }),
-  ]),
-  [
-    { id: "l1", name: "Пульт", cost: 1800, diff: 1200, owners: ["SHOW_MASTER"] },
-    { id: "pass-own", name: "Пульт", cost: 400, diff: -100, owners: ["SHOW_MASTER"] },
-    { id: "split", name: "Позиция", cost: 100, diff: 0, owners: ["DIAKOM", "NE_EVENT"] },
-  ],
-);
 
 // ЗП штата — без фриланса и монтажников; монтажники целиком в монтажные
 const staff = [

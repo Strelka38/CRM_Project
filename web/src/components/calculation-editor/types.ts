@@ -37,8 +37,6 @@ export type LineRow = {
   ownersCustom: boolean;
   mode: SplitMode;
   amounts: LineAmountSplit;
-  /** Маржа строки уходит субподрядчику, не фирмам. */
-  toSub?: boolean;
   hasOverride: boolean;
 };
 
@@ -154,7 +152,6 @@ export type CalculationTotals = {
   netTotal: number;
   sharesCustom: boolean;
   unassignedRevenue: number;
-  subRevenue?: number;
   autoShares: ShareRow[];
   agency?: AgencyInfo;
   breakdown: CompanyBreakdownRow[];
@@ -185,15 +182,6 @@ export type CalculationPayload = {
   autoExpenses?: AutoExpense[];
   assignments?: AssignmentRow[];
   calculation: CalculationTotals;
-  subAllocations?: SubAllocation[];
-  subRevenue?: number;
-};
-
-export type SubAllocation = {
-  id?: string;
-  subcontractorId: string;
-  name: string;
-  amount: number;
 };
 
 /** Редактируемые срезы калькуляции, которые раскладываются из ответа API. */
@@ -204,7 +192,6 @@ export type CalculationDraft = {
   lines: LineRow[];
   assignments: AssignmentRow[];
   estimateBlocks: EstimateBlock[];
-  subAllocations?: SubAllocation[];
 };
 
 /** Изменённые блоки для частичного сохранения. Пусто — полное сохранение. */
@@ -214,7 +201,6 @@ export type CalculationPatch = {
   expenses?: ExpenseRow[];
   lines?: LineRow[];
   assignments?: AssignmentRow[];
-  subAllocations?: SubAllocation[];
 };
 
 export type StaffPerson = { id: string; name: string; email: string };

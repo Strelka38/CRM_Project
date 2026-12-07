@@ -4,7 +4,6 @@ import {
   IconComponents,
   IconFolder,
   IconFolderOpen,
-  IconId,
   IconPackage,
   IconQrcode,
   IconStack,
@@ -37,28 +36,6 @@ export function TypeGlyph({
     <span className="inline-flex size-6 shrink-0 items-center justify-center rounded border border-[var(--line)] bg-[var(--panel-muted)] text-[var(--ink)]">
       <Icon size={ICON_SIZE.sm} className={folder ? "text-[var(--muted)]" : undefined} />
     </span>
-  );
-}
-
-export function CardProfileButton({
-  onClick,
-  label,
-}: {
-  onClick: () => void;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      className="tap-target inline-flex items-center gap-1.5 rounded-md text-sm text-[var(--accent)] hover:bg-[var(--header-hover)] md:p-1"
-      onClick={onClick}
-    >
-      <IconId size={ICON_SIZE.lg} />
-      {/* На телефоне иконка без подписи не читается, на десктопе хватает title. */}
-      <span className="md:hidden">{label}</span>
-    </button>
   );
 }
 

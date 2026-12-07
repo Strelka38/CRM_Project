@@ -129,9 +129,6 @@ export async function GET(req: NextRequest) {
             user: { select: { id: true, name: true, firstName: true, lastName: true } },
           },
         },
-        subAllocations: {
-          include: { subcontractor: { select: { id: true, name: true } } },
-        },
         calcLineOverrides: true,
         assignments: {
           include: {
@@ -320,13 +317,6 @@ export async function GET(req: NextRequest) {
               expense.user.name
             : "",
         })),
-        subcontractors: q.subAllocations
-          .filter((row) => row.amount > 0)
-          .map((row) => ({
-            key: `sub:${row.subcontractorId}`,
-            name: row.subcontractor.name,
-            amount: Math.round(row.amount),
-          })),
       };
     });
 

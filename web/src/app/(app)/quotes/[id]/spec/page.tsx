@@ -22,5 +22,5 @@ export default async function SpecPage({
     if (zone) q.set("zone", zone);
     redirect(`/quotes/${id}?${q.toString()}`);
   }
-  return <SpecPdfPreview quoteId={id} />;
+  return <SpecPdfPreview quoteId={id} standalone />;
 }

@@ -27,13 +27,20 @@ self.addEventListener("notificationclick", (event) => {
   const path = typeof raw === "string" && raw.startsWith("/") ? raw : "/notifications";
   const url = new URL(path, self.location.origin).href;
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-      for (const client of list) {
-        if (!client.url.startsWith(self.location.origin)) continue;
-        if (typeof client.navigate === "function") {
-          return client.navigate(url).then((next) => (next || client).focus());
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (list) => {
+      const ours = list.filter((client) => client.url.startsWith(self.location.origin));
+      for (const client of ours) {
+        if (typeof client.navigate !== "function") continue;
+        try {
+          const next = await client.navigate(url);
+          return (next || client).focus();
+        } catch {
+          // Старые браузеры обещают navigate, но не переходят.
         }
-        return client.focus();
+      }
+      if (ours[0]) {
+        ours[0].postMessage({ type: "crm:navigate", url: path });
+        return ours[0].focus();
       }
       if (self.clients.openWindow) return self.clients.openWindow(url);
     }),

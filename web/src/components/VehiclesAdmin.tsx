@@ -12,8 +12,8 @@ import {
 } from "@/components/ui";
 import {
   DirectoryAddButton,
-  DirectoryCardLink,
   DirectoryCsvMenu,
+  DirectoryNameLink,
   DirectoryMobileBar,
   DirectorySelectionActions,
   downloadCsvExport,
@@ -521,7 +521,6 @@ export function VehiclesAdmin() {
                   onSort={onSort}
                   className="px-3 py-2"
                 />
-                <th className="w-12 px-3 py-2 text-left" />
               </tr>
             </thead>
             <tbody>
@@ -539,7 +538,11 @@ export function VehiclesAdmin() {
                       onToggle={(shiftKey) => toggleOne(v.id, shiftKey)}
                     />
                   </td>
-                  <td data-col="plate" className="px-3 py-2 text-left">{v.plateNumber}</td>
+                  <td data-col="plate" className="px-3 py-2 text-left">
+                    <DirectoryNameLink href={`/vehicles/${v.id}`}>
+                      {v.plateNumber}
+                    </DirectoryNameLink>
+                  </td>
                   <td data-col="make" className="px-3 py-2 text-left">{v.make || "—"}</td>
                   <td data-col="model" className="px-3 py-2 text-left">{v.model || "—"}</td>
                   <td data-col="series" className="px-3 py-2 text-left">{v.series || "—"}</td>
@@ -554,14 +557,11 @@ export function VehiclesAdmin() {
                   <td data-col="comment" className="max-w-[14rem] truncate px-3 py-2 text-left">
                     {v.comment || "—"}
                   </td>
-                  <td className="px-3 py-2 text-left">
-                    <DirectoryCardLink href={`/vehicles/${v.id}`} />
-                  </td>
                 </tr>
               ))}
               {vehicles.length === 0 && (
                 <tr>
-                  <td colSpan={11} className="px-3 py-8 text-left text-[var(--muted)]">
+                  <td colSpan={10} className="px-3 py-8 text-left text-[var(--muted)]">
                     Транспорта пока нет
                   </td>
                 </tr>

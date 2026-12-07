@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useReturnTo } from "@/lib/use-return-to";
 import { formatMoney } from "@/lib/format";
 import { ClientContacts, type ClientContactRow } from "@/components/ClientContacts";
 import { ClientLegalEntities, type ClientLegalEntityRow } from "@/components/ClientLegalEntities";
@@ -69,7 +69,7 @@ function clientProjectSortValue(p: ProjectRow, key: string) {
 }
 
 export function ClientEditor({ clientId }: { clientId: string }) {
-  const router = useRouter();
+  const back = useReturnTo({ href: "/clients", label: "Назад" });
   const [client, setClient] = useState<ClientDetail | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -181,10 +181,10 @@ export function ClientEditor({ clientId }: { clientId: string }) {
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
         <button
           type="button"
-          onClick={() => router.push("/clients")}
+          onClick={back.go}
           className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm hover:bg-[var(--header-hover)]"
         >
-          ← Назад
+          ← {back.label}
         </button>
         <h1 className="font-display text-center text-2xl md:text-3xl">
           Профиль клиента

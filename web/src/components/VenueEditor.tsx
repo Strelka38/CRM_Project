@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useReturnTo } from "@/lib/use-return-to";
 import { lifecycleLabel, SortableTh, TableColumns, useTableSort, AutoTextarea } from "@/components/ui";
 import { dateSortValue } from "@/lib/table-sort";
 
@@ -57,7 +57,7 @@ function photoSrc(venueId: string, photo: VenuePhoto) {
 }
 
 export function VenueEditor({ venueId }: { venueId: string }) {
-  const router = useRouter();
+  const back = useReturnTo({ href: "/venues", label: "Назад" });
   const fileRef = useRef<HTMLInputElement>(null);
   const [venue, setVenue] = useState<VenueDetail | null>(null);
   const [error, setError] = useState("");
@@ -169,10 +169,10 @@ export function VenueEditor({ venueId }: { venueId: string }) {
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
         <button
           type="button"
-          onClick={() => router.push("/venues")}
+          onClick={back.go}
           className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm hover:bg-[var(--header-hover)]"
         >
-          ← Назад
+          ← {back.label}
         </button>
         <h1 className="font-display text-center text-2xl md:text-3xl">
           Профиль площадки

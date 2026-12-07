@@ -42,6 +42,14 @@ assert.equal(
 
 assert.equal(
   notificationHref(n({ type: "EVENT_CREATED", quote })),
+  "/calendar?quote=q1",
+);
+assert.equal(
+  notificationHref(n({ type: "MOUNT_CONFIRMED", quote })),
+  "/quotes/q1?tab=team",
+);
+assert.equal(
+  notificationHref(n({ type: "INVOICE_DUE", quote })),
   "/quotes/q1?tab=main",
 );
 assert.equal(

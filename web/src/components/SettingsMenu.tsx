@@ -11,14 +11,16 @@ import {
 export function SettingsMenu({
   variant = "sidebar",
   allowedHrefs,
+  mobile = false,
 }: {
   variant?: "sidebar" | "top";
   allowedHrefs?: readonly string[];
+  mobile?: boolean;
 }) {
   const pathname = usePathname();
   const items = navMenuItems("settings", {
     showBackup: true,
-    mobile: variant === "sidebar",
+    mobile,
     allowedHrefs,
   });
   const active = navGroupIsActive(pathname, "settings", {

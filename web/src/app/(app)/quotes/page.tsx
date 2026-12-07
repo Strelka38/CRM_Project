@@ -33,7 +33,6 @@ import { DateRangePicker } from "@/components/DateRangePicker";
 import { CreateFromTemplateModal } from "@/components/QuoteTemplateActions";
 import {
   DirectoryAddButton,
-  DirectoryCardLink,
   DirectoryCsvMenu,
   DirectoryMobileBar,
   DirectorySelectionActions,
@@ -899,7 +898,6 @@ export default function QuotesPage() {
                   onSort={onSort}
                   className="px-4 py-3"
                 />
-                <th className="w-12 px-4 py-3 text-left" />
               </tr>
             </thead>
             <tbody>
@@ -953,9 +951,6 @@ export default function QuotesPage() {
                   <td data-col="client" className="px-4 py-3">{q.client || "—"}</td>
                   <td data-col="owner" className="px-4 py-3">{q.owner.name}</td>
                   <td data-col="blocks" className="px-4 py-3 text-left">{q._count.blocks}</td>
-                  <td className="px-4 py-3 text-left">
-                    <DirectoryCardLink href={`/quotes/${q.id}`} />
-                  </td>
                 </tr>
               ))}
             </tbody>

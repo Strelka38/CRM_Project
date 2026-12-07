@@ -14,14 +14,17 @@ export function AccountingMenu({
   variant = "sidebar",
   showPayouts = false,
   allowedHrefs,
+  mobile = false,
 }: {
   variant?: "sidebar" | "top";
   showPayouts?: boolean;
   allowedHrefs?: readonly string[];
+  /** Ящик телефона: пункты с inMobileMenu: false не показываем. */
+  mobile?: boolean;
 }) {
   const ITEMS = navMenuItems("accounting", {
     showPayouts,
-    mobile: variant === "sidebar",
+    mobile,
     allowedHrefs,
   });
   const pathname = usePathname();
@@ -57,8 +60,10 @@ export function AccountingMenu({
       <Link
         key={item.href}
         href={item.href}
+        aria-current={isActive ? "page" : undefined}
         className={cn(
           "rounded-md px-2 py-1.5 text-sm transition-colors",
+          variant === "sidebar" && "w-full",
           isActive
             ? "bg-[var(--header-active-bg)] font-medium text-[var(--ink)]"
             : "text-[var(--header-muted)] hover:bg-[var(--header-hover)] hover:text-[var(--header-ink)]",
@@ -83,9 +88,11 @@ export function AccountingMenu({
         className={cn(
           "flex items-center justify-between rounded-md px-2.5 py-1.5 text-left text-sm transition-colors",
           variant === "sidebar" ? "w-full" : "gap-1.5 whitespace-nowrap",
-          active || open
+          variant === "top" && (active || open)
             ? "bg-[var(--header-active-bg)] font-medium text-[var(--ink)]"
-            : "text-[var(--header-muted)] hover:bg-[var(--header-hover)] hover:text-[var(--header-ink)]",
+            : variant === "sidebar" && active
+              ? "font-medium text-[var(--header-ink)] hover:bg-[var(--header-hover)]"
+              : "text-[var(--header-muted)] hover:bg-[var(--header-hover)] hover:text-[var(--header-ink)]",
         )}
       >
         Учёт

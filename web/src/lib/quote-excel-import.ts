@@ -508,6 +508,17 @@ function isAdjustedPriceHeader(text: string): boolean {
   return /цена/i.test(text) && /коэф|скид/i.test(text);
 }
 
+function isItemNameHeader(text: string): boolean {
+  const t = text.trim();
+  if (!t || t.length > 48) return false;
+  return (
+    /оборудование/i.test(t) ||
+    /^услуги$/i.test(t) ||
+    /наименован/i.test(t) ||
+    /^название$/i.test(t)
+  );
+}
+
 function findHeaderRow(ws: ExcelJS.Worksheet): { row: number; cols: ColMap } | null {
   const maxRow = Math.min(ws.rowCount || 30, 40);
   for (let r = 1; r <= maxRow; r++) {
@@ -516,9 +527,7 @@ function findHeaderRow(ws: ExcelJS.Worksheet): { row: number; cols: ColMap } | n
       const text = cellText(readCell(ws, r, c));
       if (text) labels.push({ col: c, text });
     }
-    const name =
-      labels.find((l) => /оборудование/i.test(l.text)) ||
-      labels.find((l) => /^услуги$/i.test(l.text));
+    const name = labels.find((l) => isItemNameHeader(l.text));
     const qty = labels.find((l) => /кол-?во/i.test(l.text));
     if (!name || !qty) continue;
     const plainPrices = labels.filter(
@@ -853,12 +862,64 @@ function isSectionRow(
   return sectionTitleFromRow(colA, name) != null;
 }
 
+/** Текст ячейки, включая мастер объединённого диапазона. У slave value пустой. */
+function mergedText(ws: ExcelJS.Worksheet, row: number, col: number): string {
+  const cell = ws.getRow(row).getCell(col);
+  const own = cellText(cell.value);
+  if (own) return own;
+  if (cell.isMerged && cell.master && cell.master.address !== cell.address) {
+    return cellText(cell.master.value);
+  }
+  return "";
+}
+
+/**
+ * Ближайший раздел в восьми строках над шапкой колонок.
+ * Пустая строка и строка «Мероприятие / Дата» пропускаются: название часто
+ * стоит через строку или в объединённой ячейке.
+ */
 function sectionAboveHeader(ws: ExcelJS.Worksheet, headerRow: number): string {
   if (headerRow <= 1) return "";
-  const title =
-    cellText(readCell(ws, headerRow - 1, 1)) ||
-    cellText(readCell(ws, headerRow - 1, 2));
-  return canonicalSectionTitle(title) ?? "";
+  const minRow = Math.max(1, headerRow - 8);
+  for (let r = headerRow - 1; r >= minRow; r--) {
+    const cells: string[] = [];
+    for (let c = 1; c <= 8; c++) {
+      const text = mergedText(ws, r, c);
+      if (text) cells.push(text);
+    }
+    if (cells.length === 0) continue;
+    if (cells.some((text) => looksLikeLabel(text))) continue;
+    for (const text of cells) {
+      const canon = canonicalSectionTitle(text);
+      if (canon) return canon;
+    }
+  }
+  return "";
+}
+
+/** «Звук» в колонке № той же строки, где «Оборудование | Кол-во». */
+function sectionOnHeaderRow(
+  ws: ExcelJS.Worksheet,
+  header: { row: number; cols: ColMap },
+): string {
+  const stop = header.cols.name;
+  for (let c = 1; c < stop; c++) {
+    const canon = canonicalSectionTitle(mergedText(ws, header.row, c));
+    if (canon) return canon;
+  }
+  return "";
+}
+
+/** Вкладка «1. Звук 1», если отдельной строки раздела в листе нет. */
+function sectionFromSheetName(name: string): string {
+  const stripped = name.replace(/^\d+\.\s*/, "").replace(/\s+\d+$/, "").trim();
+  if (!stripped || genericSheetName(stripped)) return "";
+  const exact = DEFAULT_QUOTE_ZONE_NAMES.find(
+    (zone) => zone.toLowerCase() === stripped.toLowerCase(),
+  );
+  if (exact) return exact;
+  if (/^услуг/i.test(stripped)) return SERVICES_SECTION_TITLE;
+  return "";
 }
 
 function parseSheet(
@@ -874,7 +935,10 @@ function parseSheet(
   const { cols } = header;
   const hasTwoPrices = cols.priceCashless != null;
   const items: SheetItem[] = [];
-  let currentSection = sectionAboveHeader(ws, header.row);
+  let currentSection =
+    sectionAboveHeader(ws, header.row) ||
+    sectionOnHeaderRow(ws, header) ||
+    sectionFromSheetName(ws.name);
   let currentKind: PriceKind = priceKindFromLabel(ws.name) ?? "equipment";
   const headerDiscounts: Record<PriceKind, number[]> = {
     equipment: [],

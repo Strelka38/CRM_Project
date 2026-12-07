@@ -47,7 +47,6 @@ export function lineOverridesPayload(rows: LineRow[]) {
     owners: l.owners,
     amounts: l.amounts,
     costOverride: l.costOverride,
-    toSub: Boolean(l.toSub),
   }));
 }
 
@@ -72,35 +71,21 @@ export function buildSaveBody(
   if (next?.assignments !== undefined) {
     body.assignmentPay = assignmentPayload(next.assignments);
   }
-  if (next?.subAllocations !== undefined) {
-    body.subAllocations = next.subAllocations
-      .filter((row) => row.subcontractorId && row.amount > 0)
-      .map((row) => ({
-        subcontractorId: row.subcontractorId,
-        amount: Math.max(0, Number(row.amount) || 0),
-      }));
-  }
 
-  // Полное сохранение (кнопки без next.*) — все блоки
+  // Полное сохранение (кнопки без next.*) — все блоки.
+  // Субподряд собирается на сервере из выбранного на строке.
   if (
     next?.sharesCustom === undefined &&
     next?.shares === undefined &&
     next?.expenses === undefined &&
     next?.lines === undefined &&
-    next?.assignments === undefined &&
-    next?.subAllocations === undefined
+    next?.assignments === undefined
   ) {
     body.sharesCustom = current.sharesCustom;
     if (current.sharesCustom) body.shares = current.shares;
     body.expenses = expensePayload(current.expenses);
     body.lineOverrides = lineOverridesPayload(current.lines);
     body.assignmentPay = assignmentPayload(current.assignments);
-    body.subAllocations = (current.subAllocations ?? [])
-      .filter((row) => row.subcontractorId && row.amount > 0)
-      .map((row) => ({
-        subcontractorId: row.subcontractorId,
-        amount: Math.max(0, Number(row.amount) || 0),
-      }));
   }
   return body;
 }
@@ -140,7 +125,6 @@ export function draftFromPayload(json: CalculationPayload): CalculationDraft {
         DIAKOM: l.amounts?.DIAKOM ?? 0,
         NE_EVENT: l.amounts?.NE_EVENT ?? 0,
       },
-      toSub: Boolean(l.toSub),
     })),
     assignments: (json.assignments ?? []).map((a) => ({
       ...a,
@@ -165,12 +149,6 @@ export function draftFromPayload(json: CalculationPayload): CalculationDraft {
       rentalComment: a.rentalComment ?? "",
     })),
     estimateBlocks: json.estimateBlocks ?? [],
-    subAllocations: (json.subAllocations ?? []).map((row) => ({
-      id: row.id,
-      subcontractorId: row.subcontractorId,
-      name: row.name,
-      amount: Math.max(0, Number(row.amount) || 0),
-    })),
   };
 }
 

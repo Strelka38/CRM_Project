@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useReturnTo } from "@/lib/use-return-to";
 import { AutoTextarea } from "@/components/ui";
 
 type VehicleDetail = {
@@ -19,7 +19,7 @@ type VehicleDetail = {
 };
 
 export function VehicleEditor({ vehicleId }: { vehicleId: string }) {
-  const router = useRouter();
+  const back = useReturnTo({ href: "/vehicles", label: "Назад" });
   const [vehicle, setVehicle] = useState<VehicleDetail | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -89,10 +89,10 @@ export function VehicleEditor({ vehicleId }: { vehicleId: string }) {
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
         <button
           type="button"
-          onClick={() => router.push("/vehicles")}
+          onClick={back.go}
           className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm hover:bg-[var(--header-hover)]"
         >
-          ← Назад
+          ← {back.label}
         </button>
         <h1 className="font-display text-center text-2xl uppercase md:text-3xl">
           {vehicle.plateNumber}

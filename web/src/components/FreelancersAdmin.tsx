@@ -13,8 +13,8 @@ import {
 } from "@/components/ui";
 import {
   DirectoryAddButton,
-  DirectoryCardLink,
   DirectoryCsvMenu,
+  DirectoryNameLink,
   DirectoryMobileBar,
   DirectorySelectionActions,
   downloadCsvExport,
@@ -421,7 +421,6 @@ export function FreelancersAdmin() {
                   onSort={onSort}
                   className="px-3 py-2"
                 />
-                <th className="w-12 px-3 py-2 text-left" />
               </tr>
             </thead>
             <tbody>
@@ -440,7 +439,9 @@ export function FreelancersAdmin() {
                     />
                   </td>
                   <td data-col="name" className="px-3 py-2 text-left">
-                    {r.name}
+                    <DirectoryNameLink href={`/freelancers/${r.id}`}>
+                      {r.name}
+                    </DirectoryNameLink>
                     {r.comment ? (
                       <span className="mt-0.5 block text-xs text-[var(--muted)]">
                         {r.comment}
@@ -476,15 +477,12 @@ export function FreelancersAdmin() {
                       {r.active ? "Активен" : "Отключён"}
                     </button>
                   </td>
-                  <td className="px-3 py-2 text-left">
-                    <DirectoryCardLink href={`/freelancers/${r.id}`} />
-                  </td>
                 </tr>
               ))}
               {rows.length === 0 && (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={6}
                     className="px-3 py-8 text-left text-[var(--muted)]"
                   >
                     Фрилансеров пока нет

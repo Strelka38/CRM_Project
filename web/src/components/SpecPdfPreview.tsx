@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+import { useReturnTo } from "@/lib/use-return-to";
+import { ICON_SIZE, IconX } from "@/components/ui/icons";
 import type {
   SpecExportLine,
   SpecExportMeta,
@@ -12,6 +15,7 @@ import {
   type ZoneWorkingDays,
 } from "@/lib/quote-assignment-days";
 import { parseSpecPrint } from "@/lib/spec-print";
+import { PdfFitPages } from "@/components/PdfFitPages";
 
 type AssignmentRow = {
   id: string;
@@ -62,13 +66,21 @@ function staffForPdf(
 export function SpecPdfPreview({
   quoteId,
   mode = "page",
+  standalone = false,
   onClose,
 }: {
   quoteId: string;
   mode?: "page" | "modal";
+  /** Отдельная страница спеки: «назад» в раздел, откуда её открыли. */
+  standalone?: boolean;
   onClose?: () => void;
 }) {
   const titleId = useId();
+  const router = useRouter();
+  const { go: goBack, label: backLabel } = useReturnTo({
+    href: "/quotes",
+    label: "Мероприятия",
+  });
   const [url, setUrl] = useState<string | null>(null);
   const [filename, setFilename] = useState("spec.pdf");
   const [heading, setHeading] = useState("Спецификация на погрузку");
@@ -165,53 +177,67 @@ export function SpecPdfPreview({
     };
   }, [quoteId]);
 
+  const leave = useCallback(() => {
+    if (onClose) {
+      onClose();
+      return;
+    }
+    if (standalone) {
+      goBack();
+      return;
+    }
+    router.back();
+  }, [onClose, standalone, goBack, router]);
+
   useEffect(() => {
     if (mode !== "modal") return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose?.();
+      if (e.key === "Escape") leave();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode, onClose]);
+  }, [mode, leave]);
 
   const frame = (
-    <div className="flex min-h-0 flex-1 flex-col bg-[var(--panel)]">
-      <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-2">
-        <div className="min-w-0">
+    <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-[var(--panel)]">
+      <div className="flex w-full min-w-0 items-center gap-2 border-b border-[var(--line)] px-3 py-1.5 sm:px-4">
+        <button
+          type="button"
+          aria-label={standalone && !onClose ? backLabel : "Закрыть"}
+          className="inline-flex h-11 shrink-0 items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--line)] bg-[var(--bg)] px-2.5 text-sm text-[var(--ink)]"
+          onClick={leave}
+        >
+          {standalone && !onClose ? (
+            `← ${backLabel}`
+          ) : (
+            <>
+              <IconX size={ICON_SIZE.md} />
+              Закрыть
+            </>
+          )}
+        </button>
+        <div className="min-w-0 flex-1">
           <p id={titleId} className="truncate text-sm font-medium text-[var(--ink)]">
             {heading}
           </p>
-          <p className="text-xs text-[var(--muted)]">Предпросмотр PDF</p>
+          <p className="truncate text-xs text-[var(--muted)]">Предпросмотр PDF</p>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
-          {url ? (
-            <a href={url} download={filename} className="text-sm text-[var(--accent)]">
-              Скачать
-            </a>
-          ) : null}
-          {onClose ? (
-            <button
-              type="button"
-              className="text-sm text-[var(--muted)] hover:text-[var(--ink)]"
-              onClick={onClose}
-            >
-              Закрыть
-            </button>
-          ) : null}
-        </div>
-      </div>
-      <div className="min-h-0 flex-1 overflow-hidden p-4">
-        {loading ? (
-          <p className="text-sm text-[var(--muted)]">Собираем спецификацию…</p>
-        ) : null}
-        {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
         {url ? (
-          <iframe
-            title={heading}
-            src={url}
-            className="h-full min-h-[50vh] w-full rounded border border-[var(--line)] bg-[var(--bg)]"
-          />
+          <a
+            href={url}
+            download={filename}
+            className="inline-flex h-11 shrink-0 items-center px-1 text-sm text-[var(--accent)]"
+          >
+            Скачать
+          </a>
         ) : null}
+      </div>
+      <div className="min-h-0 min-w-0 flex-1 overflow-hidden sm:p-4">
+        {loading ? (
+          <p className="p-3 text-sm text-[var(--muted)]">Собираем спецификацию…</p>
+        ) : null}
+        {error ? <p className="p-3 text-sm text-[var(--danger)]">{error}</p> : null}
+        {url ? <PdfFitPages url={url} /> : null}
       </div>
     </div>
   );
@@ -220,15 +246,15 @@ export function SpecPdfPreview({
     if (typeof document === "undefined") return null;
     return createPortal(
       <div
-        className="fixed inset-0 z-[130] flex items-center justify-center bg-black/50 p-4"
-        onClick={onClose}
+        className="fixed inset-0 z-[130] flex items-stretch justify-center bg-black/50 sm:items-center sm:p-4"
+        onClick={leave}
         role="presentation"
       >
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
-          className="flex h-[min(90vh,52rem)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]"
+          className="flex h-[100dvh] max-h-[100dvh] w-full min-w-0 max-w-full flex-col overflow-hidden bg-[var(--panel)] pt-[env(safe-area-inset-top)] sm:h-[min(90dvh,52rem)] sm:max-w-4xl sm:rounded-xl sm:border sm:border-[var(--line)] sm:pt-0"
           onClick={(e) => e.stopPropagation()}
         >
           {frame}
@@ -239,6 +265,8 @@ export function SpecPdfPreview({
   }
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-6rem)] min-h-[32rem] w-full max-w-5xl flex-col px-4 py-6 md:px-6">{frame}</div>
+    <div className="mx-auto flex h-[calc(100dvh-var(--app-bottombar-height)-env(safe-area-inset-bottom))] min-h-0 w-full min-w-0 max-w-5xl flex-col overflow-hidden md:h-[calc(100dvh-6rem)] md:px-6 md:py-4">
+      {frame}
+    </div>
   );
 }

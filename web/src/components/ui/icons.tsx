@@ -73,6 +73,7 @@ import {
   IconInfoSquareRounded as TablerInfoSquareRounded,
   IconKey as TablerKey,
   IconLayoutGrid as TablerLayoutGrid,
+  IconLayoutSidebar as TablerLayoutSidebar,
   IconLayoutSidebarRight as TablerLayoutSidebarRight,
   IconLink as TablerLink,
   IconList as TablerList,
@@ -213,6 +214,7 @@ export const IconInfoCircle = standard(TablerInfoCircle, "IconInfoCircle");
 export const IconInfoSquareRounded = standard(TablerInfoSquareRounded, "IconInfoSquareRounded");
 export const IconKey = standard(TablerKey, "IconKey");
 export const IconLayoutGrid = standard(TablerLayoutGrid, "IconLayoutGrid");
+export const IconLayoutSidebar = standard(TablerLayoutSidebar, "IconLayoutSidebar");
 export const IconLayoutSidebarRight = standard(TablerLayoutSidebarRight, "IconLayoutSidebarRight");
 export const IconLink = standard(TablerLink, "IconLink");
 export const IconList = standard(TablerList, "IconList");

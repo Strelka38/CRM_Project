@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { useReturnTo } from "@/lib/use-return-to";
 import { useSession } from "next-auth/react";
 import { EquipmentCard, type EquipmentCardData } from "./EquipmentCard";
 import {
@@ -62,6 +62,7 @@ export function EquipmentItemPage({
   onChanged?: () => void;
 }) {
   const { data: session } = useSession();
+  const back = useReturnTo({ href: "/equipment", label: "Склад" });
   const admin = isAdmin(session?.user?.role);
   const confirm = useConfirm();
   const [item, setItem] = useState<ApiItem | null>(null);
@@ -433,9 +434,9 @@ export function EquipmentItemPage({
             Закрыть
           </button>
         ) : (
-          <Link href="/equipment" className="text-sm text-[var(--accent)]">
-            ← К складу
-          </Link>
+          <button type="button" onClick={back.go} className="text-sm text-[var(--accent)]">
+            ← {back.label === "Склад" ? "К складу" : back.label}
+          </button>
         )}
       </div>
     );
@@ -618,12 +619,13 @@ export function EquipmentItemPage({
   return (
     <div className="mx-auto max-w-3xl space-y-4 px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link
-          href="/equipment"
+        <button
+          type="button"
+          onClick={back.go}
           className="inline-block text-sm text-[var(--muted)] hover:text-[var(--accent)]"
         >
-          ← Склад
-        </Link>
+          ← {back.label}
+        </button>
         <button
           type="button"
           className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm hover:bg-[var(--panel-muted)]"

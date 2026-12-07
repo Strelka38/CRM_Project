@@ -23,7 +23,6 @@ import { Card, EmptyState, MonthStepper, PageHeader, RowCheckbox, SortableTh, St
 import type { LifecycleStatus } from "@/components/ui";
 import { IconChevronDown } from "@/components/ui/icons";
 import {
-  DirectoryCardLink,
   DirectoryCsvMenu,
   downloadCsvRows,
 } from "@/components/DirectoryToolbar";
@@ -612,7 +611,6 @@ export function StatisticsView() {
                               onSort={onProjectSort}
                               className="px-4 py-3"
                             />
-                            <th className="w-12 px-3 py-2 text-left" />
                           </tr>
                         </thead>
                         <tbody>
@@ -667,9 +665,6 @@ export function StatisticsView() {
                                 }`}
                               >
                                 {formatMoney(p.profit)}
-                              </td>
-                              <td className="px-3 py-2 text-left">
-                                <DirectoryCardLink href={`/quotes/${p.id}`} />
                               </td>
                             </tr>
                           ))}
@@ -790,7 +785,6 @@ export function StatisticsView() {
                               onSort={onProjectSort}
                               className="px-4 py-3"
                             />
-                            <th className="w-12 px-3 py-2 text-left" />
                           </tr>
                         </thead>
                         <tbody>
@@ -850,11 +844,6 @@ export function StatisticsView() {
                                 </td>
                                 <td className="px-4 py-3 text-left tabular-nums font-medium">
                                   {formatMoney(p.cashRevenue ?? 0)}
-                                </td>
-                                <td className="px-3 py-2 text-left">
-                                  <DirectoryCardLink
-                                    href={`/calculations/${p.id}`}
-                                  />
                                 </td>
                               </tr>
                             );
@@ -1085,7 +1074,6 @@ export function StatisticsView() {
                               onSort={onPayrollRowSort}
                               className="px-4 py-3"
                             />
-                            <th className="w-12 px-3 py-2 text-left" />
                           </tr>
                         </thead>
                         <tbody>
@@ -1133,11 +1121,6 @@ export function StatisticsView() {
                               </td>
                               <td className="px-4 py-3 text-left tabular-nums font-medium">
                                 {formatMoney(r.pay ?? 0)}
-                              </td>
-                              <td className="px-3 py-2 text-left">
-                                <DirectoryCardLink
-                                  href={`/quotes/${r.quote.id}`}
-                                />
                               </td>
                             </tr>
                           ))}
@@ -1563,7 +1546,6 @@ function WorkloadRowsTable({
               onSort={onSort}
               className="px-4 py-3"
             />
-            <th className="w-12 px-3 py-2 text-left" />
           </tr>
         </thead>
         <tbody>
@@ -1601,9 +1583,6 @@ function WorkloadRowsTable({
               </td>
               <td className="px-4 py-3 text-left tabular-nums font-medium">
                 {formatMoney(r.pay ?? 0)}
-              </td>
-              <td className="px-3 py-2 text-left">
-                <DirectoryCardLink href={`/quotes/${r.quote.id}`} />
               </td>
             </tr>
           ))}

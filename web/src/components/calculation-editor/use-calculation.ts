@@ -6,7 +6,6 @@ import { buildSaveBody, draftFromPayload } from "./payload";
 import type {
   AssignmentRow,
   CalculationPatch,
-  SubAllocation,
   CalculationPayload,
   EstimateBlock,
   ExpenseRow,
@@ -23,7 +22,6 @@ export function useCalculation(quoteId: string) {
   const [lines, setLines] = useState<LineRow[]>([]);
   const [estimateBlocks, setEstimateBlocks] = useState<EstimateBlock[]>([]);
   const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
-  const [subAllocations, setSubAllocations] = useState<SubAllocation[]>([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -37,7 +35,6 @@ export function useCalculation(quoteId: string) {
     setLines(draft.lines);
     setAssignments(draft.assignments);
     setEstimateBlocks(draft.estimateBlocks);
-    setSubAllocations(draft.subAllocations ?? []);
   }, []);
 
   useEffect(() => {
@@ -76,7 +73,6 @@ export function useCalculation(quoteId: string) {
       expenses,
       lines,
       assignments,
-      subAllocations,
     });
     const result = await patchCalculation(quoteId, body);
     setSaving(false);
@@ -101,8 +97,6 @@ export function useCalculation(quoteId: string) {
     estimateBlocks,
     assignments,
     setAssignments,
-    subAllocations,
-    setSubAllocations,
     error,
     saving,
     savedAt,

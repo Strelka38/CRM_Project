@@ -23,7 +23,6 @@ import {
   type LifecycleStatus,
 } from "@/components/ui";
 import {
-  DirectoryCardLink,
   DirectoryCsvMenu,
   downloadCsvRows,
 } from "@/components/DirectoryToolbar";
@@ -839,7 +838,6 @@ function Section({
                   className="px-3 py-2"
                   align="right"
                 />
-                <th className="w-12 px-3 py-2 text-left" />
               </tr>
             </thead>
             <tbody>
@@ -902,9 +900,6 @@ function Section({
                     </td>
                     <td data-col="amount" className="px-3 py-2.5 text-right font-medium tabular-nums">
                       {formatMoney(employeeEventPay(r))}
-                    </td>
-                    <td className="px-3 py-2.5 text-left">
-                      <DirectoryCardLink href={`/quotes/${r.quote.id}`} />
                     </td>
                   </tr>
                 );
@@ -1079,7 +1074,6 @@ function AgencySection({
                   className="px-3 py-2"
                   align="right"
                 />
-                <th className="w-12 px-3 py-2 text-left" />
               </tr>
             </thead>
             <tbody>
@@ -1117,9 +1111,6 @@ function AgencySection({
                     </td>
                     <td data-col="amount" className="px-3 py-2.5 text-right font-medium tabular-nums">
                       {formatMoney(r.agencyTotal)}
-                    </td>
-                    <td className="px-3 py-2.5 text-left">
-                      <DirectoryCardLink href={`/calculations/${r.quote.id}`} />
                     </td>
                   </tr>
                 );

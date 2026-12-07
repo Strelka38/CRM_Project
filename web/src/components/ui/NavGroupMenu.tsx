@@ -74,7 +74,11 @@ export function NavGroupMenu({
       key={item.href}
       href={item.href}
       aria-current={isItemActive(item) ? "page" : undefined}
-      className={cn(ITEM_BASE, isItemActive(item) ? ITEM_ACTIVE : ITEM_IDLE)}
+      className={cn(
+        ITEM_BASE,
+        !top && "w-full",
+        isItemActive(item) ? ITEM_ACTIVE : ITEM_IDLE,
+      )}
     >
       {item.label}
     </Link>
@@ -96,7 +100,13 @@ export function NavGroupMenu({
           ITEM_BASE,
           "gap-1 text-left",
           top ? "whitespace-nowrap" : "w-full justify-between",
-          active ? ITEM_ACTIVE : open ? "bg-[var(--header-hover)] text-[var(--header-ink)]" : ITEM_IDLE,
+          top && active
+            ? ITEM_ACTIVE
+            : top && open
+              ? "bg-[var(--header-hover)] text-[var(--header-ink)]"
+              : !top && active
+                ? "font-medium text-[var(--header-ink)] hover:bg-[var(--header-hover)]"
+                : ITEM_IDLE,
         )}
       >
         {label}

@@ -27,6 +27,7 @@ export default auth((req) => {
   if (pathname === "/sw.js" || pathname === "/manifest.webmanifest") {
     return NextResponse.next();
   }
+  if (pathname === "/api/pdf-worker") return NextResponse.next();
   if (pathname.startsWith("/api/brand")) return NextResponse.next();
 
   if (!isLoggedIn && !isLogin) {

@@ -10,7 +10,7 @@ import {
   useState,
   type MutableRefObject,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useReturnTo } from "@/lib/use-return-to";
 import { type PickedCatalogItem } from "@/components/CatalogPicker";
 import { CatalogReplaceDropTarget } from "@/components/CatalogReplaceDropTarget";
 import { QuoteCatalogSidebar } from "@/components/QuoteCatalogSidebar";
@@ -191,7 +191,16 @@ export function SpecEditor({
   hotkeys?: boolean;
   flushRef?: MutableRefObject<(() => Promise<boolean>) | null>;
 }) {
-  const router = useRouter();
+  const back = useReturnTo(
+    isManager
+      ? {
+          href: `/quotes/${quoteId}${
+            returnZone ? `?zone=${encodeURIComponent(returnZone)}` : ""
+          }`,
+          label: "К смете",
+        }
+      : { href: "/quotes", label: "К мероприятиям" },
+  );
   const [meta, setMeta] = useState<{
     proposalNumber: string;
     eventName: string;
@@ -1213,9 +1222,13 @@ export function SpecEditor({
       <div className={embedded ? "py-4 text-sm text-[var(--muted)]" : "mx-auto max-w-6xl px-4 py-6 md:px-6"}>
         {!embedded && (
           <header className="border-b border-[var(--line)] pb-4">
-            <p className="text-sm text-[var(--muted)]">
-              {isManager ? "← К смете" : "← К мероприятиям"}
-            </p>
+            <button
+              type="button"
+              onClick={back.go}
+              className="text-sm text-[var(--muted)] hover:text-[var(--ink)]"
+            >
+              ← {back.label}
+            </button>
             <h1 className="font-display mt-1 text-3xl text-[var(--ink)]">
               Спецификация на погрузку
             </h1>
@@ -1269,19 +1282,10 @@ export function SpecEditor({
         <div>
             <button
               type="button"
-              onClick={() => {
-                if (!isManager) {
-                  router.push("/quotes");
-                  return;
-                }
-                const q = returnZone
-                  ? `?zone=${encodeURIComponent(returnZone)}`
-                  : "";
-                router.push(`/quotes/${quoteId}${q}`);
-              }}
+              onClick={back.go}
               className="text-sm text-[var(--muted)] hover:text-[var(--ink)]"
             >
-              {isManager ? "← К смете" : "← К мероприятиям"}
+              ← {back.label}
             </button>
             <h1 className="font-display mt-1 text-3xl text-[var(--ink)]">
               Спецификация на погрузку

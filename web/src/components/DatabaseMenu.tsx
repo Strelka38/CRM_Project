@@ -12,15 +12,17 @@ export function DatabaseMenu({
   showBackup = false,
   variant = "sidebar",
   allowedHrefs,
+  mobile = false,
 }: {
   showBackup?: boolean;
   variant?: "sidebar" | "top";
   allowedHrefs?: readonly string[];
+  mobile?: boolean;
 }) {
   const pathname = usePathname();
   const items = navMenuItems("database", {
     showBackup,
-    mobile: variant === "sidebar",
+    mobile,
     allowedHrefs,
   });
   const active = navGroupIsActive(pathname, "database", {

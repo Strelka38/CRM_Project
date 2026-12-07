@@ -54,8 +54,9 @@ export async function syncInvoiceNotifications() {
       data: { invoiceRequired: true },
     });
 
-    const title = "Нужно отправить счёт заказчику";
-    const body = `Мероприятие ${eventLabel(q.eventName, q.proposalNumber)} завершено. Отправьте счёт и отметьте оплату.`;
+    const label = eventLabel(q.eventName, q.proposalNumber);
+    const title = label;
+    const body = `${label} завершено. Нужно отправить счёт и отметить оплату.`;
 
     const existing = await prisma.notification.findFirst({
       where: {
@@ -142,14 +143,14 @@ export async function syncOpenTaskNotifications() {
           userId: u.id,
           calendarEntryId: task.id,
           type: "TASK_OPEN",
-          title: "Задача не закрыта",
+          title,
           body,
         },
       });
       created += 1;
       await fanOutPush([u.id], {
         type: "TASK_OPEN",
-        title: "Задача не закрыта",
+        title,
         body,
         calendarEntryId: task.id,
       });
@@ -200,16 +201,16 @@ export async function notifyManagersOfNewEvent(quote: {
       userId: m.id,
       quoteId: quote.id,
       type: "EVENT_CREATED" as const,
-      title: "Новое мероприятие",
-      body: `Добавлено мероприятие ${label}${when}.${by}`,
+      title: label,
+      body: `Новое мероприятие ${label}${when}.${by}`,
     })),
   });
   await fanOutPush(
     recipients.map((m) => m.id),
     {
       type: "EVENT_CREATED",
-      title: "Новое мероприятие",
-      body: `Добавлено мероприятие ${label}${when}.${by}`,
+      title: label,
+      body: `Новое мероприятие ${label}${when}.${by}`,
       quoteId: quote.id,
     },
   );
@@ -240,14 +241,14 @@ export async function notifyEmployeeOfAssignment(quote: {
       userId,
       quoteId: quote.id,
       type: "EVENT_ASSIGNED",
-      title: "Вас назначили на мероприятие",
-      body: `Вы заняты на мероприятии ${label}${when}${role}.`,
+      title: label,
+      body: `Вас назначили на ${label}${when}${role}.`,
     },
   });
   await fanOutPush([userId], {
     type: "EVENT_ASSIGNED",
-    title: "Вас назначили на мероприятие",
-    body: `Вы заняты на мероприятии ${label}${when}${role}.`,
+    title: label,
+    body: `Вас назначили на ${label}${when}${role}.`,
     quoteId: quote.id,
   });
   await notifyTelegramEventAssigned(userId, {
@@ -285,16 +286,16 @@ export async function notifyBrigadiersOfConfirmedMount(quote: {
       userId: u.id,
       quoteId: quote.id,
       type: "MOUNT_CONFIRMED" as const,
-      title: "Нужны монтажники",
-      body: `Смета ${label} подтверждена${when}. Назначьте бригаду на вкладке «Монтажники».`,
+      title: label,
+      body: `Нужны монтажники: ${label} подтверждена${when}.`,
     })),
   });
   await fanOutPush(
     brigadiers.map((u) => u.id),
     {
       type: "MOUNT_CONFIRMED",
-      title: "Нужны монтажники",
-      body: `Смета ${label} подтверждена${when}. Назначьте бригаду на вкладке «Монтажники».`,
+      title: label,
+      body: `Нужны монтажники: ${label} подтверждена${when}.`,
       quoteId: quote.id,
     },
   );
@@ -338,14 +339,14 @@ export async function notifyTeamOfClientChat(opts: {
       userId,
       quoteId: quote.id,
       type: "CHAT_MESSAGE" as const,
-      title: `Клиент: ${label}`,
-      body: `${opts.authorName}: ${preview}`,
+      title: label,
+      body: `Клиент ${opts.authorName}: ${preview}`,
     })),
   });
   await fanOutPush(userIds, {
     type: "CHAT_MESSAGE",
-    title: `Клиент: ${label}`,
-    body: `${opts.authorName}: ${preview}`,
+    title: label,
+    body: `Клиент ${opts.authorName}: ${preview}`,
     quoteId: quote.id,
   });
 }
@@ -393,13 +394,13 @@ export async function notifyWorkersOfChatMessage(opts: {
       userId,
       quoteId: quote.id,
       type: "CHAT_MESSAGE" as const,
-      title: `Сообщение: ${label}`,
+      title: label,
       body: `${opts.authorName}: ${preview}`,
     })),
   });
   await fanOutPush(workerIds, {
     type: "CHAT_MESSAGE",
-    title: `Сообщение: ${label}`,
+    title: label,
     body: `${opts.authorName}: ${preview}`,
     quoteId: quote.id,
   });
@@ -447,13 +448,13 @@ export async function notifyTaskChatMessage(opts: {
       userId,
       calendarEntryId: entry.id,
       type: "CHAT_MESSAGE" as const,
-      title: `Сообщение: ${titleName}`,
+      title: titleName,
       body: `${opts.authorName}: ${preview}`,
     })),
   });
   await fanOutPush(userIds, {
     type: "CHAT_MESSAGE",
-    title: `Сообщение: ${titleName}`,
+    title: titleName,
     body: `${opts.authorName}: ${preview}`,
     calendarEntryId: entry.id,
   });

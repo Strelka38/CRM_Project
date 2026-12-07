@@ -48,7 +48,6 @@ export type CalcEstimateLine = {
   ownersCustom: boolean;
   mode: "SHARE" | "AMOUNT";
   amounts: LineAmountSplit;
-  toSub?: boolean;
 };
 
 type Props = {
@@ -62,7 +61,6 @@ type Props = {
   onImportCsv: () => void;
   onSetLineMode: (id: string, mode: "SHARE" | "AMOUNT") => void;
   onSetLineOwners: (id: string, owners: CatalogOwnerValue[]) => void;
-  onSetLineSub: (id: string, toSub: boolean) => void;
   onSetLineAmount: (
     id: string,
     company: CatalogOwnerValue,
@@ -95,7 +93,6 @@ export function CalcEstimateTable({
   onImportCsv,
   onSetLineMode,
   onSetLineOwners,
-  onSetLineSub,
   onSetLineAmount,
   onSetLineCost,
   onResetLine,
@@ -231,7 +228,6 @@ export function CalcEstimateTable({
                           line={line}
                           onSetLineMode={onSetLineMode}
                           onSetLineOwners={onSetLineOwners}
-                          onSetLineSub={onSetLineSub}
                           onSetLineAmount={onSetLineAmount}
                           onSetLineCost={onSetLineCost}
                           onResetLine={onResetLine}
@@ -284,7 +280,6 @@ export function CalcEstimateTable({
                         line={line}
                         onSetLineMode={onSetLineMode}
                         onSetLineOwners={onSetLineOwners}
-                          onSetLineSub={onSetLineSub}
                         onSetLineAmount={onSetLineAmount}
                         onSetLineCost={onSetLineCost}
                         onResetLine={onResetLine}
@@ -328,7 +323,6 @@ function LineCalcCells({
   line,
   onSetLineMode,
   onSetLineOwners,
-  onSetLineSub,
   onSetLineAmount,
   onSetLineCost,
   onResetLine,
@@ -336,7 +330,6 @@ function LineCalcCells({
   line: CalcEstimateLine;
   onSetLineMode: (id: string, mode: "SHARE" | "AMOUNT") => void;
   onSetLineOwners: (id: string, owners: CatalogOwnerValue[]) => void;
-  onSetLineSub: (id: string, toSub: boolean) => void;
   onSetLineAmount: (
     id: string,
     company: CatalogOwnerValue,
@@ -387,8 +380,7 @@ function LineCalcCells({
             <OwnerTagsPicker
               label=""
               compact
-              disabled={Boolean(line.toSub)}
-              value={line.toSub ? [] : line.owners}
+              value={line.owners}
               onChange={(owners) => onSetLineOwners(line.id, owners)}
             />
           ) : (
@@ -417,21 +409,7 @@ function LineCalcCells({
               </p>
             </div>
           )}
-          <button
-            type="button"
-            aria-pressed={Boolean(line.toSub)}
-            title="Маржа строки субподрядчику"
-            className={cn(
-              "rounded border px-1.5 py-0.5 text-caption font-medium",
-              line.toSub
-                ? "border-[var(--solid)] bg-[var(--solid)] text-[var(--on-solid)]"
-                : "border-[var(--line)] text-[var(--ink)] hover:bg-[var(--header-hover)]",
-            )}
-            onClick={() => onSetLineSub(line.id, !line.toSub)}
-          >
-            суб
-          </button>
-          {(line.ownersCustom || line.mode === "AMOUNT" || line.toSub) && (
+          {(line.ownersCustom || line.mode === "AMOUNT") && (
             <button
               type="button"
               className="shrink-0 text-caption text-[var(--muted)] hover:underline"

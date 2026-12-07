@@ -1738,10 +1738,11 @@ html[data-theme="light"] .brand-logo-invert {
   filter: invert(1);
 }
 
-/* App chrome: top nav on desktop, bottom bar + drawer on mobile */
+/* App chrome: sidebar on desktop, bottom bar + drawer on mobile */
 :root {
   --app-topbar-height: 3.25rem;
   --app-bottombar-height: 3.75rem;
+  --app-sidebar-width: 18.5rem;
 }
 
 /*
@@ -1894,6 +1895,22 @@ html.app-keyboard-inset .event-chat-panel {
   bottom: auto;
   height: var(--vv-height);
   max-height: var(--vv-height);
+}
+
+html.app-keyboard-inset .side-drawer-panel,
+html.app-keyboard-inset .side-drawer-panel-wide {
+  height: auto;
+  max-height: 100%;
+}
+
+html.app-keyboard-inset .timesheet-sheet {
+  max-height: 100%;
+}
+
+html.app-keyboard-inset .timesheet-sheet textarea,
+html.app-keyboard-inset .timesheet-sheet input {
+  font-size: 16px;
+  scroll-margin-block: 1rem;
 }
 
 html.app-keyboard-inset .event-chat-compose {
@@ -2320,20 +2337,118 @@ html[data-layout="mobile"] .requests-back {
   }
 }
 
-.app-topnav {
+.app-sidebar {
   display: none;
   position: sticky;
   top: 0;
   z-index: 40;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: var(--app-topbar-height);
-  overflow: visible;
-  padding: max(0.4rem, env(safe-area-inset-top))
-    max(0.75rem, env(safe-area-inset-right)) 0.4rem
-    max(0.75rem, env(safe-area-inset-left));
-  border-bottom: 1px solid var(--header-line);
+  width: var(--app-sidebar-width);
+  min-width: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  flex-shrink: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border-right: 1px solid var(--header-line);
   background: var(--bg-elevated);
+}
+
+.app-sidebar-clip {
+  display: flex;
+  width: var(--app-sidebar-width);
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  padding: max(0.7rem, env(safe-area-inset-top)) 0.65rem
+    max(0.7rem, env(safe-area-inset-bottom))
+    max(0.65rem, env(safe-area-inset-left));
+}
+
+.app-sidebar-brand {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+  margin-bottom: 0.35rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--header-line);
+}
+
+.app-sidebar-brand > a {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* До гидратации закрытое состояние берётся с <html data-sidebar="0">. */
+.app-sidebar[data-open="0"],
+html[data-sidebar="0"] .app-sidebar:not([data-open="1"]) {
+  width: 0;
+  border-right-width: 0;
+}
+
+.app-sidebar[data-open="0"] .app-sidebar-clip,
+html[data-sidebar="0"] .app-sidebar:not([data-open="1"]) .app-sidebar-clip {
+  opacity: 0;
+}
+
+.app-sidebar-reveal {
+  position: fixed;
+  top: max(0.7rem, env(safe-area-inset-top));
+  left: max(0.45rem, env(safe-area-inset-left));
+  z-index: 45;
+  display: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--header-line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--header-muted);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-0.35rem);
+}
+
+.app-sidebar-reveal:hover {
+  color: var(--header-ink);
+  background: var(--header-hover);
+}
+
+html[data-sidebar="0"] .app-sidebar-reveal,
+.app-sidebar[data-open="0"] ~ .app-sidebar-reveal {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+html.app-sidebar-ready .app-sidebar {
+  transition:
+    width 280ms var(--ease-out),
+    border-color 280ms var(--ease-out);
+}
+
+html.app-sidebar-ready .app-sidebar-clip {
+  transition: opacity 160ms var(--ease-out);
+}
+
+html.app-sidebar-ready .app-sidebar-reveal {
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 280ms var(--ease-out),
+    color var(--duration-fast) ease,
+    background-color var(--duration-fast) ease;
+}
+
+html.app-sidebar-ready .app-main {
+  transition: padding-left 280ms var(--ease-out);
+}
+
+.app-sidebar a[aria-current="page"],
+.app-drawer-panel a[aria-current="page"] {
+  background: var(--selected);
+  color: var(--header-ink);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .app-topbar {
@@ -2501,9 +2616,32 @@ html.app-keyboard-open .app-bottombar,
 }
 
 @media (min-width: 768px) {
-  html:not([data-layout="mobile"]) .app-topnav {
+  html:not([data-layout="mobile"]) {
+    --app-topbar-height: 0px;
+  }
+
+  html:not([data-layout="mobile"]) .app-frame {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    min-height: 100dvh;
+  }
+
+  html:not([data-layout="mobile"]) .app-sidebar,
+  html:not([data-layout="mobile"]) .app-sidebar-reveal {
     display: flex;
   }
+
+  html:not([data-layout="mobile"]) .app-main {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  html:not([data-layout="mobile"])[data-sidebar="0"] .app-main,
+  html:not([data-layout="mobile"]) .app-sidebar[data-open="0"] ~ .app-main {
+    padding-left: 2.75rem;
+  }
+
   html:not([data-layout="mobile"]) .app-topbar,
   html:not([data-layout="mobile"]) .app-drawer,
   html:not([data-layout="mobile"]) .app-bottombar {
@@ -2511,8 +2649,30 @@ html.app-keyboard-open .app-bottombar,
   }
 }
 
-html[data-layout="desktop"] .app-topnav {
+html[data-layout="desktop"] {
+  --app-topbar-height: 0px;
+}
+
+html[data-layout="desktop"] .app-frame {
   display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  min-height: 100dvh;
+}
+
+html[data-layout="desktop"] .app-sidebar,
+html[data-layout="desktop"] .app-sidebar-reveal {
+  display: flex;
+}
+
+html[data-layout="desktop"] .app-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+html[data-layout="desktop"][data-sidebar="0"] .app-main,
+html[data-layout="desktop"] .app-sidebar[data-open="0"] ~ .app-main {
+  padding-left: 2.75rem;
 }
 
 html[data-layout="desktop"] .app-topbar,
@@ -2521,7 +2681,8 @@ html[data-layout="desktop"] .app-bottombar {
   display: none;
 }
 
-html[data-layout="mobile"] .app-topnav {
+html[data-layout="mobile"] .app-sidebar,
+html[data-layout="mobile"] .app-sidebar-reveal {
   display: none;
 }
 
@@ -2862,6 +3023,10 @@ html.cal-lock-x body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .app-sidebar,
+  .app-sidebar-clip,
+  .app-sidebar-reveal,
+  .app-main,
   .app-drawer-overlay,
   .app-drawer-panel,
   .cal-dash-overlay,
@@ -3119,7 +3284,8 @@ html[data-layout="desktop"] .assignment-help-long {
     color: #000 !important;
   }
 
-  .app-topnav,
+  .app-sidebar,
+  .app-sidebar-reveal,
   .app-topbar,
   .app-bottombar,
   .app-drawer {

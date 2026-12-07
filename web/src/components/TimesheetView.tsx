@@ -225,7 +225,6 @@ export function TimesheetView() {
   const [dirtyBanner, setDirtyBanner] = useState(false);
   const [draft, setDraft] = useState({
     report: "",
-    montage: "",
     payoutWish: "",
     rental: "",
     rentalComment: "",
@@ -315,7 +314,6 @@ export function TimesheetView() {
   function fillDraft(event: TimesheetEvent) {
     setDraft({
       report: event.employeeReport,
-      montage: event.montageRequest ? String(event.montageRequest) : "",
       payoutWish: event.payoutWish ? String(event.payoutWish) : "",
       rental: "",
       rentalComment: "",
@@ -376,7 +374,6 @@ export function TimesheetView() {
         setActive(fresh);
         setDraft((prev) => ({
           report: fresh.employeeReport,
-          montage: fresh.montageRequest ? String(fresh.montageRequest) : "",
           payoutWish: fresh.payoutWish ? String(fresh.payoutWish) : "",
           rental: stay ? "" : prev.rental,
           rentalComment: stay ? "" : prev.rentalComment,
@@ -563,8 +560,8 @@ export function TimesheetView() {
         <button
           type="button"
           aria-expanded={freeOpen}
-          aria-label={freeOpen ? "Скрыть расход" : "Добавить расход вне учёта"}
-          title="Вне учёта"
+          aria-label={freeOpen ? "Скрыть свободный расход" : "Добавить свободный расход"}
+          title="Свободный расход"
           disabled={busy}
           onClick={() => {
             setFreeError("");
@@ -577,6 +574,7 @@ export function TimesheetView() {
       </div>
       {freeOpen ? (
         <div className="mb-5 rounded-[var(--radius-md)] border border-dashed border-[var(--warning)] p-3">
+          <p className="mb-2 text-sm text-[var(--muted)]">Свободный расход</p>
           <div className="grid gap-2 sm:grid-cols-[1fr_8rem_9rem_auto] sm:items-end">
             <label className="block text-xs text-[var(--muted)]">
               На что
@@ -712,7 +710,7 @@ export function TimesheetView() {
       </div>
       {freeExpenses.length > 0 ? (
         <section className="mt-8">
-          <p className="px-1 text-sm text-[var(--muted)]">Вне учёта</p>
+          <p className="px-1 text-sm text-[var(--muted)]">Свободный расход</p>
           <ul className="mt-2">
             {freeExpenses.map((line) => {
               const cancelled = Boolean(line.cancelledAt);
@@ -756,7 +754,7 @@ export function TimesheetView() {
         className="calendar-sheet timesheet-peek action-sheet-panel"
       >
         {active ? (
-          <div className="flex max-h-[70dvh] min-h-0 flex-col overflow-hidden">
+          <div className="timesheet-sheet flex max-h-[min(70dvh,100%)] min-h-0 flex-col overflow-hidden">
             <PeekHeader
               onClose={() => (sheet === "card" ? setActive(null) : setSheet("card"))}
               closeVariant={sheet === "card" ? "close" : "back"}
@@ -913,19 +911,6 @@ export function TimesheetView() {
                       />
                     </label>
                   ) : null}
-                  {active.kind !== "TASK" && active.kind !== "OWNED" ? (
-                    <label className="block text-xs text-[var(--muted)]">
-                      Запрашиваю за монтаж
-                      <input
-                        type="number"
-                        min={0}
-                        className="field mt-1 w-full"
-                        disabled={active.locked || busy}
-                        value={draft.montage}
-                        onChange={(e) => setDraft((d) => ({ ...d, montage: e.target.value }))}
-                      />
-                    </label>
-                  ) : null}
                   {active.kind === "TASK" ? (
                     <p className="text-xs text-[var(--muted)]">
                       Это просьба. В выплату она попадёт, только когда менеджер запишет свою сумму.
@@ -943,12 +928,7 @@ export function TimesheetView() {
                               employeeReport: draft.report,
                               payoutWish: Number(draft.payoutWish) || 0,
                             }
-                          : active.kind === "OWNED"
-                            ? { employeeReport: draft.report }
-                            : {
-                                employeeReport: draft.report,
-                                montageRequest: Number(draft.montage) || 0,
-                              },
+                          : { employeeReport: draft.report },
                       )
                     }
                   >

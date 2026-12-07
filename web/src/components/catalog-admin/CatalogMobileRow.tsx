@@ -5,7 +5,7 @@ import { RowCheckbox } from "@/components/ui";
 import { isFolderDropBlocked } from "@/lib/catalog-move";
 import { formatUnitId } from "@/lib/equipment-id";
 import { formatMoney } from "@/lib/format";
-import { CardProfileButton, FirmTag, TypeGlyph } from "./glyphs";
+import { FirmTag, TypeGlyph } from "./glyphs";
 import type { CatalogRowProps, TableRow } from "./types";
 
 export function catalogMobileRowKey(row: TableRow): string {
@@ -183,19 +183,21 @@ export function CatalogMobileRow({
           }
         />
       ),
-      title: <span className="font-semibold">{ci.name}</span>,
+      title: (
+        <button
+          type="button"
+          className="text-left font-semibold text-[var(--ink)] hover:underline"
+          onClick={() => setCardItemId(ci.id)}
+        >
+          {ci.name}
+        </button>
+      ),
       meta:
         "equipmentCode" in ci && ci.equipmentCode
           ? String(ci.equipmentCode)
           : ci.id.slice(-6),
       price: formatMoney(ci.basePrice),
       qty: `${part.qty} шт.`,
-      actions: (
-        <CardProfileButton
-          label="Карточка"
-          onClick={() => setCardItemId(ci.id)}
-        />
-      ),
     });
   }
 
@@ -210,7 +212,7 @@ export function CatalogMobileRow({
         <Link
           href={`/q/${unit.qrToken}`}
           target="_blank"
-          className="font-semibold text-[var(--ink)]"
+          className="font-semibold text-[var(--ink)] hover:underline"
         >
           {unit.label || `Ед. №${unit.unitNumber}`}
           <FirmTag owners={unit.owner ? [unit.owner] : []} />
@@ -218,20 +220,14 @@ export function CatalogMobileRow({
       ),
       meta: article,
       actions: (
-        <>
-          <button
-            type="button"
-            disabled={bulkBusy}
-            className="text-sm text-[var(--danger)] disabled:opacity-50"
-            onClick={() => void removeSelectedItemUnit(unit)}
-          >
-            Убрать
-          </button>
-          <CardProfileButton
-            label="Карточка"
-            onClick={() => setCardItemId(item.id)}
-          />
-        </>
+        <button
+          type="button"
+          disabled={bulkBusy}
+          className="text-sm text-[var(--danger)] disabled:opacity-50"
+          onClick={() => void removeSelectedItemUnit(unit)}
+        >
+          Убрать
+        </button>
       ),
     });
   }
@@ -303,12 +299,7 @@ export function CatalogMobileRow({
     meta: item.equipmentCode ?? item.id.slice(-6),
     price: formatMoney(item.basePrice),
     qty: `${item.stockQty} шт.`,
-    actions: isEquipment ? (
-      <CardProfileButton
-        label="Карточка"
-        onClick={() => setCardItemId(item.id)}
-      />
-    ) : (
+    actions: isEquipment ? undefined : (
       <button
         type="button"
         className="text-sm text-[var(--danger)]"

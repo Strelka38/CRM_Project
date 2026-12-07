@@ -159,12 +159,6 @@ export type SummaryExpenseItem = {
   personName?: string;
 };
 
-export type SummarySubColumn = {
-  key: string;
-  name: string;
-  amount: number;
-};
-
 export type SummaryEvent = {
   id: string;
   title: string;
@@ -179,7 +173,6 @@ export type SummaryEvent = {
   cogs: Record<CatalogOwnerValue, number>;
   people: SummaryPerson[];
   expenseItems?: SummaryExpenseItem[];
-  subcontractors?: SummarySubColumn[];
 };
 
 export type CalcListRowForSummary = {
@@ -201,7 +194,6 @@ export type CalcListRowForSummary = {
   extraByCompany?: Partial<Record<CatalogOwnerValue, number>>;
   people?: SummaryPerson[];
   expenseItems?: SummaryExpenseItem[];
-  subcontractors?: SummarySubColumn[];
 };
 
 export function parseSummaryDate(
@@ -262,7 +254,6 @@ export function summaryEventFromCalcRow(row: CalcListRowForSummary): SummaryEven
     cogs,
     people: row.people ?? [],
     expenseItems: row.expenseItems ?? [],
-    subcontractors: row.subcontractors ?? [],
   };
 }
 
@@ -278,11 +269,10 @@ export type SummarySheetRow = {
   managerName: string;
   firmRevenue: Record<CatalogOwnerValue, number>;
   personAmounts: Record<string, number>;
-  /** Один столбик, если у мероприятия нет поименных расходов и субподряда. */
+  /** Один столбик, если у мероприятия нет поименных расходов. */
   expenses: number;
   split: boolean;
   named: Array<{ key: string; name: string; amount: number }>;
-  subs: Array<{ key: string; name: string; amount: number }>;
   cogs: number;
   agency: Record<CatalogOwnerValue, number>;
 };
@@ -415,10 +405,7 @@ export function buildSummarySheet(
         amount: Math.round(item.byCompany[company] ?? 0),
       }))
       .filter((item) => item.amount !== 0);
-    const subs = (ev.subcontractors ?? [])
-      .filter((item) => item.amount !== 0)
-      .map((item) => ({ key: item.key, name: item.name, amount: Math.round(item.amount) }));
-    const split = named.length > 0 || subs.length > 0;
+    const split = named.length > 0;
     const cogs = Math.round(ev.cogs[company] ?? 0);
     const expenses = split ? 0 : Math.round((ev.extra[company] ?? 0) + cogs);
     totals.expenses += expenses;
@@ -436,7 +423,6 @@ export function buildSummarySheet(
       expenses,
       split,
       named,
-      subs,
       cogs,
       agency,
     };

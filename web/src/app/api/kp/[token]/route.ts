@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
-import { renderPublicQuoteHtml } from "@/lib/quote-share-view";
+import { loadPublicQuoteDocument } from "@/lib/quote-share-view";
 
 export const dynamic = "force-dynamic";
 
@@ -17,22 +17,21 @@ function ensureSchemaOnce() {
 }
 
 export async function GET(
-  req: NextRequest,
+  _req: Request,
   { params }: { params: Promise<{ token: string }> },
 ) {
   const { token } = await params;
   try {
     await ensureSchemaOnce();
-    const rendered = await renderPublicQuoteHtml(token, req.nextUrl.origin);
-    if (!rendered) {
+    const document = await loadPublicQuoteDocument(token);
+    if (!document) {
       return NextResponse.json(
         { error: "Ссылка недействительна" },
         { status: 404, headers: { "Cache-Control": "no-store" } },
       );
     }
-    return new NextResponse(rendered.html, {
+    return NextResponse.json(document, {
       headers: {
-        "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
         "X-Robots-Tag": "noindex, nofollow",
       },

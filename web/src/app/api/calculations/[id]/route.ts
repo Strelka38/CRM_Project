@@ -38,7 +38,6 @@ const lineOverrideSchema = z.object({
   owners: z.array(companyEnum),
   amounts: amountsZod,
   costOverride: z.number().min(0).nullable().optional(),
-  toSub: z.boolean().optional(),
 });
 
 const patchSchema = z.object({
@@ -68,14 +67,6 @@ const patchSchema = z.object({
     )
     .optional(),
   lineOverrides: z.array(lineOverrideSchema).optional(),
-  subAllocations: z
-    .array(
-      z.object({
-        subcontractorId: z.string().min(1),
-        amount: z.number().min(0),
-      }),
-    )
-    .optional(),
   assignmentPay: z
     .array(
       z.object({
@@ -131,9 +122,6 @@ async function loadQuote(id: string) {
       calcShares: { orderBy: { company: "asc" } },
       extraExpenses: { orderBy: { sortOrder: "asc" } },
       calcLineOverrides: true,
-      subAllocations: {
-        include: { subcontractor: { select: { id: true, name: true } } },
-      },
       assignments: {
         include: {
           specialty: { select: { id: true, name: true } },
@@ -262,7 +250,6 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
         ownersCustom: effective.ownersCustom,
         mode: effective.mode,
         amounts: effective.amounts,
-        toSub: Boolean(effective.toSub),
         hasOverride: Boolean(stored),
       };
     })
@@ -282,7 +269,6 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
     ownersCustom: boolean;
     mode: "SHARE" | "AMOUNT";
     amounts: ReturnType<typeof amountsFromOverride>;
-    toSub: boolean;
     hasOverride: boolean;
   }>;
 
@@ -436,13 +422,6 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
     companies: CATALOG_OWNERS,
     estimateBlocks,
     lineDetails,
-    subAllocations: quote.subAllocations.map((row) => ({
-      id: row.id,
-      subcontractorId: row.subcontractorId,
-      name: row.subcontractor.name,
-      amount: row.amount,
-    })),
-    subRevenue: calc.subRevenue,
     assignments: laborMontage.assignmentRows.map((row) => {
       const rentalRows = quote.extraExpenses.filter(
         (e) =>
@@ -514,9 +493,6 @@ export async function PATCH(
         },
         calcShares: true,
         calcLineOverrides: true,
-      subAllocations: {
-        include: { subcontractor: { select: { id: true, name: true } } },
-      },
       },
     });
     if (!existing) {
@@ -628,21 +604,6 @@ export async function PATCH(
               amountNeEvent: o.amounts.NE_EVENT,
               costOverride:
                 o.costOverride == null ? null : Math.max(0, o.costOverride),
-              toSub: Boolean(o.toSub),
-            })),
-          });
-        }
-      }
-
-      if (body.subAllocations) {
-        await tx.quoteSubAllocation.deleteMany({ where: { quoteId: id } });
-        const rows = body.subAllocations.filter((row) => row.amount > 0);
-        if (rows.length > 0) {
-          await tx.quoteSubAllocation.createMany({
-            data: rows.map((row) => ({
-              quoteId: id,
-              subcontractorId: row.subcontractorId,
-              amount: row.amount,
             })),
           });
         }
