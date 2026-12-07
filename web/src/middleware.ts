@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 import { NextResponse } from "next/server";
 import { authConfig } from "@/lib/auth.config";
+import { safeCallbackUrl } from "@/lib/callback-url";
 
 const { auth } = NextAuth(authConfig);
 
@@ -32,12 +33,13 @@ export default auth((req) => {
 
   if (!isLoggedIn && !isLogin) {
     const url = new URL("/login", req.nextUrl.origin);
-    url.searchParams.set("callbackUrl", pathname);
+    url.searchParams.set("callbackUrl", `${pathname}${req.nextUrl.search}`);
     return NextResponse.redirect(url);
   }
 
   if (isLoggedIn && isLogin) {
-    return NextResponse.redirect(new URL("/calendar", req.nextUrl.origin));
+    const next = safeCallbackUrl(req.nextUrl.searchParams.get("callbackUrl"));
+    return NextResponse.redirect(new URL(next, req.nextUrl.origin));
   }
 
   const requestHeaders = new Headers(req.headers);

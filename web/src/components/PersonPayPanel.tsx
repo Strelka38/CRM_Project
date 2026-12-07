@@ -80,6 +80,7 @@ type Payroll = {
     cancelComment?: string;
     quote: { id: string; eventName: string; date: string };
   }>;
+  pendingReimbursements?: Payroll["reimbursements"];
 };
 
 type CloseRow = {
@@ -117,7 +118,35 @@ type Sheet = {
   series?: Array<{ ym: string; label: string; accrued: number; paid: number }>;
 };
 
-type RentalLine = { id: string; amount: number; quote: { id: string } };
+type RentalLine = {
+  id: string;
+  amount: number;
+  name: string;
+  quote: { id: string };
+};
+
+type EquipmentEdit = {
+  /** Строка, которую пишет поле. Пусто — аренды на мероприятии ещё нет. */
+  id: string | null;
+  amount: number;
+  /** Остальные аренды той же сметы: в сумме, без слияния. */
+  extras: Array<{ id: string; amount: number; name: string }>;
+};
+
+/** Первая по id — её правит поле. Остальные только показываем. */
+function equipmentForQuote(gear: RentalLine[]): EquipmentEdit {
+  const ordered = [...gear].sort((a, b) => a.id.localeCompare(b.id));
+  const primary = ordered[0] ?? null;
+  return {
+    id: primary?.id ?? null,
+    amount: primary?.amount ?? 0,
+    extras: ordered.slice(1).map((row) => ({
+      id: row.id,
+      amount: row.amount,
+      name: row.name,
+    })),
+  };
+}
 
 /** Пультовая и монтаж одного мероприятия — одна строка. */
 function groupShifts(rows: Shift[], rentals: RentalLine[]) {
@@ -131,8 +160,7 @@ function groupShifts(rows: Shift[], rentals: RentalLine[]) {
     const event = parts.find((part) => part.kind !== "MOUNT") ?? parts[0]!;
     const mount = parts.find((part) => part.kind === "MOUNT" && part.id !== event.id) ?? null;
     const gear = rentals.filter((row) => row.quote.id === quoteId);
-    const equipment =
-      gear.length === 1 ? { id: gear[0]!.id, amount: gear[0]!.amount } : null;
+    const equipment = equipmentForQuote(gear);
     const equipmentTotal = gear.reduce((sum, row) => sum + row.amount, 0);
     const roles = [
       ...new Set(parts.map((part) => part.specialty.name).filter(Boolean)),
@@ -222,78 +250,98 @@ function ShiftPayFields({
   row: Shift;
   /** Монтажное назначение того же мероприятия, если оно отдельное. */
   mount: Shift | null;
-  equipment: { id: string; amount: number } | null;
+  equipment: EquipmentEdit;
   busy: boolean;
   onSave: (row: Shift, patch: Record<string, number | null>) => void;
-  onEquipment: (id: string, amount: number) => void;
+  onEquipment: (id: string | null, amount: number) => void;
 }) {
   const payRow = mount ?? row;
   const mountOnly = !mount && bothMountDuties(row);
   const bothDuties = coversBothDuties(payRow);
   return (
-    <div className="mt-2 grid grid-cols-2 gap-2 pl-4 sm:grid-cols-4">
-      <MoneyField
-        label="Сопровождение"
-        value={row.rateOverride ?? ""}
-        disabled={busy}
-        onCommit={(raw) => {
-          const trimmed = raw.trim();
-          void onSave(row, {
-            rateOverride: trimmed === "" ? null : Math.max(0, Number(trimmed) || 0),
-          });
-        }}
-      />
-      {row.kind === "MOUNT" ? null : (
-        <CoefField
-          value={row.payCoef ?? null}
-          disabled={busy}
-          onCommit={(payCoef) => void onSave(row, { payCoef })}
-        />
-      )}
-      {mountOnly ? null : (
+    <div>
+      <div className="mt-2 grid grid-cols-2 gap-2 pl-4 sm:grid-cols-4">
         <MoneyField
-          label="Премия"
-          value={row.bonus || ""}
+          label="Сопровождение"
+          value={row.rateOverride ?? ""}
           disabled={busy}
-          onCommit={(raw) => void onSave(row, { bonus: Math.max(0, Number(raw) || 0) })}
+          onCommit={(raw) => {
+            const trimmed = raw.trim();
+            void onSave(row, {
+              rateOverride: trimmed === "" ? null : Math.max(0, Number(trimmed) || 0),
+            });
+          }}
         />
-      )}
-      <MoneyField
-        label="Монтаж"
-        value={payRow.montageAmount || ""}
-        disabled={busy}
-        onCommit={(raw) =>
-          void onSave(payRow, { montageAmount: Math.max(0, Number(raw) || 0) })
-        }
-      />
-      {bothDuties || mount ? (
+        {row.kind === "MOUNT" ? null : (
+          <CoefField
+            value={row.payCoef ?? null}
+            disabled={busy}
+            onCommit={(payCoef) => void onSave(row, { payCoef })}
+          />
+        )}
+        {mountOnly ? null : (
+          <MoneyField
+            label="Премия"
+            value={row.bonus || ""}
+            disabled={busy}
+            onCommit={(raw) => void onSave(row, { bonus: Math.max(0, Number(raw) || 0) })}
+          />
+        )}
         <MoneyField
-          label="Демонтаж"
-          value={payRow.demontageAmount || ""}
+          label="Монтаж"
+          value={payRow.montageAmount || ""}
           disabled={busy}
           onCommit={(raw) =>
-            void onSave(payRow, { demontageAmount: Math.max(0, Number(raw) || 0) })
+            void onSave(payRow, { montageAmount: Math.max(0, Number(raw) || 0) })
           }
         />
-      ) : null}
-      {equipment ? (
+        {bothDuties || mount ? (
+          <MoneyField
+            label="Демонтаж"
+            value={payRow.demontageAmount || ""}
+            disabled={busy}
+            onCommit={(raw) =>
+              void onSave(payRow, { demontageAmount: Math.max(0, Number(raw) || 0) })
+            }
+          />
+        ) : null}
         <MoneyField
-          label="Оборудование"
-          title="Аренда своего оборудования на этом мероприятии"
+          label="Аренда"
+          title={
+            equipment.extras.length > 0
+              ? "Аренда своего оборудования. Поле меняет одну строку, остальные ниже остаются отдельно."
+              : "Аренда своего оборудования на этом мероприятии"
+          }
           value={equipment.amount || ""}
           disabled={busy}
-          onCommit={(raw) =>
-            onEquipment(equipment.id, Math.max(0, Number(raw) || 0))
-          }
+          onCommit={(raw) => {
+            const next = Math.max(0, Number(raw) || 0);
+            if (!equipment.id && next <= 0) return;
+            if (equipment.id && next === equipment.amount) return;
+            onEquipment(equipment.id, next);
+          }}
         />
+        <MoneyField
+          label="ГСМ"
+          title="Дополнительный доход по мероприятию. В калькуляцию не входит."
+          value={row.fuelAmount || ""}
+          disabled={busy}
+          onCommit={(raw) => void onSave(row, { fuelAmount: Math.max(0, Number(raw) || 0) })}
+        />
+      </div>
+      {equipment.extras.length > 0 ? (
+        <div className="mt-2 pl-4">
+          <p className="text-caption text-[var(--muted)]">Ещё аренда на этом мероприятии</p>
+          <ul className="mt-1 space-y-0.5 text-caption text-[var(--muted)]">
+            {equipment.extras.map((extra) => (
+              <li key={extra.id} className="flex justify-between gap-2">
+                <span>{employeeRentalComment(extra.name) || extra.name || "Аренда"}</span>
+                <span className="tabular-nums">{formatMoney(extra.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
-      <MoneyField
-        label="ГСМ"
-        title="Дополнительный доход по мероприятию. В калькуляцию не входит."
-        value={row.fuelAmount || ""}
-        disabled={busy}
-        onCommit={(raw) => void onSave(row, { fuelAmount: Math.max(0, Number(raw) || 0) })}
-      />
     </div>
   );
 }
@@ -480,7 +528,11 @@ export function PersonPayPanel({
   );
   const shifts = [...(payroll?.confirmed ?? []), ...(payroll?.pending ?? [])];
   const rentals = (payroll?.reimbursements ?? []).filter((row) => row.kind === "RENTAL");
-  const shiftGroups = groupShifts(shifts, rentals);
+  const shiftRentals = [
+    ...rentals,
+    ...(payroll?.pendingReimbursements ?? []).filter((row) => row.kind === "RENTAL"),
+  ];
+  const shiftGroups = groupShifts(shifts, shiftRentals);
   const groupedQuoteIds = new Set(shiftGroups.map((group) => group.quoteId));
   const compensations = (payroll?.reimbursements ?? []).filter(
     (row) => row.kind === "COMPENSATION",
@@ -497,17 +549,22 @@ export function PersonPayPanel({
   ].filter(([, value]) => Number(value) > 0);
   const chart = payroll ? payrollChartModel(payroll) : null;
 
-  async function saveEquipment(expenseId: string, amount: number) {
+  async function saveEquipment(quoteId: string, expenseId: string | null, amount: number) {
+    if (!expenseId && amount <= 0) return;
     setBusy(true);
     setError("");
     try {
       const res = await fetch("/api/payouts/timesheet", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ expenseId, amount }),
+        body: JSON.stringify(
+          expenseId
+            ? { expenseId, amount }
+            : { userId, rentalQuoteId: quoteId, amount },
+        ),
       });
       if (!res.ok) {
-        setError("Не удалось записать оборудование");
+        setError("Не удалось записать аренду");
         return;
       }
       await load();
@@ -741,7 +798,7 @@ export function PersonPayPanel({
               {shiftGroups.map((group) => {
                 const open = openShifts.ids.has(group.key);
                 return (
-                  <div key={group.key} className="py-2">
+                  <div key={`${userId}:${group.key}`} className="py-2">
                     <div className="flex items-baseline gap-2">
                       <button
                         type="button"
@@ -786,7 +843,7 @@ export function PersonPayPanel({
                         equipment={group.equipment}
                         busy={busy}
                         onSave={saveShift}
-                        onEquipment={(id, amount) => void saveEquipment(id, amount)}
+                        onEquipment={(id, amount) => void saveEquipment(group.quoteId, id, amount)}
                       />
                     ) : null}
                   </div>

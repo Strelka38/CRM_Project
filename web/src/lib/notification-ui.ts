@@ -31,7 +31,20 @@ export function emitNotificationsChanged() {
   window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
 }
 
-/** Absolute-in-app path opened from a push tap. */
+/**
+ * Shade header and in-app title. The event name when it exists.
+ * Empty name stays a short label — never a bare quote number.
+ */
+export function eventPushTitle(eventName: string | null | undefined): string {
+  const name = eventName?.trim();
+  return name || "Мероприятие";
+}
+
+/**
+ * Absolute in-app path opened from a push tap and from the notification list.
+ * Quote kinds open that КП (`/quotes/[id]`, same as the quotes list).
+ * A task opens its calendar entry; a chat opens that thread.
+ */
 export function notificationPath(n: {
   type: NotificationType;
   quoteId?: string | null;
@@ -49,16 +62,13 @@ export function notificationPath(n: {
   if (n.type === "MOUNT_CONFIRMED" && quoteId) {
     return `/quotes/${quoteId}?tab=team`;
   }
-  if (n.type === "EVENT_ASSIGNED" && quoteId) {
-    return `/calendar?quote=${quoteId}`;
-  }
-  if (n.type === "EVENT_CREATED" && quoteId) {
-    return `/calendar?quote=${quoteId}`;
-  }
   if (n.type === "INVOICE_DUE" && quoteId) {
     return `/quotes/${quoteId}?tab=main`;
   }
-  if (quoteId) return `/quotes/${quoteId}?tab=main`;
+  if ((n.type === "EVENT_CREATED" || n.type === "EVENT_ASSIGNED") && quoteId) {
+    return `/quotes/${quoteId}`;
+  }
+  if (quoteId) return `/quotes/${quoteId}`;
   if (entryId) return `/calendar?entry=${entryId}`;
   return "/notifications";
 }

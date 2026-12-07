@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import { IconChevronDown, IconEye, IconEyeOff } from "@/components/ui/icons";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { safeCallbackUrl } from "@/lib/callback-url";
 
 function BrandMark() {
   const brand = useBrand();
@@ -20,20 +21,6 @@ function BrandMark() {
       <span className="text-sm font-medium text-[var(--ink)]">{brand.crmName}</span>
     </div>
   );
-}
-
-function safeCallbackUrl(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/calendar";
-  const path = raw.split("?")[0] ?? "";
-  if (
-    path.startsWith("/login") ||
-    path.startsWith("/brand/") ||
-    path.startsWith("/api/")
-  ) {
-    return "/calendar";
-  }
-  if (/\.[a-z0-9]+$/i.test(path)) return "/calendar";
-  return raw;
 }
 
 const DEMO_ACCOUNTS = [

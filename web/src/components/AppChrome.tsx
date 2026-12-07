@@ -237,6 +237,8 @@ export function AppChrome({
   }
 
   useEffect(() => {
+    // Ширина до гидрации задана data-sidebar; состояние догоняет её после монтирования.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- чтение DOM после гидрации
     setSidebarOpen(document.documentElement.dataset.sidebar !== "0");
     document.documentElement.classList.add("app-sidebar-ready");
   }, []);
@@ -246,11 +248,24 @@ export function AppChrome({
     function onPushOpen(event: MessageEvent) {
       const data = event.data as { type?: string; url?: string } | null;
       if (!data || data.type !== "crm:navigate") return;
-      if (typeof data.url !== "string" || !data.url.startsWith("/")) return;
+      if (typeof data.url !== "string" || !data.url.startsWith("/") || data.url.startsWith("//")) {
+        return;
+      }
+      const here = `${window.location.pathname}${window.location.search}`;
+      if (here === data.url) return;
       router.push(data.url);
     }
+    function announce() {
+      navigator.serviceWorker.controller?.postMessage({ type: "crm:ready" });
+    }
     navigator.serviceWorker.addEventListener("message", onPushOpen);
-    return () => navigator.serviceWorker.removeEventListener("message", onPushOpen);
+    navigator.serviceWorker.addEventListener("controllerchange", announce);
+    if (navigator.serviceWorker.controller) announce();
+    else void navigator.serviceWorker.ready.then(() => announce());
+    return () => {
+      navigator.serviceWorker.removeEventListener("message", onPushOpen);
+      navigator.serviceWorker.removeEventListener("controllerchange", announce);
+    };
   }, [router]);
 
   function setSidebar(open: boolean) {

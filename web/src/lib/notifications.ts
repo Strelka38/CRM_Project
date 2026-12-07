@@ -1,5 +1,6 @@
 import { prisma } from "./db";
 import { addDays, startOfDay } from "./dates";
+import { eventPushTitle } from "./notification-ui";
 import { notifyTelegramEventAssigned, sendTelegramText } from "./telegram-notify";
 import { deliverWebPush, type WebPushNote } from "./web-push";
 
@@ -55,7 +56,7 @@ export async function syncInvoiceNotifications() {
     });
 
     const label = eventLabel(q.eventName, q.proposalNumber);
-    const title = label;
+    const title = eventPushTitle(q.eventName);
     const body = `${label} завершено. Нужно отправить счёт и отметить оплату.`;
 
     const existing = await prisma.notification.findFirst({
@@ -190,27 +191,31 @@ export async function notifyManagersOfNewEvent(quote: {
   });
   if (recipients.length === 0) return;
 
-  const label = eventLabel(quote.eventName, quote.proposalNumber);
+  const title = eventPushTitle(quote.eventName);
+  const named = quote.eventName?.trim();
+  const number = `КП №${quote.proposalNumber}`;
+  const subject = named ? `«${named}», ${number}` : number;
   const when = quote.date?.trim() ? ` на ${quote.date.trim()}` : "";
   const by = quote.managerName?.trim()
     ? ` Создал: ${quote.managerName.trim()}.`
     : "";
+  const body = `Новое мероприятие ${subject}${when}.${by}`;
 
   await prisma.notification.createMany({
     data: recipients.map((m) => ({
       userId: m.id,
       quoteId: quote.id,
       type: "EVENT_CREATED" as const,
-      title: label,
-      body: `Новое мероприятие ${label}${when}.${by}`,
+      title,
+      body,
     })),
   });
   await fanOutPush(
     recipients.map((m) => m.id),
     {
       type: "EVENT_CREATED",
-      title: label,
-      body: `Новое мероприятие ${label}${when}.${by}`,
+      title,
+      body,
       quoteId: quote.id,
     },
   );
@@ -233,22 +238,24 @@ export async function notifyEmployeeOfAssignment(quote: {
   if (existing) return;
 
   const label = eventLabel(quote.eventName, quote.proposalNumber);
+  const title = eventPushTitle(quote.eventName);
   const when = quote.date?.trim() ? ` (${quote.date.trim()})` : "";
   const role = specialtyName?.trim() ? ` как ${specialtyName.trim()}` : "";
+  const body = `Вас назначили на ${label}${when}${role}.`;
 
   await prisma.notification.create({
     data: {
       userId,
       quoteId: quote.id,
       type: "EVENT_ASSIGNED",
-      title: label,
-      body: `Вас назначили на ${label}${when}${role}.`,
+      title,
+      body,
     },
   });
   await fanOutPush([userId], {
     type: "EVENT_ASSIGNED",
-    title: label,
-    body: `Вас назначили на ${label}${when}${role}.`,
+    title,
+    body,
     quoteId: quote.id,
   });
   await notifyTelegramEventAssigned(userId, {
@@ -279,23 +286,25 @@ export async function notifyBrigadiersOfConfirmedMount(quote: {
   if (brigadiers.length === 0) return;
 
   const label = eventLabel(quote.eventName, quote.proposalNumber);
+  const title = eventPushTitle(quote.eventName);
   const when = quote.date?.trim() ? ` на ${quote.date.trim()}` : "";
+  const body = `Нужны монтажники: ${label} подтверждена${when}.`;
 
   await prisma.notification.createMany({
     data: brigadiers.map((u) => ({
       userId: u.id,
       quoteId: quote.id,
       type: "MOUNT_CONFIRMED" as const,
-      title: label,
-      body: `Нужны монтажники: ${label} подтверждена${when}.`,
+      title,
+      body,
     })),
   });
   await fanOutPush(
     brigadiers.map((u) => u.id),
     {
       type: "MOUNT_CONFIRMED",
-      title: label,
-      body: `Нужны монтажники: ${label} подтверждена${when}.`,
+      title,
+      body,
       quoteId: quote.id,
     },
   );
@@ -332,21 +341,22 @@ export async function notifyTeamOfClientChat(opts: {
     ),
   ];
   if (userIds.length === 0) return;
-  const label = eventLabel(quote.eventName, quote.proposalNumber);
+  const title = eventPushTitle(quote.eventName);
   const preview = previewText(opts.message);
+  const body = `Клиент ${opts.authorName}: ${preview}`;
   await prisma.notification.createMany({
     data: userIds.map((userId) => ({
       userId,
       quoteId: quote.id,
       type: "CHAT_MESSAGE" as const,
-      title: label,
-      body: `Клиент ${opts.authorName}: ${preview}`,
+      title,
+      body,
     })),
   });
   await fanOutPush(userIds, {
     type: "CHAT_MESSAGE",
-    title: label,
-    body: `Клиент ${opts.authorName}: ${preview}`,
+    title,
+    body,
     quoteId: quote.id,
   });
 }
@@ -386,22 +396,23 @@ export async function notifyWorkersOfChatMessage(opts: {
   ];
   if (workerIds.length === 0) return;
 
-  const label = eventLabel(quote.eventName, quote.proposalNumber);
+  const title = eventPushTitle(quote.eventName);
   const preview = previewText(opts.message);
+  const body = `${opts.authorName}: ${preview}`;
 
   await prisma.notification.createMany({
     data: workerIds.map((userId) => ({
       userId,
       quoteId: quote.id,
       type: "CHAT_MESSAGE" as const,
-      title: label,
-      body: `${opts.authorName}: ${preview}`,
+      title,
+      body,
     })),
   });
   await fanOutPush(workerIds, {
     type: "CHAT_MESSAGE",
-    title: label,
-    body: `${opts.authorName}: ${preview}`,
+    title,
+    body,
     quoteId: quote.id,
   });
 }

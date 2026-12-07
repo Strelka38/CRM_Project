@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import {
+  eventPushTitle,
   formatNotificationTime,
   notificationDayGroup,
   notificationHref,
   notificationLinkLabel,
+  notificationPath,
   type AppNotification,
 } from "./notification-ui";
 
@@ -33,7 +35,11 @@ assert.equal(notificationLinkLabel(n({ type: "TASK_OPEN" })), "Открыть з
 
 assert.equal(
   notificationHref(n({ type: "EVENT_ASSIGNED", quote })),
-  "/calendar?quote=q1",
+  "/quotes/q1",
+);
+assert.equal(
+  notificationPath({ type: "EVENT_ASSIGNED", quoteId: "q1" }),
+  "/quotes/q1",
 );
 assert.equal(
   notificationLinkLabel(n({ type: "EVENT_ASSIGNED", quote })),
@@ -42,8 +48,15 @@ assert.equal(
 
 assert.equal(
   notificationHref(n({ type: "EVENT_CREATED", quote })),
-  "/calendar?quote=q1",
+  "/quotes/q1",
 );
+assert.equal(
+  notificationPath({ type: "EVENT_CREATED", quoteId: "q1" }),
+  "/quotes/q1",
+);
+assert.equal(eventPushTitle("  Форум Байкал "), "Форум Байкал");
+assert.equal(eventPushTitle(""), "Мероприятие");
+assert.equal(eventPushTitle(null), "Мероприятие");
 assert.equal(
   notificationHref(n({ type: "MOUNT_CONFIRMED", quote })),
   "/quotes/q1?tab=team",

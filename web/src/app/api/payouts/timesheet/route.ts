@@ -17,7 +17,7 @@ import {
 } from "@/lib/finance-grant";
 import type { CatalogOwnerValue } from "@/lib/catalog-owner";
 import { requirePaymentsAccess } from "@/lib/session";
-import { employeeRentalComment } from "@/lib/rental-expense";
+import { employeeRentalComment, employeeRentalExpenseName } from "@/lib/rental-expense";
 import { stripMontageRequestSentence } from "@/lib/staff-note";
 
 function ymOf(date: Date | null): string {
@@ -199,6 +199,58 @@ export async function GET(req: NextRequest) {
     console.error("GET /api/payouts/timesheet", e);
     return NextResponse.json({ error: "Не удалось открыть табель" }, { status: 500 });
   }
+}
+
+/**
+ * Аренда своего оборудования сотруднику.
+ * Нет строки — создаём QuoteExtraExpense как табель (AMOUNT, без сумм по фирмам):
+ * выплата сотруднику, не выручка и не расход сметы.
+ * Ноль на уже существующей строке записывает 0, не удаляет её.
+ * Несколько строк не склеиваем: без id правим первую по id.
+ */
+async function saveEmployeeRental(opts: {
+  userId: string;
+  quoteId: string;
+  amount: number;
+}) {
+  const assignment = await prisma.quoteAssignment.findFirst({
+    where: { userId: opts.userId, quoteId: opts.quoteId },
+    select: { id: true },
+  });
+  if (!assignment) return { error: "Смена не найдена" as const };
+
+  const expenseId = await prisma.$transaction(async (tx) => {
+    const existing = await tx.quoteExtraExpense.findMany({
+      where: {
+        quoteId: opts.quoteId,
+        userId: opts.userId,
+        payeeKind: "RENTAL",
+      },
+      orderBy: { id: "asc" },
+      select: { id: true },
+    });
+    const primary = existing[0];
+    if (primary) {
+      await tx.quoteExtraExpense.update({
+        where: { id: primary.id },
+        data: { amount: opts.amount },
+      });
+      return primary.id;
+    }
+    if (opts.amount <= 0) return null;
+    const created = await tx.quoteExtraExpense.create({
+      data: {
+        quoteId: opts.quoteId,
+        userId: opts.userId,
+        payeeKind: "RENTAL",
+        name: employeeRentalExpenseName(""),
+        amount: opts.amount,
+        mode: "AMOUNT",
+      },
+    });
+    return created.id;
+  });
+  return { expenseId };
 }
 
 const paySchema = z.object({
@@ -451,6 +503,25 @@ export async function PATCH(req: NextRequest) {
         data: { amount: parsed.amount },
       });
       return NextResponse.json({ ok: true });
+    }
+    if (typeof body.rentalQuoteId === "string" && body.rentalQuoteId) {
+      const parsed = z
+        .object({
+          userId: z.string().min(1),
+          rentalQuoteId: z.string().min(1),
+          amount: z.number().min(0),
+        })
+        .parse(body);
+      await assertPayeeInViewerScope(session.user.id, parsed.userId);
+      const saved = await saveEmployeeRental({
+        userId: parsed.userId,
+        quoteId: parsed.rentalQuoteId,
+        amount: parsed.amount,
+      });
+      if ("error" in saved) {
+        return NextResponse.json({ error: saved.error }, { status: 404 });
+      }
+      return NextResponse.json({ ok: true, expenseId: saved.expenseId });
     }
     if (body.assignmentId) {
       const parsed = paySchema.parse(body);

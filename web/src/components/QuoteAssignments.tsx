@@ -698,7 +698,7 @@ export function QuoteAssignments({
     1 +
     (mountHideJob ? 0 : 1) +
     (mountHideJob ? 1 : 0) +
-    (noPay ? 0 : mountHideJob ? 2 : 4) +
+    (noPay ? (mountHideJob ? 0 : 1) : mountHideJob ? 2 : 4) +
     (canEdit ? 1 : 0);
 
   function zoneLabel(a: Assignment) {
@@ -1276,7 +1276,17 @@ export function QuoteAssignments({
                     onChange={(next) => void patchAssignment(a.id, next)}
                   />
                 </div>
-              ) : null}
+              ) : (
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <span className="text-caption text-[var(--muted)]">Коэф</span>
+                  <PayCoefInput
+                    assignment={a}
+                    canEdit={canEdit}
+                    className="field w-[72px] text-right"
+                    onPatch={(payCoef) => void patchAssignment(a.id, { payCoef })}
+                  />
+                </div>
+              )}
 
               {canEdit ? (
                 <details className="assignment-more mt-1">
@@ -1408,17 +1418,6 @@ export function QuoteAssignments({
                         />
                       </label>
                     ) : null}
-                    {!noPay && kind !== "MOUNT" ? (
-                      <label className="text-caption text-[var(--muted)]">
-                        Коэф
-                        <PayCoefInput
-                          assignment={a}
-                          canEdit
-                          className="field mt-1"
-                          onPatch={(payCoef) => void patchAssignment(a.id, { payCoef })}
-                        />
-                      </label>
-                    ) : null}
 
                     <button
                       type="button"
@@ -1465,6 +1464,9 @@ export function QuoteAssignments({
               )}
               {kind === "MOUNT" && (
                 <th data-col="duty" data-label="М / Д" className="px-2 py-2 text-left">М / Д</th>
+              )}
+              {noPay && kind !== "MOUNT" && (
+                <th data-col="coef" data-label="Коэф" className="px-2 py-2 text-right">Коэф</th>
               )}
               {!noPay && (
                 <>
@@ -1631,6 +1633,16 @@ export function QuoteAssignments({
                         onChange={(next) =>
                           void patchAssignment(a.id, next)
                         }
+                      />
+                    </td>
+                  )}
+                  {noPay && kind !== "MOUNT" && (
+                    <td data-col="coef" className="px-2 py-2 text-right">
+                      <PayCoefInput
+                        assignment={a}
+                        canEdit={canEdit}
+                        className="field ml-auto w-[72px] text-right"
+                        onPatch={(payCoef) => void patchAssignment(a.id, { payCoef })}
                       />
                     </td>
                   )}
