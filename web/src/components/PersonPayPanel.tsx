@@ -117,6 +117,32 @@ type Sheet = {
   series?: Array<{ ym: string; label: string; accrued: number; paid: number }>;
 };
 
+type RentalLine = { id: string; amount: number; quote: { id: string } };
+
+/** Пультовая и монтаж одного мероприятия — одна строка. */
+function groupShifts(rows: Shift[], rentals: RentalLine[]) {
+  const byQuote = new Map<string, Shift[]>();
+  for (const row of rows) {
+    const list = byQuote.get(row.quote.id) ?? [];
+    list.push(row);
+    byQuote.set(row.quote.id, list);
+  }
+  return [...byQuote.entries()].map(([quoteId, parts]) => {
+    const event = parts.find((part) => part.kind !== "MOUNT") ?? parts[0]!;
+    const mount = parts.find((part) => part.kind === "MOUNT" && part.id !== event.id) ?? null;
+    const gear = rentals.filter((row) => row.quote.id === quoteId);
+    const equipment =
+      gear.length === 1 ? { id: gear[0]!.id, amount: gear[0]!.amount } : null;
+    const equipmentTotal = gear.reduce((sum, row) => sum + row.amount, 0);
+    const roles = [
+      ...new Set(parts.map((part) => part.specialty.name).filter(Boolean)),
+    ].join(", ");
+    const total =
+      parts.reduce((sum, part) => sum + employeeEventPay(part), 0) + equipmentTotal;
+    return { key: quoteId, quoteId, event, mount, equipment, roles, total };
+  });
+}
+
 function signedMoney(value: number) {
   if (value < 0) return `−${formatMoney(Math.abs(value))}`;
   return formatMoney(value);
@@ -187,15 +213,23 @@ function CoefField({
 
 function ShiftPayFields({
   row,
+  mount,
+  equipment,
   busy,
   onSave,
+  onEquipment,
 }: {
   row: Shift;
+  /** Монтажное назначение того же мероприятия, если оно отдельное. */
+  mount: Shift | null;
+  equipment: { id: string; amount: number } | null;
   busy: boolean;
   onSave: (row: Shift, patch: Record<string, number | null>) => void;
+  onEquipment: (id: string, amount: number) => void;
 }) {
-  const mountOnly = bothMountDuties(row);
-  const bothDuties = coversBothDuties(row);
+  const payRow = mount ?? row;
+  const mountOnly = !mount && bothMountDuties(row);
+  const bothDuties = coversBothDuties(payRow);
   return (
     <div className="mt-2 grid grid-cols-2 gap-2 pl-4 sm:grid-cols-4">
       <MoneyField
@@ -226,19 +260,30 @@ function ShiftPayFields({
       )}
       <MoneyField
         label="Монтаж"
-        value={row.montageAmount || ""}
+        value={payRow.montageAmount || ""}
         disabled={busy}
         onCommit={(raw) =>
-          void onSave(row, { montageAmount: Math.max(0, Number(raw) || 0) })
+          void onSave(payRow, { montageAmount: Math.max(0, Number(raw) || 0) })
         }
       />
-      {bothDuties ? (
+      {bothDuties || mount ? (
         <MoneyField
           label="Демонтаж"
-          value={row.demontageAmount || ""}
+          value={payRow.demontageAmount || ""}
           disabled={busy}
           onCommit={(raw) =>
-            void onSave(row, { demontageAmount: Math.max(0, Number(raw) || 0) })
+            void onSave(payRow, { demontageAmount: Math.max(0, Number(raw) || 0) })
+          }
+        />
+      ) : null}
+      {equipment ? (
+        <MoneyField
+          label="Оборудование"
+          title="Аренда своего оборудования на этом мероприятии"
+          value={equipment.amount || ""}
+          disabled={busy}
+          onCommit={(raw) =>
+            onEquipment(equipment.id, Math.max(0, Number(raw) || 0))
           }
         />
       ) : null}
@@ -435,6 +480,8 @@ export function PersonPayPanel({
   );
   const shifts = [...(payroll?.confirmed ?? []), ...(payroll?.pending ?? [])];
   const rentals = (payroll?.reimbursements ?? []).filter((row) => row.kind === "RENTAL");
+  const shiftGroups = groupShifts(shifts, rentals);
+  const groupedQuoteIds = new Set(shiftGroups.map((group) => group.quoteId));
   const compensations = (payroll?.reimbursements ?? []).filter(
     (row) => row.kind === "COMPENSATION",
   );
@@ -449,6 +496,26 @@ export function PersonPayPanel({
     ["ГСМ", payroll?.confirmedFuelTotal ?? 0],
   ].filter(([, value]) => Number(value) > 0);
   const chart = payroll ? payrollChartModel(payroll) : null;
+
+  async function saveEquipment(expenseId: string, amount: number) {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/payouts/timesheet", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expenseId, amount }),
+      });
+      if (!res.ok) {
+        setError("Не удалось записать оборудование");
+        return;
+      }
+      await load();
+      onChanged();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function saveShift(row: Shift, patch: Record<string, number | null>) {
     setBusy(true);
@@ -667,17 +734,14 @@ export function PersonPayPanel({
           />
         </label>
 
-        {shifts.length > 0 ? (
+        {shiftGroups.length > 0 ? (
           <section className="mt-5">
             <h3 className="text-sm font-medium">Смены</h3>
             <div className="mt-2 divide-y divide-[var(--line)]">
-              {shifts.map((row) => {
-                const open = openShifts.ids.has(row.id);
+              {shiftGroups.map((group) => {
+                const open = openShifts.ids.has(group.key);
                 return (
-                  <div
-                    key={`${row.id}:${row.rateOverride ?? ""}:${row.bonus ?? 0}:${row.montageAmount ?? 0}:${row.demontageAmount ?? 0}:${row.fuelAmount ?? 0}`}
-                    className="py-2"
-                  >
+                  <div key={group.key} className="py-2">
                     <div className="flex items-baseline gap-2">
                       <button
                         type="button"
@@ -686,8 +750,8 @@ export function PersonPayPanel({
                         onClick={() =>
                           setOpenShifts((prev) => {
                             const ids = new Set(prev.ids);
-                            if (ids.has(row.id)) ids.delete(row.id);
-                            else ids.add(row.id);
+                            if (ids.has(group.key)) ids.delete(group.key);
+                            else ids.add(group.key);
                             return { scope: prev.scope, ids };
                           })
                         }
@@ -695,28 +759,35 @@ export function PersonPayPanel({
                         <span className="flex items-baseline justify-between gap-2">
                           <span className="text-sm">
                             <span className="mr-1.5 text-[var(--muted)]">{open ? "▾" : "▸"}</span>
-                            {row.quote.eventName || "Без названия"}
+                            {group.event.quote.eventName || "Без названия"}
                           </span>
                           <span className="shrink-0 text-sm tabular-nums">
-                            {formatMoney(employeeEventPay(row))}
+                            {formatMoney(group.total)}
                           </span>
                         </span>
                         <span className="mt-0.5 block pl-4 text-xs text-[var(--muted)]">
-                          {row.quote.date || "—"} · {row.specialty.name}
+                          {group.event.quote.date || "—"} · {group.roles}
                         </span>
                       </button>
                       <Link
-                        href={`/calculations/${row.quote.id}?tab=staff#event-staff`}
+                        href={`/calculations/${group.quoteId}?tab=staff#event-staff`}
                         className="shrink-0 text-xs text-[var(--accent)]"
                       >
                         в смету
                       </Link>
                     </div>
                     <div className="pl-4">
-                      <PayNote text={row.employeeNote ?? ""} />
+                      <PayNote text={group.event.employeeNote ?? ""} />
                     </div>
                     {open ? (
-                      <ShiftPayFields row={row} busy={busy} onSave={saveShift} />
+                      <ShiftPayFields
+                        row={group.event}
+                        mount={group.mount}
+                        equipment={group.equipment}
+                        busy={busy}
+                        onSave={saveShift}
+                        onEquipment={(id, amount) => void saveEquipment(id, amount)}
+                      />
                     ) : null}
                   </div>
                 );
@@ -801,11 +872,11 @@ export function PersonPayPanel({
           </section>
         ) : null}
 
-        {rentals.length > 0 ? (
+        {rentals.some((row) => !groupedQuoteIds.has(row.quote.id)) ? (
           <section className="mt-5">
             <h3 className="text-sm font-medium">Аренда</h3>
             <ul className="mt-2 space-y-1 text-sm">
-              {rentals.map((row) => (
+              {rentals.filter((row) => !groupedQuoteIds.has(row.quote.id)).map((row) => (
                 <li key={row.id}>
                   <div className="flex justify-between gap-2">
                     <span>{row.quote.eventName || "Без названия"}</span>

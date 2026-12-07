@@ -431,6 +431,27 @@ export async function PATCH(req: NextRequest) {
       });
       return NextResponse.json({ ok: true });
     }
+    if (typeof body.expenseId === "string") {
+      const parsed = z
+        .object({
+          expenseId: z.string().min(1),
+          amount: z.number().min(0),
+        })
+        .parse(body);
+      const expense = await prisma.quoteExtraExpense.findFirst({
+        where: { id: parsed.expenseId, payeeKind: "RENTAL" },
+        select: { userId: true },
+      });
+      if (!expense?.userId) {
+        return NextResponse.json({ error: "Аренда не найдена" }, { status: 404 });
+      }
+      await assertPayeeInViewerScope(session.user.id, expense.userId);
+      await prisma.quoteExtraExpense.update({
+        where: { id: parsed.expenseId },
+        data: { amount: parsed.amount },
+      });
+      return NextResponse.json({ ok: true });
+    }
     if (body.assignmentId) {
       const parsed = paySchema.parse(body);
       const assignment = await prisma.quoteAssignment.findUnique({

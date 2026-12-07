@@ -27,6 +27,7 @@ export function QuoteTeamPane({
         <QuoteAssignments
           quoteId={quoteId}
           canEdit={canEdit}
+          hidePay
           compact
           kind="EVENT"
           zones={zones}
@@ -38,6 +39,7 @@ export function QuoteTeamPane({
         <QuoteAssignments
           quoteId={quoteId}
           canEdit={canEdit}
+          hidePay
           compact
           kind="MOUNT"
           zones={zones}
