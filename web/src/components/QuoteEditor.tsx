@@ -25,6 +25,13 @@ import { parseEventDate } from "@/lib/dates";
 import { createEditorUndo } from "@/lib/editor-undo";
 import { isStatsLifecycle } from "@/lib/lifecycle";
 import {
+  autosaveDecision,
+  createSerialQueue,
+  planSaveRevision,
+  QUOTE_CONTENT_CONFLICT_ERROR,
+  readContentRevision,
+} from "@/lib/quote-content-revision";
+import {
   rangeFromWorkingDayIndexes,
   storedWorkingDayIndexes,
   zoneDurationDays,
@@ -55,6 +62,7 @@ import {
   newId,
   pickedQty,
   priceRefreshTargets,
+  quoteDocumentSignature,
   quoteFromTemplate,
   quoteMetaFromApi,
   quotePatchPayload,
@@ -165,6 +173,8 @@ export function QuoteEditor({
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [contentConflict, setContentConflict] = useState(false);
+  const [conflictDetail, setConflictDetail] = useState("");
   const [stockIssues, setStockIssues] = useState<StockIssue[]>([]);
   const [lineNotice, setLineNotice] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -196,22 +206,50 @@ export function QuoteEditor({
   const quoteUndoRef = useRef(createEditorUndo<QuoteUndoSnap>());
   const quoteSnapRef = useRef<QuoteUndoSnap | null>(null);
   const specFlushRef = useRef<(() => Promise<boolean>) | null>(null);
+  const contentRevisionRef = useRef(0);
+  const savedSignatureRef = useRef<string | null>(null);
+  const loadedQuoteIdRef = useRef<string | null>(null);
+  const conflictRef = useRef(false);
+  const savesInFlight = useRef(0);
+  const saveQueueRef = useRef(createSerialQueue());
 
   const managers = useQuoteManagers(isManager);
   const visibleContacts = useClientContacts(meta?.clientId, setMeta);
   const templateNote = useTemplateNote();
 
   useEffect(() => {
+    let cancelled = false;
+    loadedQuoteIdRef.current = null;
+    savedSignatureRef.current = null;
     (async () => {
       const res = await fetch(`/api/quotes/${quoteId}`);
+      if (cancelled) return;
       if (!res.ok) {
-        setError("Смета не найдена");
+        setError(
+          conflictRef.current
+            ? "Не удалось загрузить смету с сервера"
+            : "Смета не найдена",
+        );
         setLoading(false);
         return;
       }
       const data: QuoteApiData = await res.json();
-      setMeta(quoteMetaFromApi(data));
+      if (cancelled) return;
+      const nextMeta = quoteMetaFromApi(data);
       const sheets = quoteSheetsFromApi(data);
+      contentRevisionRef.current = readContentRevision(data.contentRevision) ?? 0;
+      savedSignatureRef.current = quoteDocumentSignature(
+        nextMeta,
+        sheets.zones,
+        sheets.blocks,
+        canEditQuote,
+      );
+      loadedQuoteIdRef.current = quoteId;
+      conflictRef.current = false;
+      setContentConflict(false);
+      setConflictDetail("");
+      setError("");
+      setMeta(nextMeta);
       setZones(sheets.zones);
       setBlocks(sheets.blocks);
       if (reloadKey === 0) {
@@ -225,7 +263,10 @@ export function QuoteEditor({
       }
       setLoading(false);
     })();
-  }, [quoteId, reloadKey, initialZone, zoneMemoryKey]);
+    return () => {
+      cancelled = true;
+    };
+  }, [quoteId, reloadKey, initialZone, zoneMemoryKey, canEditQuote]);
 
   const loaded = meta !== null;
   useEffect(() => {
@@ -315,57 +356,127 @@ export function QuoteEditor({
   );
 
   const persist = useCallback(
-    async (
-      nextMeta: QuoteMeta,
-      nextZones: ZoneTab[],
-      nextBlocks: EditableBlock[],
-    ): Promise<boolean> => {
+    async (snapshot: {
+      meta: QuoteMeta;
+      zones: ZoneTab[];
+      blocks: EditableBlock[];
+      signature: string;
+    }): Promise<boolean> => {
+      if (conflictRef.current) return false;
       if (
         canEditQuote &&
-        isStatsLifecycle(nextMeta.lifecycle) &&
-        !nextMeta.venueId
+        isStatsLifecycle(snapshot.meta.lifecycle) &&
+        !snapshot.meta.venueId
       ) {
         setError("Выберите площадку из справочника");
-        setSaving(false);
+        if (savesInFlight.current === 0) setSaving(false);
         return false;
       }
-      setSaving(true);
-      setError("");
-      setStockIssues([]);
-      const res = await fetch(`/api/quotes/${quoteId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          quotePatchPayload(nextMeta, nextZones, nextBlocks, canEditQuote),
-        ),
+      return saveQueueRef.current.enqueue(async () => {
+        if (conflictRef.current) return false;
+        const base = contentRevisionRef.current;
+        savesInFlight.current += 1;
+        setSaving(true);
+        setError("");
+        setStockIssues([]);
+        try {
+          const res = await fetch(`/api/quotes/${quoteId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(
+              quotePatchPayload(
+                snapshot.meta,
+                snapshot.zones,
+                snapshot.blocks,
+                canEditQuote,
+                base,
+              ),
+            ),
+          });
+          const data: unknown = await res.json().catch(() => ({}));
+          const plan = planSaveRevision({
+            status: res.status,
+            body: data,
+            base,
+            conflictMessage: QUOTE_CONTENT_CONFLICT_ERROR,
+            fallbackError: "Не удалось сохранить",
+          });
+          if (plan.kind === "conflict") {
+            conflictRef.current = true;
+            setContentConflict(true);
+            setConflictDetail(plan.message);
+            setError("Конфликт сохранения");
+            return false;
+          }
+          if (plan.kind === "failed") {
+            setError(plan.message);
+            return false;
+          }
+          contentRevisionRef.current = plan.contentRevision;
+          savedSignatureRef.current = snapshot.signature;
+          setContentConflict(false);
+          setConflictDetail("");
+          // Нехватка склада не блокирует сохранение: смета уже записана,
+          // остаётся предупреждение и субаренда. Тело ответа в поля
+          // редактора не подставляем — там могут быть более новые правки.
+          const issues =
+            data &&
+            typeof data === "object" &&
+            "stockIssues" in data &&
+            Array.isArray(data.stockIssues)
+              ? data.stockIssues
+              : [];
+          setStockIssues(issues as StockIssue[]);
+          setSavedAt(new Date().toLocaleTimeString("ru-RU"));
+          return true;
+        } finally {
+          savesInFlight.current -= 1;
+          if (savesInFlight.current === 0) setSaving(false);
+        }
       });
-      setSaving(false);
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setError(
-          typeof data.error === "string" ? data.error : "Не удалось сохранить",
-        );
-        return false;
-      }
-      // Нехватка склада не блокирует сохранение: смета уже записана,
-      // остаётся предупреждение и субаренда.
-      const data = await res.json().catch(() => ({}));
-      const issues = Array.isArray(data.stockIssues) ? data.stockIssues : [];
-      setStockIssues(issues);
-      setSavedAt(new Date().toLocaleTimeString("ru-RU"));
-      return true;
     },
     [quoteId, canEditQuote],
   );
 
   useEffect(() => {
-    if (!canAutosave || !meta || loading) return;
-    if (canEditQuote && zones.length === 0) return;
-    const t = setTimeout(() => {
-      void persist(meta, zones, blocks);
+    if (!meta) return;
+    const nextSignature = quoteDocumentSignature(
+      meta,
+      zones,
+      blocks,
+      canEditQuote,
+    );
+    const decision = autosaveDecision({
+      canAutosave,
+      loading,
+      hasDocument: true,
+      holdingLoad: loadedQuoteIdRef.current !== quoteId,
+      blockedEmptyZones: canEditQuote && zones.length === 0,
+      conflict: contentConflict || conflictRef.current,
+      savedSignature: savedSignatureRef.current,
+      nextSignature,
+    });
+    if (decision === "baseline") {
+      savedSignatureRef.current = nextSignature;
+      return;
+    }
+    if (decision !== "save") return;
+    const snapshot = { meta, zones, blocks, signature: nextSignature };
+    const timer = setTimeout(() => {
+      void persist(snapshot);
     }, 800);
-    return () => clearTimeout(t);
-  }, [canAutosave, canEditQuote, meta, zones, blocks, loading, persist]);
+    return () => clearTimeout(timer);
+  }, [
+    canAutosave,
+    canEditQuote,
+    meta,
+    zones,
+    blocks,
+    loading,
+    persist,
+    quoteId,
+    contentConflict,
+  ]);
 
   useLayoutEffect(() => {
     quoteSnapRef.current = meta ? { meta, zones, blocks, activeTab } : null;
@@ -415,8 +526,19 @@ export function QuoteEditor({
   }
 
   async function saveNow() {
-    if (!meta) return;
-    await persist(meta, zones, blocks);
+    if (!meta || conflictRef.current) return;
+    await persist({
+      meta,
+      zones,
+      blocks,
+      signature: quoteDocumentSignature(meta, zones, blocks, canEditQuote),
+    });
+  }
+
+  function reloadServerVersion() {
+    conflictRef.current = true;
+    setLoading(true);
+    setReloadKey((key) => key + 1);
   }
 
   async function applyTemplateCanvas(template: QuoteTemplateChoice) {
@@ -430,7 +552,17 @@ export function QuoteEditor({
       quoteSheetShowsIdentity(next.zones.length) ? "summary" : next.zones[0].id,
     );
     goToPane("quote");
-    await persist(next.meta, next.zones, next.blocks);
+    await persist({
+      meta: next.meta,
+      zones: next.zones,
+      blocks: next.blocks,
+      signature: quoteDocumentSignature(
+        next.meta,
+        next.zones,
+        next.blocks,
+        canEditQuote,
+      ),
+    });
   }
 
   async function deleteQuote() {
@@ -849,6 +981,24 @@ export function QuoteEditor({
         }
       />
 
+      {contentConflict ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-[var(--line)] bg-[var(--panel-muted)] px-4 py-2 text-sm"
+        >
+          <p className="min-w-0 flex-1">
+            {conflictDetail || QUOTE_CONTENT_CONFLICT_ERROR}
+          </p>
+          <button
+            type="button"
+            className="shrink-0 text-sm text-[var(--accent-deep)]"
+            onClick={reloadServerVersion}
+          >
+            Загрузить с сервера
+          </button>
+        </div>
+      ) : null}
+
       <QuoteStockNotice issues={stockIssues} />
       {lineNotice ? (
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel-muted)] px-4 py-2 text-sm">
@@ -1037,7 +1187,17 @@ export function QuoteEditor({
             onBeforeQuoteSnapshot={async () => {
               if (!isManager) return true;
               if (!meta) return false;
-              return persist(meta, zones, blocks);
+              return persist({
+                meta,
+                zones,
+                blocks,
+                signature: quoteDocumentSignature(
+                  meta,
+                  zones,
+                  blocks,
+                  canEditQuote,
+                ),
+              });
             }}
             onBeforeSpecSnapshot={async () => {
               if (specFlushRef.current) return specFlushRef.current();

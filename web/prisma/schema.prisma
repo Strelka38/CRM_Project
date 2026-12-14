@@ -823,6 +823,8 @@ model Quote {
   owner           User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
+  /// Версия шапки, зон и строк. Каждое успешное сохранение документа увеличивает её на 1.
+  contentRevision Int               @default(0)
   blocks          QuoteBlock[]
   zones           QuoteZone[]
   notifications   Notification[]

@@ -19,9 +19,26 @@ const assignmentOne = readFileSync(
 
 assert.match(quotePatch, /stockWarning/);
 assert.match(quotePatch, /stockIssues/);
-assert.equal(quotePatch.includes("status: 409"), false);
 assert.equal(quotePatch.includes("buildSpecLines"), false);
 assert.equal(quotePatch.includes("writeSpecRevision"), false);
+assert.equal(quotePatch.includes("tx.quote.update("), false);
+assert.match(quotePatch, /tx\.quote\.updateMany\(/);
+assert.match(quotePatch, /contentRevision:\s*\{\s*increment:\s*1\s*\}/);
+assert.match(
+  quotePatch,
+  /contentRevision: revisionConflict\.contentRevision/,
+);
+const tx = quotePatch.indexOf("prisma.$transaction");
+const claim = quotePatch.indexOf("contentRevisionWhere(baseContentRevision)");
+const replaceBlocks = quotePatch.indexOf("quoteBlock.deleteMany");
+assert.ok(tx !== -1 && claim > tx && replaceBlocks > claim);
+assert.equal((quotePatch.match(/status: 409/g) ?? []).length, 1);
+const stock = quotePatch.lastIndexOf("validateQuoteStock");
+assert.equal(quotePatch.slice(stock, stock + 700).includes("status: 409"), false);
+assert.ok(
+  quotePatch.indexOf("baseContentRevision, ...meta") <
+    quotePatch.indexOf("forbiddenBrigadierQuotePatchKeys(Object.keys(meta))"),
+);
 
 assert.match(assignments, /status: 409/);
 assert.match(assignmentOne, /status: 409/);

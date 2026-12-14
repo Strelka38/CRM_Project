@@ -35,6 +35,12 @@ import { isEventColorId } from "@/lib/event-color";
 import { isStatsLifecycle } from "@/lib/lifecycle";
 import { QUOTE_OWNER_ROLES } from "@/lib/roles";
 import { parseZonePricing } from "@/lib/zone-pricing";
+import {
+  contentRevisionWhere,
+  interpretContentRevisionWrite,
+  zoneReplaceNeedsRevision,
+  type ContentRevisionWriteResult,
+} from "@/lib/quote-content-revision";
 
 let ensureOnce: Promise<void> | null = null;
 
@@ -147,6 +153,7 @@ const patchSchema = z.object({
   paid: z.boolean().optional(),
   paymentComment: z.string().optional(),
   forceStock: z.boolean().optional(),
+  baseContentRevision: z.number().int().nonnegative().optional(),
   zones: z.array(zoneSchema).optional(),
   blocks: z.array(blockSchema).optional(),
 });
@@ -178,7 +185,7 @@ export async function PATCH(
     }
 
     const body = patchSchema.parse(await req.json());
-    const { blocks, zones, ...meta } = body;
+    const { blocks, zones, baseContentRevision, ...meta } = body;
     delete meta.forceStock;
     if (meta.calendarOwners) {
       meta.calendarOwners = normalizeOwners(meta.calendarOwners);
@@ -377,9 +384,26 @@ export async function PATCH(
       );
     }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.quote.update({
-        where: { id },
+    if (
+      zoneReplaceNeedsRevision({
+        hasZones: zones !== undefined,
+        hasBlocks: blocks !== undefined,
+        base: baseContentRevision,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Не указана ревизия документа" },
+        { status: 400 },
+      );
+    }
+
+    const revisionConflict: ContentRevisionWriteResult = await prisma.$transaction(async (tx) => {
+      // Ревизия и замена зон/строк — одна транзакция: чужой UPDATE не проходит между ними.
+      const claimed = await tx.quote.updateMany({
+        where: {
+          id,
+          ...contentRevisionWhere(baseContentRevision),
+        },
         data: {
           ...meta,
           ...(meta.date !== undefined ? { eventDate } : {}),
@@ -388,8 +412,19 @@ export async function PATCH(
             : nextLifecycle !== "COMPLETED" && existing.lifecycle === "COMPLETED"
               ? { completedAt: null }
               : {}),
+          contentRevision: { increment: 1 },
         },
       });
+      if (claimed.count !== 1) {
+        const row = await tx.quote.findUnique({
+          where: { id },
+          select: { contentRevision: true },
+        });
+        return interpretContentRevisionWrite({
+          updatedCount: claimed.count,
+          current: row?.contentRevision ?? null,
+        });
+      }
       if (nextLifecycle === "COMPLETED") {
         await tx.quoteShare.deleteMany({ where: { quoteId: id } });
       }
@@ -541,7 +576,24 @@ export async function PATCH(
         });
       }
 
+      return { ok: true };
     });
+
+    if (!revisionConflict.ok) {
+      if (revisionConflict.status === 404) {
+        return NextResponse.json(
+          { error: revisionConflict.error },
+          { status: 404 },
+        );
+      }
+      return NextResponse.json(
+        {
+          error: revisionConflict.error,
+          contentRevision: revisionConflict.contentRevision,
+        },
+        { status: 409 },
+      );
+    }
 
     if (
       typeof meta.brief === "string" &&

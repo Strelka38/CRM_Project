@@ -74,6 +74,7 @@ export type QuoteApiData = {
   clientBrief?: unknown;
   clientBriefHidden?: unknown;
   createdAt?: string | null;
+  contentRevision?: unknown;
   zones?: ZoneTab[] | null;
   blocks: ApiBlock[];
 };
@@ -157,17 +158,21 @@ export function quoteSheetsFromApi(data: QuoteApiData): {
   return { zones, blocks: collapseKitBlocks(mapped) };
 }
 
-/** Тело PATCH: менеджер шлёт всю смету, бригадир — только свои поля. */
+/** Тело PATCH. baseContentRevision — ревизия, с которой клиент начал правку. */
 export function quotePatchPayload(
   meta: QuoteMeta,
   zones: ZoneTab[],
   blocks: EditableBlock[],
   canEditQuote: boolean,
+  baseContentRevision: number,
 ) {
   if (!canEditQuote) {
-    return Object.fromEntries(
-      BRIGADIER_QUOTE_PATCH_KEYS.map((key) => [key, meta[key]]),
-    );
+    return {
+      ...Object.fromEntries(
+        BRIGADIER_QUOTE_PATCH_KEYS.map((key) => [key, meta[key]]),
+      ),
+      baseContentRevision,
+    };
   }
   return {
     proposalNumber: meta.proposalNumber,
@@ -201,6 +206,7 @@ export function quotePatchPayload(
     brief: meta.brief,
     clientBrief: meta.clientBrief,
     clientBriefHidden: meta.clientBriefHidden,
+    baseContentRevision,
     zones: zones.map((z, i) => ({
       id: z.id,
       name: z.name,
@@ -228,6 +234,19 @@ export function quotePatchPayload(
       itemKind: parseItemKind(b.itemKind),
     })),
   };
+}
+
+/** Подпись сохраняемого документа без номера ревизии. */
+export function quoteDocumentSignature(
+  meta: QuoteMeta,
+  zones: ZoneTab[],
+  blocks: EditableBlock[],
+  canEditQuote: boolean,
+): string {
+  const { baseContentRevision: _baseContentRevision, ...document } =
+    quotePatchPayload(meta, zones, blocks, canEditQuote, 0);
+  void _baseContentRevision;
+  return JSON.stringify(document);
 }
 
 export type QuoteTemplateChoice = {
