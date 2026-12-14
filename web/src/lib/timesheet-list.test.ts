@@ -6,6 +6,7 @@ import {
   sortTimesheet,
   timesheetByLens,
   visibleTimesheet,
+  visibleFreeExpenses,
 } from "./timesheet-list";
 import { briefChanged, briefFingerprint } from "./brief-seen";
 
@@ -70,6 +71,17 @@ assert.deepEqual(
 assert.deepEqual(
   timesheetByLens(mixed, "lead", false).map((item) => item.id),
   ["shift", "owned", "task"],
+);
+
+assert.deepEqual(
+  visibleFreeExpenses(
+    [
+      { id: "closed", periodYm: "2026-11" },
+      { id: "open", periodYm: "2026-12" },
+    ],
+    new Set(["2026-11"]),
+  ).map((item) => item.id),
+  ["open"],
 );
 
 const hash = briefFingerprint("  выезд в 9  ");

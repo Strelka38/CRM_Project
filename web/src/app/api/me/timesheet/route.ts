@@ -17,7 +17,7 @@ import { calendarDayLabel, calendarDayYm } from "@/lib/task-timesheet";
 import { briefChanged, briefFingerprint } from "@/lib/brief-seen";
 import { recordTimesheetRead } from "@/lib/user-activity";
 import { timesheetItemTitle } from "@/lib/user-activity-status";
-import { irkutskDayKey } from "@/lib/timesheet-list";
+import { irkutskDayKey, visibleFreeExpenses } from "@/lib/timesheet-list";
 import { parseEventDate } from "@/lib/dates";
 
 function ymOf(date: Date | null): string {
@@ -489,20 +489,23 @@ export async function GET() {
 
     const unseen = [...events, ...tasks].filter((e) => !e.seen && !e.locked).length;
     const carry = closes.find((c) => c.closedAt)?.debtAmount ?? 0;
-    const freeExpenses = (
-      await prisma.timesheetExpenseEntry.findMany({
-        where: { userId, kind: "FREE" },
-        orderBy: { createdAt: "desc" },
-      })
-    ).map((row) => ({
-      id: row.id,
-      amount: row.amount,
-      comment: row.comment,
-      createdAt: row.createdAt.toISOString(),
-      periodYm: irkutskDayKey(row.createdAt).slice(0, 7),
-      cancelledAt: row.cancelledAt?.toISOString() ?? null,
-      cancelComment: row.cancelComment,
-    }));
+    const freeExpenses = visibleFreeExpenses(
+      (
+        await prisma.timesheetExpenseEntry.findMany({
+          where: { userId, kind: "FREE" },
+          orderBy: { createdAt: "desc" },
+        })
+      ).map((row) => ({
+        id: row.id,
+        amount: row.amount,
+        comment: row.comment,
+        createdAt: row.createdAt.toISOString(),
+        periodYm: irkutskDayKey(row.createdAt).slice(0, 7),
+        cancelledAt: row.cancelledAt?.toISOString() ?? null,
+        cancelComment: row.cancelComment,
+      })),
+      closed,
+    );
     return NextResponse.json({
       events,
       tasks,

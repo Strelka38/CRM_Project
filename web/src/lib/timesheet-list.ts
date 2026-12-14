@@ -10,6 +10,10 @@ export type TimesheetListItem = {
   createdAt: string;
 };
 
+export type FreeExpenseListItem = {
+  periodYm: string;
+};
+
 export function irkutskDayKey(date: Date): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Irkutsk",
@@ -101,4 +105,11 @@ export function sortTimesheet<T extends TimesheetListItem>(
       a.dayKey.localeCompare(b.dayKey) || a.createdAt.localeCompare(b.createdAt),
   );
   return copy;
+}
+
+export function visibleFreeExpenses<T extends FreeExpenseListItem>(
+  items: T[],
+  closedMonths: ReadonlySet<string>,
+): T[] {
+  return items.filter((item) => !closedMonths.has(item.periodYm));
 }
