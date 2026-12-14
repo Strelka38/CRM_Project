@@ -804,7 +804,12 @@ export function SpecEditor({
     specUndoRef.current.capture({ derived, extras, overrides, lineOrder }, gesture);
   }
 
-  function undoSpec() {
+  const markDirty = useCallback(() => {
+    dirtyRef.current = true;
+    editEpochRef.current += 1;
+  }, []);
+
+  const undoSpec = useCallback(() => {
     const prev = specUndoRef.current.undo();
     if (!prev) return false;
     setDerived(prev.derived);
@@ -813,7 +818,7 @@ export function SpecEditor({
     setLineOrder(prev.lineOrder);
     markDirty();
     return true;
-  }
+  }, [markDirty]);
 
   useEffect(() => {
     if (!hotkeys || !canEdit) return;
@@ -823,12 +828,7 @@ export function SpecEditor({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [hotkeys, canEdit, importOpen, derived, extras, overrides, lineOrder]);
-
-  function markDirty() {
-    dirtyRef.current = true;
-    editEpochRef.current += 1;
-  }
+  }, [hotkeys, canEdit, importOpen, undoSpec]);
 
   function updateLineOrder(next: string[]) {
     rememberSpec();
