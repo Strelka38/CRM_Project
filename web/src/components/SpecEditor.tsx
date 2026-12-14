@@ -43,7 +43,13 @@ import { IconEye, IconEyeOff } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { CATALOG_OWNERS, ownerShorts } from "@/lib/catalog-owner";
 import { omitEmptyDerivedSections } from "@/lib/spec-build";
+import { createSerialQueue } from "@/lib/quote-content-revision";
 import { createEditorUndo, isUndoHotkey } from "@/lib/editor-undo";
+import {
+  planSpecSave,
+  readSpecRevisionId,
+  SPEC_REVISION_CONFLICT_ERROR,
+} from "@/lib/spec-save";
 import { appendOccupancyParams } from "@/lib/quote-schedule";
 import { reorderBlocksByDrop } from "@/lib/quote-block-groups";
 import {
@@ -183,6 +189,7 @@ export function SpecEditor({
   embedded = false,
   hotkeys = true,
   flushRef,
+  headRef,
 }: {
   quoteId: string;
   isManager?: boolean;
@@ -190,6 +197,9 @@ export function SpecEditor({
   embedded?: boolean;
   hotkeys?: boolean;
   flushRef?: MutableRefObject<(() => Promise<boolean>) | null>;
+  headRef?: MutableRefObject<
+    ((copiedSpecRevisionId: string, specRevisionId: string) => void) | null
+  >;
 }) {
   const back = useReturnTo(
     isManager
@@ -253,6 +263,14 @@ export function SpecEditor({
     };
   } | null>(null);
   const dirtyRef = useRef(false);
+  const specRevisionRef = useRef<string | null>(null);
+  const editEpochRef = useRef(0);
+  const sessionRef = useRef(0);
+  const conflictRef = useRef(false);
+  const saveQueueRef = useRef(createSerialQueue());
+  const savesInFlight = useRef(0);
+  const [specConflict, setSpecConflict] = useState(false);
+  const [conflictDetail, setConflictDetail] = useState("");
   const lineOrderRef = useRef<string[]>([]);
   const tableRef = useRef<HTMLDivElement>(null);
   const specSplitRef = useRef<HTMLDivElement>(null);
@@ -377,11 +395,12 @@ export function SpecEditor({
           }))
         : [],
     );
+    specRevisionRef.current = readSpecRevisionId(data.specRevisionId);
     dirtyRef.current = false;
   }, []);
 
   const applySpecResponse = useCallback(
-    async (res: Response, silent: boolean) => {
+    async (res: Response, silent: boolean): Promise<boolean> => {
       try {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -393,12 +412,14 @@ export function SpecEditor({
                 ? "Смета не найдена или нет доступа"
                 : `Ошибка загрузки спецификации (${res.status})`,
           );
-          return;
+          return false;
         }
         applyPayload(data);
+        return true;
       } catch {
         if (!silent) setMeta(null);
         setError("Не удалось связаться с сервером");
+        return false;
       } finally {
         if (!silent) setLoading(false);
       }
@@ -413,7 +434,7 @@ export function SpecEditor({
   }, []);
 
   const load = useCallback(
-    async (opts?: { silent?: boolean }) => {
+    async (opts?: { silent?: boolean }): Promise<boolean> => {
       const silent = Boolean(opts?.silent);
       if (!silent) setLoading(true);
       setError("");
@@ -422,9 +443,9 @@ export function SpecEditor({
         res = await fetch(`/api/quotes/${quoteId}/spec`);
       } catch {
         failSpecRequest(silent);
-        return;
+        return false;
       }
-      await applySpecResponse(res, silent);
+      return applySpecResponse(res, silent);
     },
     [quoteId, applySpecResponse, failSpecRequest],
   );
@@ -449,55 +470,128 @@ export function SpecEditor({
       nextExtras: EditableExtra[],
       nextOrder: string[],
     ): Promise<boolean> => {
-      if (!canEdit || !dirtyRef.current) return true;
-      setSaving(true);
-      setError("");
-      const res = await fetch(`/api/quotes/${quoteId}/spec`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          overrides: nextOverrides,
-          extras: nextExtras.map((e, i) => ({
-            id: e.id,
-            type: e.type,
-            sortOrder: i,
-            zoneId: e.zoneId ?? null,
-            zoneName: e.zoneName ?? null,
-            zoneSortOrder: e.zoneSortOrder ?? null,
-            zoneActive: e.zoneActive !== false,
-            title: e.title ?? null,
-            name: e.name ?? null,
-            qty: e.qty ?? 0,
-            comment: e.comment ?? "",
-            hidden: Boolean(e.hidden),
-            catalogItemId: e.catalogItemId ?? null,
-            ownerLabel: e.ownerLabel ?? "",
-          })),
-          lineOrder: nextOrder,
-          ownerLabels: [
-            ...derived.map((line) => ({
-              key: line.key,
-              ownerLabel: line.ownerLabel ?? "",
-            })),
-            ...nextExtras.map((extra) => ({
-              key: extra.key,
-              ownerLabel: extra.ownerLabel ?? "",
-            })),
-          ],
-        }),
+      const sessionAtSend = sessionRef.current;
+      const epochAtSend = editEpochRef.current;
+      return saveQueueRef.current.enqueue(async () => {
+        if (conflictRef.current || sessionRef.current !== sessionAtSend) {
+          return false;
+        }
+        if (!canEdit || !dirtyRef.current) return true;
+        savesInFlight.current += 1;
+        setSaving(true);
+        setError("");
+        try {
+          let res: Response;
+          try {
+            res = await fetch(`/api/quotes/${quoteId}/spec`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                overrides: nextOverrides,
+                extras: nextExtras.map((e, i) => ({
+                  id: e.id,
+                  type: e.type,
+                  sortOrder: i,
+                  zoneId: e.zoneId ?? null,
+                  zoneName: e.zoneName ?? null,
+                  zoneSortOrder: e.zoneSortOrder ?? null,
+                  zoneActive: e.zoneActive !== false,
+                  title: e.title ?? null,
+                  name: e.name ?? null,
+                  qty: e.qty ?? 0,
+                  comment: e.comment ?? "",
+                  hidden: Boolean(e.hidden),
+                  catalogItemId: e.catalogItemId ?? null,
+                  ownerLabel: e.ownerLabel ?? "",
+                })),
+                lineOrder: nextOrder,
+                baseSpecRevisionId: specRevisionRef.current,
+                ownerLabels: [
+                  ...derived.map((line) => ({
+                    key: line.key,
+                    ownerLabel: line.ownerLabel ?? "",
+                  })),
+                  ...nextExtras.map((extra) => ({
+                    key: extra.key,
+                    ownerLabel: extra.ownerLabel ?? "",
+                  })),
+                ],
+              }),
+            });
+          } catch {
+            setError("Не удалось сохранить");
+            return false;
+          }
+          if (sessionRef.current !== sessionAtSend) return false;
+          const data: unknown = await res.json().catch(() => ({}));
+          const plan = planSpecSave({
+            status: res.status,
+            body: data,
+            epochAtSend,
+            epochNow: editEpochRef.current,
+            conflictMessage: SPEC_REVISION_CONFLICT_ERROR,
+            fallbackError: "Не удалось сохранить",
+          });
+          if (plan.kind === "conflict") {
+            conflictRef.current = true;
+            setSpecConflict(true);
+            setConflictDetail(plan.message);
+            setError("Конфликт сохранения");
+            return false;
+          }
+          if (plan.kind === "failed") {
+            setError(plan.message);
+            return false;
+          }
+          if (plan.specRevisionId) specRevisionRef.current = plan.specRevisionId;
+          if (
+            plan.kind === "apply" &&
+            data &&
+            typeof data === "object"
+          ) {
+            applyPayload(data as Record<string, unknown>);
+          }
+          setSavedAt(new Date().toLocaleTimeString("ru-RU"));
+          return true;
+        } finally {
+          savesInFlight.current -= 1;
+          if (savesInFlight.current === 0) setSaving(false);
+        }
       });
-      setSaving(false);
-      if (!res.ok) {
-        setError("Не удалось сохранить");
-        return false;
-      }
-      const data = await res.json().catch(() => null);
-      if (data) applyPayload(data);
-      setSavedAt(new Date().toLocaleTimeString("ru-RU"));
-      return true;
     },
     [canEdit, quoteId, applyPayload, derived],
   );
+
+  async function reloadFromServer() {
+    const session = ++sessionRef.current;
+    conflictRef.current = true;
+    await saveQueueRef.current.enqueue(async () => undefined);
+    if (sessionRef.current !== session) return;
+    setError("");
+    const ok = await load({ silent: true });
+    if (!ok) return;
+    conflictRef.current = false;
+    setSpecConflict(false);
+    setConflictDetail("");
+  }
+
+  useEffect(() => {
+    if (!headRef) return;
+    headRef.current = (copiedId, nextId) => {
+      if (conflictRef.current) return;
+      if (!nextId || specRevisionRef.current !== copiedId) {
+        conflictRef.current = true;
+        setSpecConflict(true);
+        setConflictDetail(SPEC_REVISION_CONFLICT_ERROR);
+        setError("Конфликт сохранения");
+        return;
+      }
+      specRevisionRef.current = nextId;
+    };
+    return () => {
+      headRef.current = null;
+    };
+  }, [headRef]);
 
   async function openImportPreview() {
     if (!canEdit) return;
@@ -553,12 +647,14 @@ export function SpecEditor({
   }
 
   useEffect(() => {
-    if (loading || !canEdit || !dirtyRef.current) return;
+    if (loading || !canEdit || specConflict || conflictRef.current || !dirtyRef.current) {
+      return;
+    }
     const t = setTimeout(() => {
       void persist(overrides, extras, lineOrder);
     }, 800);
     return () => clearTimeout(t);
-  }, [overrides, extras, lineOrder, derived, loading, canEdit, persist]);
+  }, [overrides, extras, lineOrder, derived, loading, canEdit, persist, specConflict]);
 
   useEffect(() => {
     if (!flushRef) return;
@@ -715,7 +811,7 @@ export function SpecEditor({
     setExtras(prev.extras);
     setOverrides(prev.overrides);
     setLineOrder(prev.lineOrder);
-    dirtyRef.current = true;
+    markDirty();
     return true;
   }
 
@@ -731,6 +827,7 @@ export function SpecEditor({
 
   function markDirty() {
     dirtyRef.current = true;
+    editEpochRef.current += 1;
   }
 
   function updateLineOrder(next: string[]) {
@@ -1277,6 +1374,23 @@ export function SpecEditor({
 
   return (
     <div className={embedded ? "flex flex-col gap-2" : "flex w-full min-w-0 flex-col gap-6 px-3 py-4 md:px-4"}>
+      {specConflict ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-[var(--line)] bg-[var(--panel-muted)] px-4 py-2 text-sm"
+        >
+          <p className="min-w-0 flex-1">
+            {conflictDetail || SPEC_REVISION_CONFLICT_ERROR}
+          </p>
+          <button
+            type="button"
+            className="shrink-0 text-sm text-[var(--accent-deep)]"
+            onClick={() => void reloadFromServer()}
+          >
+            Загрузить с сервера
+          </button>
+        </div>
+      ) : null}
       {!embedded && (
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--line)] pb-4">
         <div>

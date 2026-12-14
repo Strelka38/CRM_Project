@@ -206,6 +206,9 @@ export function QuoteEditor({
   const quoteUndoRef = useRef(createEditorUndo<QuoteUndoSnap>());
   const quoteSnapRef = useRef<QuoteUndoSnap | null>(null);
   const specFlushRef = useRef<(() => Promise<boolean>) | null>(null);
+  const specHeadRef = useRef<
+    ((copiedSpecRevisionId: string, specRevisionId: string) => void) | null
+  >(null);
   const contentRevisionRef = useRef(0);
   const savedSignatureRef = useRef<string | null>(null);
   const loadedQuoteIdRef = useRef<string | null>(null);
@@ -1172,6 +1175,7 @@ export function QuoteEditor({
               embedded
               hotkeys={editorPane === "spec"}
               flushRef={specFlushRef}
+              headRef={specHeadRef}
             />
           ) : (
             <SpecPdfPreview quoteId={quoteId} />
@@ -1183,7 +1187,9 @@ export function QuoteEditor({
         <div className={editorPane === "history" ? "" : "hidden"}>
           <QuoteHistoryPanel
             quoteId={quoteId}
+            contentRevision={() => contentRevisionRef.current}
             onRestored={() => setReloadKey((k) => k + 1)}
+            onSpecHead={(copied, next) => specHeadRef.current?.(copied, next)}
             onBeforeQuoteSnapshot={async () => {
               if (!isManager) return true;
               if (!meta) return false;

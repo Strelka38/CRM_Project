@@ -7,8 +7,10 @@ import { snapshotIdsToPrune, MAX_SPEC_SNAPSHOTS } from "@/lib/quote-history";
 export { MAX_SPEC_SNAPSHOTS };
 export const MAX_UNTITLED_SPEC_REVISIONS = 1;
 
-export async function latestSpecRevision(quoteId: string) {
-  return prisma.specRevision.findFirst({
+export type SpecDb = Prisma.TransactionClient | typeof prisma;
+
+export async function latestSpecRevision(quoteId: string, db: SpecDb = prisma) {
+  return db.specRevision.findFirst({
     where: { quoteId },
     orderBy: { createdAt: "desc" },
   });
@@ -26,14 +28,14 @@ export function specRevisionIdsToPrune(
   ];
 }
 
-export async function pruneSpecRevisions(quoteId: string) {
+export async function pruneSpecRevisions(quoteId: string, db: SpecDb = prisma) {
   const [named, untitled] = await Promise.all([
-    prisma.specRevision.findMany({
+    db.specRevision.findMany({
       where: { quoteId, NOT: { title: "" } },
       orderBy: { createdAt: "desc" },
       select: { id: true },
     }),
-    prisma.specRevision.findMany({
+    db.specRevision.findMany({
       where: { quoteId, title: "" },
       orderBy: { createdAt: "desc" },
       select: { id: true },
@@ -44,7 +46,7 @@ export async function pruneSpecRevisions(quoteId: string) {
     untitled.map((s) => s.id),
   );
   if (dropIds.length === 0) return;
-  await prisma.specRevision.deleteMany({ where: { id: { in: dropIds } } });
+  await db.specRevision.deleteMany({ where: { id: { in: dropIds } } });
 }
 
 export async function writeSpecRevision(
@@ -53,8 +55,9 @@ export async function writeSpecRevision(
   createdById: string | null,
   note?: string,
   title = "",
+  db: SpecDb = prisma,
 ) {
-  const created = await prisma.specRevision.create({
+  const created = await db.specRevision.create({
     data: {
       quoteId,
       createdById,
@@ -63,7 +66,7 @@ export async function writeSpecRevision(
       lines: specLinesToJson(lines) as Prisma.InputJsonValue,
     },
   });
-  await pruneSpecRevisions(quoteId);
+  await pruneSpecRevisions(quoteId, db);
   return created;
 }
 

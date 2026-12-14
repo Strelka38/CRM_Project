@@ -338,6 +338,7 @@ export type QuoteSnapshotPatch = {
     workingDayIndexes?: number[];
   }>;
   blocks: Array<{
+    id: string;
     type: "SECTION" | "ITEM" | "NOTE" | "KIT_HEADER";
     sortOrder: number;
     title: string | null;
@@ -396,13 +397,14 @@ export function snapshotToQuotePatch(
       name: z.name,
       sortOrder: z.sortOrder,
       active: z.active !== false,
-      workingDayIndexes: Array.isArray(z.workingDayIndexes)
-        ? z.workingDayIndexes
-        : [],
+      ...(Array.isArray(z.workingDayIndexes)
+        ? { workingDayIndexes: z.workingDayIndexes }
+        : {}),
     })),
     blocks: payload.blocks
       .filter((b) => SNAPSHOT_BLOCK_TYPES.has(String(b.type)))
       .map((b) => ({
+        id: typeof b.id === "string" ? b.id : "",
         type: b.type as QuoteSnapshotPatch["blocks"][number]["type"],
         sortOrder: b.sortOrder,
         title: b.title,

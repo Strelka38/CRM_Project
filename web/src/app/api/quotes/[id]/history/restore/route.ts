@@ -4,7 +4,16 @@ import { prisma } from "@/lib/db";
 import { parseEventDate } from "@/lib/dates";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { getAccessibleQuote } from "@/lib/quote-access";
+import {
+  storedWorkingDayIndexes,
+  workingDayCount,
+} from "@/lib/quote-assignment-days";
 import { toPrismaDayMode } from "@/lib/quote-calc";
+import {
+  contentRevisionWhere,
+  interpretContentRevisionWrite,
+  lockQuoteRow,
+} from "@/lib/quote-content-revision";
 import { parseItemKind } from "@/lib/quote-defaults";
 import {
   isQuoteSnapshotPayload,
@@ -30,6 +39,7 @@ function ensureSchemaOnce() {
 const bodySchema = z.object({
   snapshotId: z.string().min(1),
   kind: z.enum(["quote", "spec"]).default("quote"),
+  baseContentRevision: z.number().int().nonnegative().optional(),
 });
 
 export async function POST(
@@ -50,7 +60,9 @@ export async function POST(
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    const { snapshotId, kind } = bodySchema.parse(await req.json());
+    const { snapshotId, kind, baseContentRevision } = bodySchema.parse(
+      await req.json(),
+    );
 
     if (kind === "spec") {
       const snap = await prisma.specRevision.findFirst({
@@ -69,17 +81,26 @@ export async function POST(
           { status: 400 },
         );
       }
-      await writeSpecRevision(
-        id,
-        lines,
-        session.user.id,
-        snap.title.trim() ? `restore:${snap.title.trim()}` : "restore",
-        "",
-      );
-      await prisma.quote.update({
-        where: { id },
-        data: { specLineOrder: lines.map((l) => l.key) },
+      const restored = await prisma.$transaction(async (tx) => {
+        const locked = await lockQuoteRow(tx, id);
+        if (!locked) return false;
+        await writeSpecRevision(
+          id,
+          lines,
+          session.user.id,
+          snap.title.trim() ? `restore:${snap.title.trim()}` : "restore",
+          "",
+          tx,
+        );
+        await tx.quote.update({
+          where: { id },
+          data: { specLineOrder: lines.map((l) => l.key) },
+        });
+        return true;
       });
+      if (!restored) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
       return NextResponse.json({ ok: true, kind: "spec" });
     }
     const snap = await prisma.quoteSnapshot.findFirst({
@@ -116,10 +137,22 @@ export async function POST(
       ? parsedLife.data
       : existing.lifecycle;
     const eventDate = parseEventDate(patch.date);
+    if (typeof baseContentRevision !== "number") {
+      return NextResponse.json(
+        { error: "Не указана ревизия документа" },
+        { status: 400 },
+      );
+    }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.quote.update({
-        where: { id },
+    const restored = await prisma.$transaction(async (tx) => {
+      const locked = await lockQuoteRow(tx, id);
+      if (!locked) return { kind: "missing" as const };
+
+      const claimed = await tx.quote.updateMany({
+        where: {
+          id,
+          ...contentRevisionWhere(baseContentRevision),
+        },
         data: {
           proposalNumber: patch.proposalNumber,
           eventName: patch.eventName,
@@ -147,16 +180,59 @@ export async function POST(
           brief: patch.brief,
           discountPercent: patch.discountPercent,
           lifecycle,
+          contentRevision: { increment: 1 },
         },
       });
+      if (claimed.count !== 1) {
+        const row = await tx.quote.findUnique({
+          where: { id },
+          select: { contentRevision: true },
+        });
+        const interpreted = interpretContentRevisionWrite({
+          updatedCount: claimed.count,
+          current: row?.contentRevision ?? null,
+        });
+        if (!interpreted.ok && interpreted.status === 409) {
+          return {
+            kind: "conflict" as const,
+            error: interpreted.error,
+            contentRevision: interpreted.contentRevision,
+          };
+        }
+        return { kind: "missing" as const };
+      }
 
+      // id строк сохраняем: калькуляция держит закуп и владельцев по blockId.
+      // Сами overrides калькуляции не трогаем.
+      let keepBlockIds: string[] = [];
+      if (patch.blocks.length > 0) {
+        const incoming = [
+          ...new Set(
+            patch.blocks
+              .map((b) => b.id.trim())
+              .filter((blockId) => blockId.length > 0),
+          ),
+        ];
+        if (incoming.length > 0) {
+          const foreign = await tx.quoteBlock.findMany({
+            where: { id: { in: incoming }, NOT: { quoteId: id } },
+            select: { id: true },
+          });
+          const foreignIds = new Set(foreign.map((row) => row.id));
+          keepBlockIds = incoming.filter((blockId) => !foreignIds.has(blockId));
+        }
+      }
       await tx.quoteBlock.deleteMany({ where: { quoteId: id } });
 
       const keepIds = patch.zones.map((z) => z.id);
       await tx.quoteZone.deleteMany({
         where: { quoteId: id, id: { notIn: keepIds } },
       });
+      const eventDays = workingDayCount(patch.durationDays);
       for (const z of patch.zones) {
+        const workingDayIndexes = Array.isArray(z.workingDayIndexes)
+          ? storedWorkingDayIndexes(z.workingDayIndexes, eventDays)
+          : undefined;
         await tx.quoteZone.upsert({
           where: { id: z.id },
           create: {
@@ -165,33 +241,46 @@ export async function POST(
             name: z.name,
             sortOrder: z.sortOrder,
             active: z.active,
+            ...(workingDayIndexes !== undefined ? { workingDayIndexes } : {}),
           },
           update: {
             name: z.name,
             sortOrder: z.sortOrder,
             active: z.active,
+            ...(workingDayIndexes !== undefined ? { workingDayIndexes } : {}),
           },
         });
       }
 
+      const keepBlockIdSet = new Set(keepBlockIds);
       if (patch.blocks.length > 0) {
+        const seenIds = new Set<string>();
         await tx.quoteBlock.createMany({
-          data: patch.blocks.map((b, index) => ({
-            quoteId: id,
-            zoneId: b.zoneId,
-            type: b.type,
-            sortOrder: b.sortOrder ?? index,
-            title: b.title,
-            name: b.name,
-            qty: b.qty,
-            unitPrice: b.unitPrice,
-            cashlessOverride: b.cashlessOverride,
-            dayMode: toPrismaDayMode(b.dayMode),
-            dayCoefOverride: b.dayCoefOverride,
-            catalogItemId: b.catalogItemId,
-            kitId: b.kitId,
-            itemKind: parseItemKind(b.itemKind),
-          })),
+          data: patch.blocks.map((b, index) => {
+            const raw = b.id.trim();
+            const blockId =
+              raw && keepBlockIdSet.has(raw) && !seenIds.has(raw)
+                ? raw
+                : undefined;
+            if (blockId) seenIds.add(blockId);
+            return {
+              ...(blockId ? { id: blockId } : {}),
+              quoteId: id,
+              zoneId: b.zoneId,
+              type: b.type,
+              sortOrder: b.sortOrder ?? index,
+              title: b.title,
+              name: b.name,
+              qty: b.qty,
+              unitPrice: b.unitPrice,
+              cashlessOverride: b.cashlessOverride,
+              dayMode: toPrismaDayMode(b.dayMode),
+              dayCoefOverride: b.dayCoefOverride,
+              catalogItemId: b.catalogItemId,
+              kitId: b.kitId,
+              itemKind: parseItemKind(b.itemKind),
+            };
+          }),
         });
       }
 
@@ -206,7 +295,18 @@ export async function POST(
           diff: { snapshotId: snap.id, title: snap.title },
         },
       });
+      return { kind: "ok" as const };
     });
+
+    if (restored.kind === "missing") {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+    if (restored.kind === "conflict") {
+      return NextResponse.json(
+        { error: restored.error, contentRevision: restored.contentRevision },
+        { status: 409 },
+      );
+    }
 
     if (briefTextsDiffer(existing.brief, patch.brief)) {
       scheduleBriefTelegram(id, session.user.id);

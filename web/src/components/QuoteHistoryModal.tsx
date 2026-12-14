@@ -128,14 +128,18 @@ function SnapshotColumn({
 
 export function QuoteHistoryPanel({
   quoteId,
+  contentRevision,
   onRestored,
   onBeforeQuoteSnapshot,
   onBeforeSpecSnapshot,
+  onSpecHead,
 }: {
   quoteId: string;
+  contentRevision: () => number;
   onRestored: (kind: "quote" | "spec") => void;
   onBeforeQuoteSnapshot?: () => Promise<boolean | void>;
   onBeforeSpecSnapshot?: () => Promise<boolean | void>;
+  onSpecHead?: (copiedSpecRevisionId: string, specRevisionId: string) => void;
 }) {
   const confirm = useConfirm();
   const [quoteSnaps, setQuoteSnaps] = useState<SnapshotRow[]>([]);
@@ -197,13 +201,21 @@ export function QuoteHistoryPanel({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: name, kind }),
     });
+    const data = await res.json().catch(() => ({}));
     setSavingKind(null);
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
       setError(
         typeof data.error === "string" ? data.error : "Не удалось сохранить снимок",
       );
       return;
+    }
+    if (kind === "spec") {
+      onSpecHead?.(
+        typeof data.copiedSpecRevisionId === "string"
+          ? data.copiedSpecRevisionId
+          : "",
+        typeof data.specRevisionId === "string" ? data.specRevisionId : "",
+      );
     }
     if (kind === "quote") setQuoteTitle("");
     else setSpecTitle("");
@@ -227,7 +239,13 @@ export function QuoteHistoryPanel({
     const res = await fetch(`/api/quotes/${quoteId}/history/restore`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ snapshotId: id, kind }),
+      body: JSON.stringify({
+        snapshotId: id,
+        kind,
+        ...(kind === "quote"
+          ? { baseContentRevision: contentRevision() }
+          : {}),
+      }),
     });
     setBusyId(null);
     if (!res.ok) {

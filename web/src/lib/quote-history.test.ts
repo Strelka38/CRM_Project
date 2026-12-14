@@ -44,7 +44,7 @@ const payload = buildQuoteSnapshotPayload({
   discountPercent: 0,
   lifecycle: "CALCULATED",
   zones: [
-    { id: "z1", name: "Звук", sortOrder: 0, active: true },
+    { id: "z1", name: "Звук", sortOrder: 0, active: true, workingDayIndexes: [1, 3] },
     { id: "z2", name: "Свет", sortOrder: 1 },
   ],
   blocks: [
@@ -60,6 +60,9 @@ const payload = buildQuoteSnapshotPayload({
   ],
 });
 assert.equal(payload.zones[1].active, true);
+assert.deepEqual(payload.zones[0].workingDayIndexes, [1, 3]);
+assert.deepEqual(payload.zones[1].workingDayIndexes, []);
+assert.equal(payload.blocks[0].id, "b1");
 assert.equal(payload.blocks[0].qty, 2);
 assert.equal(payload.meta.proposalNumber, "91");
 assert.equal(payload.meta.requestContact, "@client · +7 900 000-00-00");
@@ -91,7 +94,25 @@ assert.equal(isQuoteSnapshotPayload({}), false);
 const patch = snapshotToQuotePatch(payload);
 assert.equal(patch.zones.length, 2);
 assert.equal(patch.blocks[0].zoneId, "z1");
+assert.equal(patch.blocks[0].id, "b1");
+assert.deepEqual(patch.zones[0].workingDayIndexes, [1, 3]);
+assert.deepEqual(patch.zones[1].workingDayIndexes, []);
 assert.equal(patch.requestContact, "@client · +7 900 000-00-00");
 assert.equal(patch.eventName, "Тест");
+
+const legacy = snapshotToQuotePatch({
+  ...payload,
+  zones: [{ id: "z9", name: "Старая", sortOrder: 0, active: true }],
+  blocks: [{ ...payload.blocks[0], id: "keep-me" }],
+});
+assert.equal(legacy.zones[0].workingDayIndexes, undefined);
+assert.equal(legacy.blocks[0].id, "keep-me");
+assert.equal(
+  snapshotToQuotePatch({
+    ...payload,
+    blocks: [{ ...payload.blocks[0], id: "" }],
+  }).blocks[0].id,
+  "",
+);
 
 console.log("quote-history.test.ts: ok");

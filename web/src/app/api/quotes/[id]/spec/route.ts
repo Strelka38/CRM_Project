@@ -16,12 +16,18 @@ import {
   sanitizeSpecLineOrder,
   type SpecLine,
 } from "@/lib/spec-build";
+import { lockQuoteRow } from "@/lib/quote-content-revision";
 import {
   latestSpecRevision,
   linesFromRevision,
   writeSpecRevision,
+  type SpecDb,
 } from "@/lib/spec-revision";
 import { specLinesFromRevisionOrDerived } from "@/lib/spec-merge";
+import {
+  SPEC_REVISION_CONFLICT_ERROR,
+  specRevisionMatches,
+} from "@/lib/spec-save";
 import {
   canEditSpec,
   requireSession,
@@ -57,6 +63,7 @@ const patchSchema = z.object({
   overrides: z.array(overrideSchema),
   extras: z.array(extraSchema),
   lineOrder: z.array(z.string()).optional(),
+  baseSpecRevisionId: z.string().min(1).nullable(),
   ownerLabels: z
     .array(
       z.object({
@@ -67,8 +74,8 @@ const patchSchema = z.object({
     .optional(),
 });
 
-async function loadAssignments(quoteId: string) {
-  const rows = await prisma.quoteAssignment.findMany({
+async function loadAssignments(quoteId: string, db: SpecDb = prisma) {
+  const rows = await db.quoteAssignment.findMany({
     where: { quoteId },
     orderBy: [{ createdAt: "asc" }],
     select: {
@@ -120,7 +127,10 @@ async function loadAssignments(quoteId: string) {
   });
 }
 
-async function enrichOwnerLabels(lines: SpecLine[]): Promise<SpecLine[]> {
+async function enrichOwnerLabels(
+  lines: SpecLine[],
+  db: SpecDb = prisma,
+): Promise<SpecLine[]> {
   const ids = [
     ...new Set(
       lines
@@ -134,7 +144,7 @@ async function enrichOwnerLabels(lines: SpecLine[]): Promise<SpecLine[]> {
       ownerLabel: l.ownerLabel ?? "—",
     }));
   }
-  const items = await prisma.catalogItem.findMany({
+  const items = await db.catalogItem.findMany({
     where: { id: { in: ids } },
     select: { id: true, owners: true },
   });
@@ -149,8 +159,8 @@ async function enrichOwnerLabels(lines: SpecLine[]): Promise<SpecLine[]> {
   }));
 }
 
-async function loadSpecPayload(id: string) {
-  const quote = await prisma.quote.findUnique({
+async function loadSpecPayload(id: string, db: SpecDb = prisma) {
+  const quote = await db.quote.findUnique({
     where: { id },
     select: {
       id: true,
@@ -182,13 +192,13 @@ async function loadSpecPayload(id: string) {
   if (!quote) return null;
 
   const [specOverrides, specExtras, assignments, revision] = await Promise.all([
-    prisma.specOverride.findMany({ where: { quoteId: id } }),
-    prisma.specExtraBlock.findMany({
+    db.specOverride.findMany({ where: { quoteId: id } }),
+    db.specExtraBlock.findMany({
       where: { quoteId: id },
       orderBy: { sortOrder: "asc" },
     }),
-    loadAssignments(id),
-    latestSpecRevision(id),
+    loadAssignments(id, db),
+    latestSpecRevision(id, db),
   ]);
 
   let built: SpecLine[];
@@ -212,7 +222,7 @@ async function loadSpecPayload(id: string) {
     );
     const staleIds = pruneStaleOverrideKeys(built, specOverrides);
     if (staleIds.length > 0) {
-      await prisma.specOverride.deleteMany({
+      await db.specOverride.deleteMany({
         where: { id: { in: staleIds } },
       });
     }
@@ -221,17 +231,7 @@ async function loadSpecPayload(id: string) {
 
   const lineOrder = sanitizeSpecLineOrder(built, quote.specLineOrder);
   const lines = applySpecLineOrder(built, lineOrder);
-
-  if (
-    lineOrder.length !== quote.specLineOrder.length ||
-    lineOrder.some((k, i) => k !== quote.specLineOrder[i])
-  ) {
-    await prisma.quote.update({
-      where: { id },
-      data: { specLineOrder: lineOrder },
-    });
-  }
-  const enrichedLines = await enrichOwnerLabels(lines);
+  const enrichedLines = await enrichOwnerLabels(lines, db);
 
   return {
     quote,
@@ -252,6 +252,7 @@ async function loadSpecPayload(id: string) {
     assignments,
     hasSnapshot,
     snapshotAt,
+    specRevisionId: revision?.id ?? null,
   };
 }
 
@@ -276,6 +277,7 @@ function serializePayload(
     canEdit,
     hasSnapshot: payload.hasSnapshot,
     snapshotAt: payload.snapshotAt,
+    specRevisionId: payload.specRevisionId,
     lines: canEdit ? payload.lines : visible,
     lineOrder: payload.lineOrder,
     overrides: payload.overrides,
@@ -334,7 +336,18 @@ export async function PATCH(
 
     const body = patchSchema.parse(await req.json());
 
-    await prisma.$transaction(async (tx) => {
+    // Ревизия, замена правок и новый снимок — одна транзакция.
+    // Расхождение выходит до записей: данные не меняются.
+    const result = await prisma.$transaction(async (tx) => {
+      const locked = await lockQuoteRow(tx, id);
+      if (!locked) return { kind: "missing" as const };
+
+      const latest = await latestSpecRevision(id, tx);
+      const currentId = latest?.id ?? null;
+      if (!specRevisionMatches(currentId, body.baseSpecRevisionId)) {
+        return { kind: "conflict" as const, specRevisionId: currentId };
+      }
+
       await tx.specOverride.deleteMany({ where: { quoteId: id } });
       if (body.overrides.length > 0) {
         await tx.specOverride.createMany({
@@ -379,30 +392,29 @@ export async function PATCH(
           data: { specLineOrder: body.lineOrder },
         });
       }
-    });
 
-    const revision = await latestSpecRevision(id);
-    const quote = await prisma.quote.findUnique({
-      where: { id },
-      include: {
-        blocks: { orderBy: { sortOrder: "asc" } },
-        zones: {
-          orderBy: { sortOrder: "asc" },
-          select: {
-            id: true,
-            name: true,
-            sortOrder: true,
-            active: true,
-            workingDayIndexes: true,
+      const quote = await tx.quote.findUnique({
+        where: { id },
+        include: {
+          blocks: { orderBy: { sortOrder: "asc" } },
+          zones: {
+            orderBy: { sortOrder: "asc" },
+            select: {
+              id: true,
+              name: true,
+              sortOrder: true,
+              active: true,
+              workingDayIndexes: true,
+            },
           },
         },
-      },
-    });
-    if (quote) {
+      });
+      if (!quote) return { kind: "missing" as const };
+
       let snapshotLines: SpecLine[];
-      if (revision) {
+      if (latest) {
         const derived = applySpecOverrides(
-          linesFromRevision(revision.lines).filter((l) => l.source === "derived"),
+          linesFromRevision(latest.lines).filter((l) => l.source === "derived"),
           body.overrides,
         );
         snapshotLines = applyOwnerLabels(
@@ -441,16 +453,29 @@ export async function PATCH(
         id,
         snapshotLines,
         session.user.id,
-        revision ? "edit" : "first-save",
+        latest ? "edit" : "first-save",
+        "",
+        tx,
+      );
+      const payload = await loadSpecPayload(id, tx);
+      if (!payload) return { kind: "missing" as const };
+      return { kind: "saved" as const, payload };
+    });
+
+    if (result.kind === "missing") {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+    if (result.kind === "conflict") {
+      return NextResponse.json(
+        {
+          error: SPEC_REVISION_CONFLICT_ERROR,
+          specRevisionId: result.specRevisionId,
+        },
+        { status: 409 },
       );
     }
 
-    const payload = await loadSpecPayload(id);
-    if (!payload) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
-
-    return NextResponse.json(serializePayload(payload, true));
+    return NextResponse.json(serializePayload(result.payload, true));
   } catch (e) {
     if (e instanceof Response) return e;
     if (e instanceof z.ZodError) {

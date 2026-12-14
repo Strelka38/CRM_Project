@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { getAccessibleQuote } from "@/lib/quote-access";
+import { lockQuoteRow } from "@/lib/quote-content-revision";
 import {
   buildQuoteSnapshotPayload,
   MAX_QUOTE_SNAPSHOTS,
@@ -118,34 +119,63 @@ export async function POST(
     const { title, kind } = createSchema.parse(await req.json());
 
     if (kind === "spec") {
-      const current = await latestSpecRevision(id);
-      if (!current) {
+      const created = await prisma.$transaction(async (tx) => {
+        const locked = await lockQuoteRow(tx, id);
+        if (!locked) return null;
+        const current = await latestSpecRevision(id, tx);
+        if (!current) return { empty: true as const };
+        const row = await writeSpecRevision(
+          id,
+          linesFromRevision(current.lines),
+          session.user.id,
+          "snapshot",
+          title,
+          tx,
+        );
+        return {
+          empty: false as const,
+          id: row.id,
+          title: row.title,
+          createdAt: row.createdAt,
+          specRevisionId: row.id,
+          copiedSpecRevisionId: current.id,
+        };
+      });
+      if (!created) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+      if (created.empty) {
         return NextResponse.json(
           { error: "Сначала сохраните спецификацию" },
           { status: 400 },
         );
       }
-      const created = await writeSpecRevision(
-        id,
-        linesFromRevision(current.lines),
-        session.user.id,
-        "snapshot",
-        title,
-      );
       return NextResponse.json({
         id: created.id,
         title: created.title,
         createdAt: created.createdAt,
+        specRevisionId: created.specRevisionId,
+        copiedSpecRevisionId: created.copiedSpecRevisionId,
       });
     }
 
     const snapshot = await prisma.$transaction(async (tx) => {
+      const locked = await lockQuoteRow(tx, id);
+      if (!locked) return null;
+      const fresh = await tx.quote.findUnique({
+        where: { id },
+        include: {
+          zones: { orderBy: { sortOrder: "asc" } },
+          blocks: { orderBy: { sortOrder: "asc" } },
+        },
+      });
+      if (!fresh) return null;
       const created = await tx.quoteSnapshot.create({
         data: {
           quoteId: id,
           title,
           createdById: session.user.id,
-          payload: buildQuoteSnapshotPayload(quote),
+          payload: buildQuoteSnapshotPayload(fresh),
         },
       });
       const keepIds = await tx.quoteSnapshot.findMany({
@@ -170,6 +200,9 @@ export async function POST(
       });
       return created;
     });
+    if (!snapshot) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
 
     return NextResponse.json({
       id: snapshot.id,

@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client";
+
 /** Сообщение конфликта: серверная смета новее и не была перезаписана. */
 export const QUOTE_CONTENT_CONFLICT_ERROR =
   "Смету уже сохранили в другом окне. Свежая версия на сервере не перезаписана — правки на этом экране не отправлены.";
@@ -114,6 +116,17 @@ export function autosaveDecision(input: {
   if (input.savedSignature === null) return "baseline";
   if (input.savedSignature === input.nextSignature) return "skip";
   return "save";
+}
+
+/** Строка Quote держится до конца транзакции: чтение снимка и замена не пересекаются. */
+export async function lockQuoteRow(
+  tx: Prisma.TransactionClient,
+  quoteId: string,
+): Promise<boolean> {
+  const rows = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM "Quote" WHERE id = ${quoteId} FOR UPDATE
+  `;
+  return rows.length > 0;
 }
 
 export function createSerialQueue() {
