@@ -39,6 +39,7 @@ type Payload = {
     description?: string | null;
     fileUrl: string;
   }[];
+  documentsLocked?: boolean;
   openRepair: RepairRecord | null;
   repairs: RepairRecord[];
 };
@@ -138,7 +139,8 @@ export function PublicEquipmentQr({ token }: { token: string }) {
         unitLabel={data.unit.label}
         unitOwner={data.unit.owner}
         unitInRepair={data.unit.inRepair}
-        documents={data.documents}
+        documents={data.documentsLocked ? [] : data.documents}
+        documentsLocked={data.documentsLocked === true}
         editable={false}
       />
 

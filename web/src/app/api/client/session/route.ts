@@ -3,7 +3,15 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { CLIENT_COOKIE, currentClientId, signClientId } from "@/lib/client-session";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
+import { clientSessionCookieOptions } from "@/lib/public-access-policy";
 import { shareClearedByLifecycle } from "@/lib/quote-share";
+
+function clientCookieTransport(req: NextRequest) {
+  return {
+    protocol: req.nextUrl.protocol,
+    forwardedProto: req.headers.get("x-forwarded-proto"),
+  };
+}
 
 function ruUtc(date: Date | null): string {
   if (!date) return "";
@@ -158,17 +166,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Неверная почта или пароль" }, { status: 401 });
   }
   const res = NextResponse.json({ ok: true });
-  res.cookies.set(CLIENT_COOKIE, signClientId(account.id), {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30,
-  });
+  res.cookies.set(
+    CLIENT_COOKIE,
+    signClientId(account.id),
+    clientSessionCookieOptions(clientCookieTransport(req)),
+  );
   return res;
 }
 
-export async function DELETE() {
+export async function DELETE(req: NextRequest) {
   const res = NextResponse.json({ ok: true });
-  res.cookies.set(CLIENT_COOKIE, "", { httpOnly: true, path: "/", maxAge: 0 });
+  res.cookies.set(
+    CLIENT_COOKIE,
+    "",
+    clientSessionCookieOptions(clientCookieTransport(req), 0),
+  );
   return res;
 }

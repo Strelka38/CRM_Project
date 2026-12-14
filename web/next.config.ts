@@ -25,6 +25,58 @@ const allowedDevOrigins = [
     .filter(Boolean),
 ];
 
+/**
+ * Headers for every response.
+ * Public /kp renders a blob PDF through pdf.js (`/api/pdf-worker`) and fetches
+ * that blob URL. Quote PDF previews are same-origin iframes. QR scan uses the
+ * camera on this origin, and QR images are data: URLs.
+ * CSP stays report-only: the root layout boots with inline scripts, and the
+ * pdf.js worker may still need wasm or a blob worker. Enforce only after the
+ * report-only console is quiet.
+ */
+export function securityHeaders(nodeEnv: string | undefined = process.env.NODE_ENV) {
+  const production = nodeEnv === "production";
+  const csp = [
+    "default-src 'self'",
+    production
+      ? "script-src 'self' 'unsafe-inline'"
+      : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    production
+      ? "connect-src 'self' blob:"
+      : "connect-src 'self' blob: ws: wss:",
+    "frame-src 'self' blob:",
+    "media-src 'self' blob:",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'self'",
+  ].join("; ");
+
+  const headers: { key: string; value: string }[] = [
+    { key: "X-Content-Type-Options", value: "nosniff" },
+    { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+    { key: "X-Frame-Options", value: "SAMEORIGIN" },
+    {
+      key: "Permissions-Policy",
+      value: "camera=(self), microphone=(), geolocation=(), payment=()",
+    },
+    { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
+    { key: "Content-Security-Policy-Report-Only", value: csp },
+  ];
+  if (production) {
+    headers.push({
+      key: "Strict-Transport-Security",
+      value: "max-age=15552000",
+    });
+  }
+  return headers;
+}
+
 const nextConfig: NextConfig = {
   output: "standalone",
   // LAN phone testing: Next 16 blocks unknown Host in dev (scripts / login POST / HMR).
@@ -46,6 +98,10 @@ const nextConfig: NextConfig = {
   ],
   async headers() {
     return [
+      {
+        source: "/:path*",
+        headers: securityHeaders(),
+      },
       {
         source: "/sw.js",
         headers: [

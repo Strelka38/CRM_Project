@@ -1,6 +1,9 @@
 import { readFile } from "fs/promises";
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { canDownloadQrEquipmentDocument } from "@/lib/public-access-policy";
+import { staffSessionView } from "@/lib/qr-document-access";
 import { resolveUploadPath } from "@/lib/uploads";
 
 export async function GET(
@@ -9,6 +12,12 @@ export async function GET(
     params,
   }: { params: Promise<{ token: string; docId: string }> },
 ) {
+  const session = await auth();
+  const viewer = await staffSessionView(session?.user?.id);
+  if (!canDownloadQrEquipmentDocument(viewer)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   try {
     const { token, docId } = await params;
     const unit = await prisma.equipmentUnit.findFirst({
@@ -36,7 +45,7 @@ export async function GET(
         "Content-Type": doc.mimeType,
         "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(doc.filename)}`,
         "Content-Length": String(doc.size),
-        "Cache-Control": "public, max-age=3600",
+        "Cache-Control": "private, no-store",
       },
     });
   } catch {

@@ -62,6 +62,8 @@ type Props = {
   unitOwner?: CatalogOwnerValue | null;
   unitInRepair?: boolean;
   documents: DocumentRow[];
+  /** Публичная QR-карточка без сессии сотрудника: без имён файлов и ссылок. */
+  documentsLocked?: boolean;
   units?: UnitRow[];
   editable?: boolean;
   busy?: boolean;
@@ -125,6 +127,7 @@ export function EquipmentCard({
   unitOwner,
   unitInRepair = false,
   documents,
+  documentsLocked = false,
   units = [],
   editable = false,
   busy = false,
@@ -351,7 +354,7 @@ export function EquipmentCard({
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="ui-label">Документация</h2>
-          {editable && onUploadDoc ? (
+          {!documentsLocked && editable && onUploadDoc ? (
             <label className="cursor-pointer rounded-md border border-[var(--line)] px-3 py-1.5 text-sm hover:bg-[var(--panel-muted)]">
               {busy ? "Загрузка…" : "+ Файл"}
               <input
@@ -368,7 +371,11 @@ export function EquipmentCard({
             </label>
           ) : null}
         </div>
-        {documents.length === 0 ? (
+        {documentsLocked ? (
+          <p className="text-sm text-[var(--muted)]">
+            Документы доступны после входа сотрудника
+          </p>
+        ) : documents.length === 0 ? (
           <p className="text-sm text-[var(--muted)]">Нет файлов</p>
         ) : (
           <ul className="divide-y divide-[var(--line)] rounded-lg border border-[var(--line)]">

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ensureEquipmentCode } from "@/lib/equipment";
+import { presentQrEquipmentDocuments } from "@/lib/public-access-policy";
+import { staffSessionView } from "@/lib/qr-document-access";
 import { canSendEquipmentToRepair } from "@/lib/roles";
 
 /** Публичные данные единицы оборудования по QR-токену. */
@@ -14,6 +16,7 @@ export async function GET(
     const session = await auth();
     const loggedIn = !!session?.user?.id;
     const canRepair = canSendEquipmentToRepair(session?.user?.role);
+    const documentViewer = await staffSessionView(session?.user?.id);
 
     const unit = await prisma.equipmentUnit.findFirst({
       where: { qrToken: token, active: true },
@@ -88,10 +91,13 @@ export async function GET(
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    const documents = item.equipmentDocuments.map((d) => ({
-      ...d,
-      fileUrl: `/api/q/${encodeURIComponent(token)}/documents/${d.id}/file`,
-    }));
+    const documents = presentQrEquipmentDocuments(
+      item.equipmentDocuments.map((d) => ({
+        ...d,
+        fileUrl: `/api/q/${encodeURIComponent(token)}/documents/${d.id}/file`,
+      })),
+      documentViewer,
+    );
 
     const repairs = loggedIn
       ? unit.repairs.map((r) => ({
@@ -144,7 +150,8 @@ export async function GET(
           ? `/api/q/${encodeURIComponent(token)}/photo`
           : null,
       },
-      documents,
+      documents: documents.documents,
+      documentsLocked: documents.locked,
       openRepair,
       repairs,
     });

@@ -50,9 +50,102 @@ export function resolveUploadMime(file: { type: string; name: string }) {
 
 export const IMAGE_MIME = new Set(["image/png", "image/jpeg"]);
 
-/** Папка задачи в чате. Id без слэшей — путь не выходит из UPLOAD_ROOT. */
+const DOCUMENT_MIME = new Set([
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-excel",
+]);
+
+const IMAGE_SIGNATURE_MIME = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+]);
+
+/** Имя папки хранения: cuid и такие же id, без разделителей пути. */
 export function isSafeUploadId(id: string) {
   return /^[A-Za-z0-9_-]{8,64}$/.test(id);
+}
+
+function assertStorageId(id: string) {
+  if (!isSafeUploadId(id)) throw new Error("Invalid storage id");
+}
+
+function assertBrandKind(kind: string): asserts kind is BrandFileKind {
+  if (kind !== "crm" && kind !== "kp" && kind !== "icon") {
+    throw new Error("Invalid storage id");
+  }
+}
+
+function assertFacsimileKind(kind: string): asserts kind is "seal" | "signature" {
+  if (kind !== "seal" && kind !== "signature") {
+    throw new Error("Invalid storage id");
+  }
+}
+
+/** JPEG, PNG, WebP, GIF. Документы сюда не попадают. */
+export function sniffUploadImageMime(data: Buffer): string | null {
+  if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    data.length >= 8 &&
+    data[0] === 0x89 &&
+    data[1] === 0x50 &&
+    data[2] === 0x4e &&
+    data[3] === 0x47 &&
+    data[4] === 0x0d &&
+    data[5] === 0x0a &&
+    data[6] === 0x1a &&
+    data[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  if (
+    data.length >= 12 &&
+    data.subarray(0, 4).toString("ascii") === "RIFF" &&
+    data.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  if (data.length >= 6) {
+    const sig = data.subarray(0, 6).toString("ascii");
+    if (sig === "GIF87a" || sig === "GIF89a") return "image/gif";
+  }
+  return null;
+}
+
+/** Картинка должна совпасть с сигнатурой. PDF и Excel сохраняются как есть. */
+export function assertUploadPayload(mimeType: string, data: Buffer) {
+  if (IMAGE_SIGNATURE_MIME.has(mimeType)) {
+    if (sniffUploadImageMime(data) !== mimeType) {
+      throw new Error("Image signature does not match");
+    }
+    return;
+  }
+  if (DOCUMENT_MIME.has(mimeType)) return;
+  throw new Error("Unsupported upload type");
+}
+
+async function writeStored(
+  segments: string[],
+  filename: string,
+  mimeType: string,
+  data: Buffer,
+) {
+  assertUploadPayload(mimeType, data);
+  const dir = path.join(UPLOAD_ROOT, ...segments);
+  await mkdir(dir, { recursive: true });
+  const absPath = path.join(dir, filename);
+  await writeFile(absPath, data);
+  const storagePath = path.join(...segments, filename);
+  return { storagePath, absPath, filename };
+}
+
+function storedName(mimeType: string, fallback = "") {
+  const ext = EXT_BY_MIME[mimeType] || fallback;
+  return `${Date.now()}-${randomBytes(8).toString("hex")}${ext}`;
 }
 
 export async function saveTaskChatUpload(
@@ -60,17 +153,10 @@ export async function saveTaskChatUpload(
   mimeType: string,
   data: Buffer,
 ): Promise<{ storagePath: string; absPath: string }> {
-  if (!isSafeUploadId(entryId)) {
-    throw new Error("Invalid storage id");
-  }
-  const ext = EXT_BY_MIME[mimeType] || "";
-  const dir = path.join(UPLOAD_ROOT, "tasks", entryId);
-  await mkdir(dir, { recursive: true });
-  const filename = `${Date.now()}-${randomBytes(8).toString("hex")}${ext}`;
-  const absPath = path.join(dir, filename);
-  await writeFile(absPath, data);
-  const storagePath = path.join("tasks", entryId, filename);
-  return { storagePath, absPath };
+  assertStorageId(entryId);
+  const filename = storedName(mimeType);
+  const stored = await writeStored(["tasks", entryId], filename, mimeType, data);
+  return { storagePath: stored.storagePath, absPath: stored.absPath };
 }
 
 export async function saveQuoteUpload(
@@ -78,14 +164,10 @@ export async function saveQuoteUpload(
   mimeType: string,
   data: Buffer,
 ): Promise<{ storagePath: string; absPath: string }> {
-  const ext = EXT_BY_MIME[mimeType] || "";
-  const dir = path.join(UPLOAD_ROOT, "quotes", quoteId);
-  await mkdir(dir, { recursive: true });
-  const filename = `${Date.now()}-${randomBytes(8).toString("hex")}${ext}`;
-  const absPath = path.join(dir, filename);
-  await writeFile(absPath, data);
-  const storagePath = path.join("quotes", quoteId, filename);
-  return { storagePath, absPath };
+  assertStorageId(quoteId);
+  const filename = storedName(mimeType);
+  const stored = await writeStored(["quotes", quoteId], filename, mimeType, data);
+  return { storagePath: stored.storagePath, absPath: stored.absPath };
 }
 
 export async function saveCatalogItemPhoto(
@@ -93,14 +175,10 @@ export async function saveCatalogItemPhoto(
   mimeType: string,
   data: Buffer,
 ): Promise<{ storagePath: string; absPath: string }> {
-  const ext = EXT_BY_MIME[mimeType] || "";
-  const dir = path.join(UPLOAD_ROOT, "catalog", itemId);
-  await mkdir(dir, { recursive: true });
-  const filename = `${Date.now()}-${randomBytes(8).toString("hex")}${ext}`;
-  const absPath = path.join(dir, filename);
-  await writeFile(absPath, data);
-  const storagePath = path.join("catalog", itemId, filename);
-  return { storagePath, absPath };
+  assertStorageId(itemId);
+  const filename = storedName(mimeType);
+  const stored = await writeStored(["catalog", itemId], filename, mimeType, data);
+  return { storagePath: stored.storagePath, absPath: stored.absPath };
 }
 
 export async function saveVenuePhoto(
@@ -108,14 +186,9 @@ export async function saveVenuePhoto(
   mimeType: string,
   data: Buffer,
 ): Promise<{ storagePath: string; filename: string; absPath: string }> {
-  const ext = EXT_BY_MIME[mimeType] || "";
-  const dir = path.join(UPLOAD_ROOT, "venues", venueId);
-  await mkdir(dir, { recursive: true });
-  const filename = `${Date.now()}-${randomBytes(8).toString("hex")}${ext}`;
-  const absPath = path.join(dir, filename);
-  await writeFile(absPath, data);
-  const storagePath = path.join("venues", venueId, filename);
-  return { storagePath, filename, absPath };
+  assertStorageId(venueId);
+  const filename = storedName(mimeType);
+  return writeStored(["venues", venueId], filename, mimeType, data);
 }
 
 export async function saveEquipmentDocument(
@@ -123,14 +196,15 @@ export async function saveEquipmentDocument(
   mimeType: string,
   data: Buffer,
 ): Promise<{ storagePath: string; absPath: string }> {
-  const ext = EXT_BY_MIME[mimeType] || "";
-  const dir = path.join(UPLOAD_ROOT, "equipment", catalogItemId);
-  await mkdir(dir, { recursive: true });
-  const filename = `${Date.now()}-${randomBytes(8).toString("hex")}${ext}`;
-  const absPath = path.join(dir, filename);
-  await writeFile(absPath, data);
-  const storagePath = path.join("equipment", catalogItemId, filename);
-  return { storagePath, absPath };
+  assertStorageId(catalogItemId);
+  const filename = storedName(mimeType);
+  const stored = await writeStored(
+    ["equipment", catalogItemId],
+    filename,
+    mimeType,
+    data,
+  );
+  return { storagePath: stored.storagePath, absPath: stored.absPath };
 }
 
 export async function saveEquipmentRepairPhoto(
@@ -138,14 +212,10 @@ export async function saveEquipmentRepairPhoto(
   mimeType: string,
   data: Buffer,
 ): Promise<{ storagePath: string; absPath: string }> {
-  const ext = EXT_BY_MIME[mimeType] || "";
-  const dir = path.join(UPLOAD_ROOT, "repairs", repairId);
-  await mkdir(dir, { recursive: true });
-  const filename = `${Date.now()}-${randomBytes(8).toString("hex")}${ext}`;
-  const absPath = path.join(dir, filename);
-  await writeFile(absPath, data);
-  const storagePath = path.join("repairs", repairId, filename);
-  return { storagePath, absPath };
+  assertStorageId(repairId);
+  const filename = storedName(mimeType);
+  const stored = await writeStored(["repairs", repairId], filename, mimeType, data);
+  return { storagePath: stored.storagePath, absPath: stored.absPath };
 }
 
 export async function saveBrandLogo(
@@ -153,14 +223,11 @@ export async function saveBrandLogo(
   mimeType: string,
   data: Buffer,
 ): Promise<{ storagePath: string; absPath: string }> {
+  assertBrandKind(kind);
   const ext = EXT_BY_MIME[mimeType] || ".png";
-  const dir = path.join(UPLOAD_ROOT, "brand");
-  await mkdir(dir, { recursive: true });
   const filename = `${kind}-${Date.now()}-${randomBytes(4).toString("hex")}${ext}`;
-  const absPath = path.join(dir, filename);
-  await writeFile(absPath, data);
-  const storagePath = path.join("brand", filename);
-  return { storagePath, absPath };
+  const stored = await writeStored(["brand"], filename, mimeType, data);
+  return { storagePath: stored.storagePath, absPath: stored.absPath };
 }
 
 export async function saveLegalEntityImage(
@@ -169,14 +236,12 @@ export async function saveLegalEntityImage(
   mimeType: string,
   data: Buffer,
 ): Promise<{ storagePath: string; absPath: string }> {
+  assertStorageId(entityId);
+  assertFacsimileKind(kind);
   const ext = EXT_BY_MIME[mimeType] || ".png";
-  const dir = path.join(UPLOAD_ROOT, "legal", entityId);
-  await mkdir(dir, { recursive: true });
   const filename = `${kind}-${Date.now()}-${randomBytes(4).toString("hex")}${ext}`;
-  const absPath = path.join(dir, filename);
-  await writeFile(absPath, data);
-  const storagePath = path.join("legal", entityId, filename);
-  return { storagePath, absPath };
+  const stored = await writeStored(["legal", entityId], filename, mimeType, data);
+  return { storagePath: stored.storagePath, absPath: stored.absPath };
 }
 
 export function newQrToken() {
@@ -189,8 +254,18 @@ export function mimeFromStoragePath(storagePath: string) {
 }
 
 export function resolveUploadPath(storagePath: string) {
-  const abs = path.resolve(UPLOAD_ROOT, storagePath);
-  if (!abs.startsWith(path.resolve(UPLOAD_ROOT))) {
+  if (!storagePath || storagePath.includes("\0")) {
+    throw new Error("Invalid storage path");
+  }
+  const root = path.resolve(UPLOAD_ROOT);
+  const abs = path.resolve(root, storagePath);
+  const rel = path.relative(root, abs);
+  if (
+    rel === "" ||
+    rel === ".." ||
+    rel.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(rel)
+  ) {
     throw new Error("Invalid storage path");
   }
   return abs;
