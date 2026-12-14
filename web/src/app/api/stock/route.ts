@@ -3,7 +3,7 @@ import { parseEventDate } from "@/lib/dates";
 import { getOrgSettings } from "@/lib/org-settings";
 import { requireSession } from "@/lib/session";
 import {
-  getAvailability,
+  getAvailabilityMany,
   type StockSchedule,
 } from "@/lib/stock";
 
@@ -46,24 +46,23 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({});
     }
 
-    const entries = await Promise.all(
-      ids.map(async (id) => {
-        const av = await getAvailability(id, schedule, stockOpts);
-        if (!av) return [id, null] as const;
-        return [
-          id,
-          {
-            catalogItemId: id,
-            name: av.name,
-            stockQty: av.stockQty,
-            reserved: av.reserved,
-            available: av.available,
-            unlimited: av.unlimited,
-            reservations: av.reservations,
-          },
-        ] as const;
-      }),
-    );
+    const byId = await getAvailabilityMany(ids, schedule, stockOpts);
+    const entries = ids.map((id) => {
+      const av = byId.get(id) ?? null;
+      if (!av) return [id, null] as const;
+      return [
+        id,
+        {
+          catalogItemId: id,
+          name: av.name,
+          stockQty: av.stockQty,
+          reserved: av.reserved,
+          available: av.available,
+          unlimited: av.unlimited,
+          reservations: av.reservations,
+        },
+      ] as const;
+    });
 
     return NextResponse.json(Object.fromEntries(entries));
   } catch (e) {

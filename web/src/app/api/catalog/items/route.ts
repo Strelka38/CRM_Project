@@ -5,7 +5,7 @@ import { parseEventDate } from "@/lib/dates";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { requireDatabaseAccess, requireSession } from "@/lib/session";
 import { catalogOwnerZod } from "@/lib/zod-enums";
-import { getAvailability } from "@/lib/stock";
+import { getAvailabilityMany } from "@/lib/stock";
 
 let ensureOnce: Promise<void> | null = null;
 
@@ -90,20 +90,22 @@ export async function GET(req: NextRequest) {
       take: 300,
     });
 
-    const withStock = await Promise.all(
-      items.map(async (item) => {
-        const av = await getAvailability(item.id, {
-          date: req.nextUrl.searchParams.get("eventDate") || "",
-          eventDate,
-          durationDays,
-        });
-        return {
-          ...item,
-          reserved: av?.reserved ?? 0,
-          available: av?.available ?? item.stockQty,
-        };
-      }),
+    const availability = await getAvailabilityMany(
+      items.map((item) => item.id),
+      {
+        date: req.nextUrl.searchParams.get("eventDate") || "",
+        eventDate,
+        durationDays,
+      },
     );
+    const withStock = items.map((item) => {
+      const av = availability.get(item.id);
+      return {
+        ...item,
+        reserved: av?.reserved ?? 0,
+        available: av?.available ?? item.stockQty,
+      };
+    });
 
     return NextResponse.json(withStock);
   } catch (e) {
