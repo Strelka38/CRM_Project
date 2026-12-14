@@ -238,9 +238,14 @@ async function main() {
   assert.equal(neSheet.getCell("K3").value, 2000);
   assert.equal(neSheet.getCell("A4").value, null);
   assert.equal(neSheet.getCell("A5").value, "Название мероприятия (аренда)");
-  assert.equal(neSheet.getCell("G5").value, "Расходы");
+  // Форум: нулевые ДК/ШМ/расходы/агентские ДК·ШМ выкинуты, NE и агентские НЕЕ сдвинуты влево.
+  assert.equal(neSheet.getCell("D5").value, "NE");
+  assert.equal(neSheet.getCell("E5").value, "Агентские НЕЕ");
+  assert.equal(neSheet.getCell("F5").value, null);
   assert.equal(neSheet.getCell("A6").value, "№139 Форум");
   assert.equal(neSheet.getCell("D6").value, 49000);
+  assert.equal(neSheet.getCell("E6").value, 1000);
+  assert.equal(neSheet.getCell("F6").value, null);
   assert.equal(neSheet.getCell("G4").value, null);
   assert.notEqual(neSheet.getCell("D2").value, "нетто");
   assert.equal(neSheet.getCell("A7").value, null);
@@ -259,7 +264,9 @@ async function main() {
   assert.equal(shmSheet.getCell("D3").value, 85000);
   assert.equal(shmSheet.getCell("G3").value, 12000);
   assert.equal(shmSheet.getCell("A5").value, "Название мероприятия (аренда)");
-  assert.equal(shmSheet.getCell("G5").value, "Расходы");
+  assert.equal(shmSheet.getCell("D5").value, "NE");
+  assert.equal(shmSheet.getCell("E5").value, "Агентские НЕЕ");
+  assert.equal(shmSheet.getCell("F5").value, null);
 
   const dkSheet = wb.getWorksheet("ДК")!;
   assert.equal(dkSheet.getCell("E2").value, "ДК");
@@ -313,30 +320,35 @@ async function main() {
   });
   const mayakWb = await buildCalcSummaryWorkbook([mayak]);
   const mayakNe = mayakWb.getWorksheet("NE")!;
+  // Нулевые ШМ / агентские НЕЕ·ШМ удалены: NE, ДК, сотрудник, Расходы, Агентские ДК.
   assert.equal(mayakNe.getCell("D2").value, "NE");
   assert.equal(mayakNe.getCell("E2").value, "ДК");
-  assert.equal(mayakNe.getCell("F2").value, "ШМ");
-  assert.equal(mayakNe.getCell("G2").value, "Попов Николай");
-  assert.equal(mayakNe.getCell("H2").value, "Расходы");
-  assert.equal(mayakNe.getCell("J2").value, "Агентские ДК");
+  assert.equal(mayakNe.getCell("F2").value, "Попов Николай");
+  assert.equal(mayakNe.getCell("G2").value, "Расходы");
+  assert.equal(mayakNe.getCell("H2").value, "Агентские ДК");
+  assert.equal(mayakNe.getCell("I2").value, null);
   assert.equal(mayakNe.getCell("D3").value, 46075);
   assert.equal(mayakNe.getCell("E3").value, 5000);
-  // Нулевые показатели сводной — пустые ячейки (расчёты в модели без изменений).
-  assert.equal(mayakNe.getCell("F3").value, null);
-  assert.equal(mayakNe.getCell("G3").value, 7000);
-  assert.equal(mayakNe.getCell("H3").value, 10000);
-  assert.equal(mayakNe.getCell("J3").value, 2425);
+  assert.equal(mayakNe.getCell("F3").value, 7000);
+  assert.equal(mayakNe.getCell("G3").value, 10000);
+  assert.equal(mayakNe.getCell("H3").value, 2425);
+  assert.equal(mayakNe.getCell("I3").value, null);
   assert.equal(mayakNe.getCell("A4").value, null);
   const mayakDk = mayakWb.getWorksheet("ДК")!;
-  assert.equal(mayakDk.getCell("E2").value, "ДК");
-  assert.equal(mayakDk.getCell("G2").value, "Расходы");
-  assert.equal(mayakDk.getCell("E3").value, null);
+  // Нетто ДК = 0 и расходы = 0 — колонки убраны; остаются NE и агентские ДК.
+  assert.equal(mayakDk.getCell("D2").value, "NE");
+  assert.equal(mayakDk.getCell("E2").value, "Агентские ДК");
+  assert.equal(mayakDk.getCell("F2").value, null);
   assert.equal(mayakDk.getCell("D3").value, 63075);
+  assert.equal(mayakDk.getCell("E3").value, 2425);
   const mayakShm = mayakWb.getWorksheet("ШМ")!;
-  assert.equal(mayakShm.getCell("F2").value, "ШМ");
   assert.equal(mayakShm.getCell("D2").value, "NE");
   assert.equal(mayakShm.getCell("E2").value, "ДК");
-  assert.equal(mayakShm.getCell("G2").value, "Расходы");
+  assert.equal(mayakShm.getCell("F2").value, "Агентские ДК");
+  assert.equal(mayakShm.getCell("G2").value, null);
+  assert.equal(mayakShm.getCell("D3").value, 63075);
+  assert.equal(mayakShm.getCell("E3").value, 5000);
+  assert.equal(mayakShm.getCell("F3").value, 2425);
 
   console.log("calc-summary tests ok");
 }
