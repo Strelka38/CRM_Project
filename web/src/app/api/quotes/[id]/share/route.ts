@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { getAccessibleQuote } from "@/lib/quote-access";
+import type { RolePermissionOverrides } from "@/lib/roles";
 import {
   newShareToken,
   publicQuotePath,
@@ -23,9 +24,14 @@ function ensureSchemaOnce() {
   return ensureOnce;
 }
 
-async function loadQuote(id: string, userId: string, role: string) {
+async function loadQuote(
+  id: string,
+  userId: string,
+  role: string,
+  overrides?: RolePermissionOverrides,
+) {
   await ensureSchemaOnce();
-  return getAccessibleQuote(id, userId, role);
+  return getAccessibleQuote(id, userId, role, overrides);
 }
 
 export async function GET(
@@ -35,7 +41,7 @@ export async function GET(
   try {
     const session = await requireManager();
     const { id } = await params;
-    const quote = await loadQuote(id, session.user.id, session.user.role);
+    const quote = await loadQuote(id, session.user.id, session.user.role, session.permissions);
     if (!quote) {
       return NextResponse.json({ error: "Смета не найдена" }, { status: 404 });
     }
@@ -64,7 +70,7 @@ export async function POST(
   try {
     const session = await requireManager();
     const { id } = await params;
-    const quote = await loadQuote(id, session.user.id, session.user.role);
+    const quote = await loadQuote(id, session.user.id, session.user.role, session.permissions);
     if (!quote) {
       return NextResponse.json({ error: "Смета не найдена" }, { status: 404 });
     }
@@ -114,7 +120,7 @@ export async function DELETE(
   try {
     const session = await requireManager();
     const { id } = await params;
-    const quote = await loadQuote(id, session.user.id, session.user.role);
+    const quote = await loadQuote(id, session.user.id, session.user.role, session.permissions);
     if (!quote) {
       return NextResponse.json({ error: "Смета не найдена" }, { status: 404 });
     }

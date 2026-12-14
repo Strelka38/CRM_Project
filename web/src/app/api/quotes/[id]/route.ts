@@ -61,6 +61,7 @@ export async function GET(
       id,
       session.user.id,
       session.user.role,
+      session.permissions,
     );
     if (!quote) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -170,6 +171,7 @@ export async function PATCH(
       id,
       session.user.id,
       session.user.role,
+      session.permissions,
     );
     if (!existing) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -574,6 +576,7 @@ export async function PATCH(
       id,
       session.user.id,
       session.user.role,
+      session.permissions,
     );
     return NextResponse.json({
       ...quote,
@@ -600,6 +603,7 @@ export async function DELETE(
       id,
       session.user.id,
       session.user.role,
+      session.permissions,
     );
     if (!existing) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });

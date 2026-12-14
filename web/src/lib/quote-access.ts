@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { quoteDetailReadable } from "@/lib/quote-access-policy";
 import { canSeeAllEvents, type RolePermissionOverrides } from "@/lib/roles";
 
 export async function getAccessibleQuote(
@@ -33,26 +34,43 @@ export async function getAccessibleQuote(
     },
   });
   if (!quote) return null;
-  if (canSeeAllEvents(role, overrides)) return quote;
-  // Полные данные сметы — только если сотрудник назначен на мероприятие
-  const assigned = await prisma.quoteAssignment.findFirst({
-    where: { quoteId: id, userId },
-    select: { id: true },
-  });
-  return assigned ? quote : null;
+  let assigned = false;
+  if (!canSeeAllEvents(role, overrides)) {
+    const row = await prisma.quoteAssignment.findFirst({
+      where: { quoteId: id, userId },
+      select: { id: true },
+    });
+    assigned = Boolean(row);
+  }
+  if (!quoteDetailReadable(role, { exists: true, assigned }, overrides)) {
+    return null;
+  }
+  return quote;
 }
 
-/** Карточка проекта / спецификация / комментарии — любой авторизованный пользователь (календарь общий). */
+/**
+ * Карточка проекта, спецификация, вложения, чат.
+ * Не путать с обзорной сеткой календаря: туда смета попадает отдельным списком.
+ */
 export async function canAccessQuote(
   id: string,
-  _userId: string,
-  _role: string,
+  userId: string,
+  role: string,
+  overrides?: RolePermissionOverrides,
 ): Promise<boolean> {
-  const q = await prisma.quote.findUnique({
-    where: { id },
+  const seeAll = canSeeAllEvents(role, overrides);
+  const quote = await prisma.quote.findFirst({
+    where: {
+      id,
+      ...(seeAll ? {} : { assignments: { some: { userId } } }),
+    },
     select: { id: true },
   });
-  return Boolean(q);
+  return quoteDetailReadable(
+    role,
+    { exists: Boolean(quote), assigned: !seeAll && Boolean(quote) },
+    overrides,
+  );
 }
 
 /** Ensure quote has at least one zone; return it. */

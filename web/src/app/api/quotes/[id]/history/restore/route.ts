@@ -44,6 +44,7 @@ export async function POST(
       id,
       session.user.id,
       session.user.role,
+      session.permissions,
     );
     if (!existing) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -215,6 +216,7 @@ export async function POST(
       id,
       session.user.id,
       session.user.role,
+      session.permissions,
     );
     return NextResponse.json(quote);
   } catch (e) {

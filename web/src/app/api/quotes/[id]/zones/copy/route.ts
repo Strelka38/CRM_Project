@@ -70,8 +70,13 @@ export async function POST(
     }
 
     const [source, target] = await Promise.all([
-      getAccessibleQuote(id, session.user.id, session.user.role),
-      getAccessibleQuote(body.targetQuoteId, session.user.id, session.user.role),
+      getAccessibleQuote(id, session.user.id, session.user.role, session.permissions),
+      getAccessibleQuote(
+        body.targetQuoteId,
+        session.user.id,
+        session.user.role,
+        session.permissions,
+      ),
     ]);
     if (!source || !target) {
       return NextResponse.json({ error: "Смета не найдена" }, { status: 404 });

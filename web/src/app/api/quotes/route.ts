@@ -21,10 +21,10 @@ import {
   vacantStaffLabels,
 } from "@/lib/staff-slots";
 import {
-  canSeeAllEvents,
-  requireManager,
-  requireSession,
-} from "@/lib/session";
+  quoteListShowsAll,
+  toCalendarOverviewQuote,
+} from "@/lib/quote-access-policy";
+import { requireManager, requireSession } from "@/lib/session";
 
 let ensureOnce: Promise<void> | null = null;
 
@@ -147,37 +147,91 @@ export async function GET(req: NextRequest) {
       await requireManager();
     }
 
-    // Календарь / менеджер / бригадир: все мероприятия.
-    // Список «Мероприятия» у сотрудника: только свои назначения.
-    const employeeScope =
-      !canSeeAllEvents(session.user.role, session.permissions) && !calendar
-        ? { assignments: { some: { userId: session.user.id } } }
-        : {};
+    // Календарь: обзорная сетка для всех вошедших.
+    // Список «Мероприятия» у сотрудника без seeAll: только свои назначения.
+    const employeeScope = quoteListShowsAll(
+      session.user.role,
+      calendar,
+      session.permissions,
+    )
+      ? {}
+      : { assignments: { some: { userId: session.user.id } } };
+
+    const where: Prisma.QuoteWhereInput = {
+      ...employeeScope,
+      ...searchWhere,
+      ...(unpaid
+        ? {
+            invoiceRequired: true,
+            lifecycle: { not: "CANCELLED" },
+          }
+        : {}),
+      ...(from || to
+        ? {
+            eventDate: {
+              ...(from ? { gte: new Date(from) } : {}),
+              ...(to ? { lte: new Date(to) } : {}),
+            },
+          }
+        : {}),
+    };
+    const orderBy: Prisma.QuoteOrderByWithRelationInput[] = unpaid
+      ? [{ paid: "asc" }, { eventDate: "desc" }, { updatedAt: "desc" }]
+      : calendar
+        ? [{ eventDate: "asc" }]
+        : [{ updatedAt: "desc" }];
+
+    if (calendar) {
+      const quotes = await prisma.quote.findMany({
+        where,
+        orderBy,
+        select: {
+          id: true,
+          proposalNumber: true,
+          eventName: true,
+          client: true,
+          date: true,
+          eventDate: true,
+          mountDate: true,
+          mountDurationDays: true,
+          demountDate: true,
+          demountDurationDays: true,
+          durationDays: true,
+          lifecycle: true,
+          invoiceRequired: true,
+          paid: true,
+          calendarOwners: true,
+          eventColor: true,
+          brief: true,
+          ownerId: true,
+          owner: { select: { owners: true, eventColor: true } },
+          assignments: {
+            select: {
+              userId: true,
+              isFreelancer: true,
+              kind: true,
+              specialty: { select: { name: true } },
+            },
+          },
+        },
+      });
+      return NextResponse.json(
+        quotes.map((q) => {
+          const vacant = vacantStaffLabels(q.assignments);
+          return toCalendarOverviewQuote(q, session.user.id, {
+            staffVacantCount: vacant.length,
+            staffVacant: formatVacantRoles(vacant),
+            assignedUserIds: q.assignments.flatMap((a) =>
+              a.userId ? [a.userId] : [],
+            ),
+          });
+        }),
+      );
+    }
 
     const quotes = await prisma.quote.findMany({
-      where: {
-        ...employeeScope,
-        ...searchWhere,
-        ...(unpaid
-          ? {
-              invoiceRequired: true,
-              lifecycle: { not: "CANCELLED" },
-            }
-          : {}),
-        ...(from || to
-          ? {
-              eventDate: {
-                ...(from ? { gte: new Date(from) } : {}),
-                ...(to ? { lte: new Date(to) } : {}),
-              },
-            }
-          : {}),
-      },
-      orderBy: unpaid
-        ? [{ paid: "asc" }, { eventDate: "desc" }, { updatedAt: "desc" }]
-        : calendar
-          ? { eventDate: "asc" }
-          : { updatedAt: "desc" },
+      where,
+      orderBy,
       include: {
         owner: {
           select: {
@@ -189,41 +243,8 @@ export async function GET(req: NextRequest) {
           },
         },
         _count: { select: { blocks: true } },
-        ...(calendar
-          ? {
-              assignments: {
-                select: {
-                  userId: true,
-                  isFreelancer: true,
-                  kind: true,
-                  specialty: { select: { name: true } },
-                },
-              },
-            }
-          : {}),
       },
     });
-    if (calendar) {
-      return NextResponse.json(
-        quotes.map((q) => {
-          const assignments =
-            "assignments" in q && Array.isArray(q.assignments)
-              ? q.assignments
-              : [];
-          const vacant = vacantStaffLabels(assignments);
-          const rest = { ...q };
-          Reflect.deleteProperty(rest, "assignments");
-          return {
-            ...rest,
-            staffVacantCount: vacant.length,
-            staffVacant: formatVacantRoles(vacant),
-            mine:
-              q.ownerId === session.user.id ||
-              assignments.some((a) => a.userId === session.user.id),
-          };
-        }),
-      );
-    }
     return NextResponse.json(quotes);
   } catch (e) {
     if (e instanceof Response) return e;

@@ -14,7 +14,7 @@ export async function GET(
   try {
     const session = await requireSession();
     const { id, attachmentId } = await params;
-    const ok = await canAccessQuote(id, session.user.id, session.user.role);
+    const ok = await canAccessQuote(id, session.user.id, session.user.role, session.permissions);
     if (!ok) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }

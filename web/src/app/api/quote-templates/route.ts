@@ -40,6 +40,7 @@ export async function POST(req: NextRequest) {
       body.quoteId,
       session.user.id,
       session.user.role,
+      session.permissions,
     );
     if (!quote) {
       return NextResponse.json({ error: "Смета не найдена" }, { status: 404 });

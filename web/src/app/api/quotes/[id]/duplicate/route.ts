@@ -29,6 +29,7 @@ export async function POST(
       id,
       session.user.id,
       session.user.role,
+      session.permissions,
     );
     if (!source) {
       return NextResponse.json({ error: "Смета не найдена" }, { status: 404 });

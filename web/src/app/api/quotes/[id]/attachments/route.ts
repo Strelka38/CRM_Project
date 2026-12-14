@@ -41,7 +41,7 @@ export async function GET(
     const session = await requireSession();
     await ensureSchemaOnce();
     const { id } = await params;
-    const ok = await canAccessQuote(id, session.user.id, session.user.role);
+    const ok = await canAccessQuote(id, session.user.id, session.user.role, session.permissions);
     if (!ok) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
@@ -66,7 +66,7 @@ export async function POST(
     const session = await requireEventAttachmentEditor();
     await ensureSchemaOnce();
     const { id } = await params;
-    const ok = await canAccessQuote(id, session.user.id, session.user.role);
+    const ok = await canAccessQuote(id, session.user.id, session.user.role, session.permissions);
     if (!ok) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
@@ -118,7 +118,7 @@ export async function DELETE(
   try {
     const session = await requireEventAttachmentEditor();
     const { id } = await params;
-    const ok = await canAccessQuote(id, session.user.id, session.user.role);
+    const ok = await canAccessQuote(id, session.user.id, session.user.role, session.permissions);
     if (!ok) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }

@@ -42,7 +42,7 @@ export async function PATCH(
     const session = await requireManager();
     await ensureSchemaOnce();
     const { id, attachmentId } = await params;
-    const ok = await canAccessQuote(id, session.user.id, session.user.role);
+    const ok = await canAccessQuote(id, session.user.id, session.user.role, session.permissions);
     if (!ok) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }

@@ -292,7 +292,7 @@ export async function GET(
   try {
     const session = await requireSession();
     const { id } = await params;
-    const ok = await canAccessQuote(id, session.user.id, session.user.role);
+    const ok = await canAccessQuote(id, session.user.id, session.user.role, session.permissions);
     if (!ok) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
@@ -327,7 +327,7 @@ export async function PATCH(
   try {
     const session = await requireSpecEditor();
     const { id } = await params;
-    const ok = await canAccessQuote(id, session.user.id, session.user.role);
+    const ok = await canAccessQuote(id, session.user.id, session.user.role, session.permissions);
     if (!ok) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
