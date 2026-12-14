@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Runs every *.test.ts / *.test.tsx under src with tsx, one process per file.
+// Runs every *.test.ts / *.test.tsx under src and e2e with tsx, one process per file.
+// Playwright smoke (*.spec.ts) is npm run test:smoke and is not included.
 // Usage: npm test [-- <substring filter>]
 import { spawnSync } from "node:child_process";
 import { readdirSync, statSync } from "node:fs";
@@ -18,7 +19,8 @@ function collect(dir, out) {
   return out;
 }
 
-const files = collect(join(root, "src"), [])
+const files = ["src", "e2e"]
+  .flatMap((dir) => collect(join(root, dir), []))
   .map((f) => relative(root, f))
   .filter((f) => f.includes(filter))
   .sort();

@@ -12,6 +12,11 @@
 
 # testing
 /coverage
+/e2e/smoke.env
+/e2e/.output/
+/playwright-report/
+/test-results/
+/blob-report/
 
 # next.js
 /.next/
@@ -45,5 +50,4 @@ next-env.d.ts
 
 # локальные образцы реквизитов — не коммитить
 /legal-source
-
 
