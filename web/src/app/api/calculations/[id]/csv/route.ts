@@ -23,7 +23,7 @@ import {
   buildAssignmentLaborRows,
   staffAssignmentTotal,
 } from "@/lib/calc-labor";
-import { calculationSheetBlock } from "@/lib/quote-calc";
+import { blocksInActiveZones, calculationSheetBlock } from "@/lib/quote-calc";
 import { blockItemKind } from "@/lib/quote-defaults";
 import { zoneDurationDays } from "@/lib/quote-assignment-days";
 import { amountsFromOverride } from "@/lib/quote-calculation";
@@ -103,7 +103,8 @@ export async function GET(
     const stamp = new Date().toISOString().slice(0, 10);
     const base = `calc-${quote.proposalNumber}`;
 
-    const staffRows = buildAssignmentLaborRows(quote.assignments);
+    const activeAssignments = blocksInActiveZones(quote.zones, quote.assignments);
+    const staffRows = buildAssignmentLaborRows(activeAssignments);
 
     if (kind === "staff") {
       return csvFileResponse(`${base}-staff-${stamp}.csv`, [
@@ -159,7 +160,10 @@ export async function GET(
     const overrideByBlock = new Map(
       quote.calcLineOverrides.map((o) => [o.blockId, o]),
     );
-    const lines: CalcLineCsvSource[] = quote.blocks
+    const lines: CalcLineCsvSource[] = blocksInActiveZones(
+      quote.zones,
+      quote.blocks,
+    )
       .filter((b) => b.type === "ITEM" || b.type === "KIT_HEADER")
       .map((b) => {
         const zone = b.zoneId ? zoneById.get(b.zoneId) : undefined;
@@ -260,11 +264,15 @@ export async function POST(
 
     if (kind === "staff") {
       const { rows, errors } = parseCalcStaffCsv(uploaded.text);
-      const byId = new Map(existing.assignments.map((a) => [a.id, a]));
+      const activeIds = new Set(
+        blocksInActiveZones(existing.zones, existing.assignments).map(
+          (a) => a.id,
+        ),
+      );
       let updated = 0;
       let skipped = 0;
       for (const row of rows) {
-        if (!byId.has(row.id)) {
+        if (!activeIds.has(row.id)) {
           skipped += 1;
           continue;
         }
@@ -288,8 +296,9 @@ export async function POST(
     }
 
     const { rows, errors } = parseCalcLineCsv(uploaded.text);
-    const blockIds = new Set(existing.blocks.map((b) => b.id));
-    const lines = buildCalcLines(existing.blocks, existing.calcLineOverrides);
+    const activeBlocks = blocksInActiveZones(existing.zones, existing.blocks);
+    const activeBlockIds = new Set(activeBlocks.map((b) => b.id));
+    const lines = buildCalcLines(activeBlocks, existing.calcLineOverrides);
     const nextByBlock = new Map<
       string,
       {
@@ -318,7 +327,7 @@ export async function POST(
     let updated = 0;
     let skipped = 0;
     for (const row of rows) {
-      if (!blockIds.has(row.blockId)) {
+      if (!activeBlockIds.has(row.blockId)) {
         skipped += 1;
         continue;
       }
@@ -375,8 +384,10 @@ export async function POST(
 
     await prisma.$transaction(async (tx) => {
       await tx.quoteCalcLineOverride.deleteMany({ where: { quoteId: id } });
-      const valid = [...nextByBlock.values()].filter((o) =>
-        blockIds.has(o.blockId),
+      const valid = [...nextByBlock.values()].filter(
+        (o) =>
+          activeBlockIds.has(o.blockId) ||
+          existing.calcLineOverrides.some((stored) => stored.blockId === o.blockId),
       );
       if (valid.length > 0) {
         await tx.quoteCalcLineOverride.createMany({

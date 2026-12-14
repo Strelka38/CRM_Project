@@ -6,7 +6,7 @@ import {
   rentabilityRatio,
 } from "@/lib/rentability";
 import { DirectoryIconButton, IconEdit, IconSave } from "@/components/DirectoryToolbar";
-import { Card } from "@/components/ui";
+import { Card, DraftNumberInput } from "@/components/ui";
 import { IconReset } from "./icons";
 import { companyExpenses } from "./totals";
 import type { CompanyBreakdownRow, ShareRow } from "./types";
@@ -65,14 +65,13 @@ function CompanyCard({
       {sharesCustom ? (
         <label className="mt-2 block text-sm">
           <span className="text-xs text-[var(--muted)]">Доля %</span>
-          <input
-            type="number"
+          <DraftNumberInput
+            aria-label={`Доля ${c.short}`}
             min={0}
             max={100}
-            step={0.01}
-            className="field mt-1"
+            className="mt-1"
             value={share?.percent ?? 0}
-            onChange={(e) => onShareChange(c.value, Number(e.target.value) || 0)}
+            onChange={(next) => onShareChange(c.value, next ?? 0)}
           />
         </label>
       ) : (

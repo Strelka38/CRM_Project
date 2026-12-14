@@ -10,7 +10,7 @@ import {
   IconSave,
   IconTrash,
 } from "@/components/DirectoryToolbar";
-import { Button, Card, TableColumns } from "@/components/ui";
+import { Button, Card, DraftNumberInput, TableColumns } from "@/components/ui";
 import {
   expenseAmountSum,
   expenseToAmountMode,
@@ -94,15 +94,14 @@ function ExpenseRowView({
       </td>
       <td className="px-4 py-2">
         {e.mode === "SHARE" ? (
-          <input
-            type="number"
+          <DraftNumberInput
+            aria-label="Сумма"
             min={0}
-            className="field"
             value={e.amount}
-            onChange={(ev) =>
+            onChange={(next) =>
               onUpdate(idx, (row) => ({
                 ...row,
-                amount: Number(ev.target.value) || 0,
+                amount: next ?? 0,
               }))
             }
           />
@@ -155,18 +154,18 @@ function ExpenseRowView({
                 <span className="text-[var(--muted)]">
                   {c.short}
                 </span>
-                <input
-                  type="number"
+                <DraftNumberInput
+                  aria-label={c.short}
                   min={0}
-                  className="field mt-0.5"
-                  value={e.amounts[c.value]}
-                  onChange={(ev) =>
+                  className="mt-0.5"
+                  value={e.amounts[c.value] ?? 0}
+                  onChange={(next) =>
                     onUpdate(idx, (row) => ({
                       ...row,
                       mode: "AMOUNT",
                       amounts: {
                         ...row.amounts,
-                        [c.value]: Number(ev.target.value) || 0,
+                        [c.value]: next ?? 0,
                       },
                     }))
                   }

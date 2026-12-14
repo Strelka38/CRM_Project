@@ -26,6 +26,7 @@ import {
   initialCustomShares,
   newExpenseRow,
   withAssignmentBonus,
+  withAssignmentDemontage,
   withAssignmentMontage,
   withAssignmentNote,
   withAssignmentRate,
@@ -299,6 +300,9 @@ export function CalculationEditor({
           }
           onMontageChange={(id, amount) =>
             setAssignments((prev) => withAssignmentMontage(prev, id, amount))
+          }
+          onDemontageChange={(id, amount) =>
+            setAssignments((prev) => withAssignmentDemontage(prev, id, amount))
           }
         />
       ) : null}

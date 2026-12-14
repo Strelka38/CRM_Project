@@ -4,8 +4,11 @@ import { isStatsLifecycle, ROSTER_LIFECYCLES } from "@/lib/lifecycle";
 import {
   calcAssignmentPay,
   countedDemontageAmount,
+  countedMontageAmount,
   countedFuelAmount,
   employeeShiftPay,
+  payrollShiftBucket,
+  quoteEventEndDay,
 } from "@/lib/payroll";
 import {
   formatPeriodLabel,
@@ -20,6 +23,7 @@ import {
   quoteSettlementInclude,
 } from "@/lib/quote-settlement";
 import { staffDisplayName } from "@/lib/payouts";
+import { irkutskDayKey } from "@/lib/timesheet-list";
 
 /** Тот же отчёт, что отдаёт «Моя ЗП», для любого сотрудника. */
 export async function buildPayrollReport(
@@ -60,6 +64,7 @@ export async function buildPayrollReport(
               eventName: true,
               date: true,
               eventDate: true,
+              durationDays: true,
               lifecycle: true,
               place: true,
               client: true,
@@ -177,17 +182,20 @@ export async function buildPayrollReport(
     };
   });
 
-  const confirmed = rows.filter((r) => isStatsLifecycle(r.quote.lifecycle));
-  const pending = rows.filter((r) => r.quote.lifecycle === "CALCULATED");
+  const todayDay = irkutskDayKey(new Date());
+  const shiftBucket = (quote: (typeof rows)[number]["quote"]) =>
+    payrollShiftBucket(quote.lifecycle, quoteEventEndDay(quote), todayDay);
+  const confirmed = rows.filter((r) => shiftBucket(r.quote) === "accrued");
+  const pending = rows.filter((r) => shiftBucket(r.quote) === "expected");
 
   const confirmedAssignmentsTotal = confirmed.reduce((s, r) => s + r.shiftPay, 0);
   const pendingAssignmentsTotal = pending.reduce((s, r) => s + r.shiftPay, 0);
   const confirmedMontageTotal = confirmed.reduce(
-    (s, r) => s + r.montageAmount + countedDemontageAmount(r),
+    (s, r) => s + countedMontageAmount(r) + countedDemontageAmount(r),
     0,
   );
   const pendingMontageTotal = pending.reduce(
-    (s, r) => s + r.montageAmount + countedDemontageAmount(r),
+    (s, r) => s + countedMontageAmount(r) + countedDemontageAmount(r),
     0,
   );
   const confirmedFuelTotal = confirmed.reduce((s, r) => s + countedFuelAmount(r), 0);

@@ -9,7 +9,7 @@ import {
 import { Card, useConfirm } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import { payrollChartModel, type PayrollChartInput } from "@/lib/payroll-charts";
-import { bothMountDuties, coversBothDuties, payrollGrandTotal } from "@/lib/payroll";
+import { dutyFlags, payrollGrandTotal } from "@/lib/payroll";
 import { formatYearMonthLabel, parseYearMonth } from "@/lib/period";
 import { stripMontageRequestSentence } from "@/lib/staff-note";
 import {
@@ -19,6 +19,13 @@ import {
   monthAdjustment,
   type MonthCloseBalance,
 } from "@/lib/timesheet-balance";
+
+function mountDutyTitle(event: { onMount: boolean; onDemount: boolean }) {
+  const { onMount, onDemount } = dutyFlags(event);
+  if (onMount && onDemount) return "Монтаж и демонтаж";
+  if (onDemount) return "Демонтаж";
+  return "Монтаж";
+}
 
 type EventRow = {
   id: string;
@@ -460,7 +467,7 @@ export function StaffTimesheetPage({
                     <p className="font-medium">{event.eventName}</p>
                   )}
                   <p className="text-xs text-[var(--muted)]">
-                    {event.kind === "MOUNT" ? "Монтаж" : "Смена"} · {event.specialtyName}
+                    {event.kind === "MOUNT" ? mountDutyTitle(event) : "Смена"} · {event.specialtyName}
                   </p>
                   {stripMontageRequestSentence(event.employeeReport) ? (
                     <p className="mt-2 whitespace-pre-wrap text-xs">
@@ -493,23 +500,22 @@ export function StaffTimesheetPage({
                         }}
                       />
                     </label>
-                    {bothMountDuties(event) ? null : (
-                      <label className="text-caption text-[var(--muted)]">
-                        Премия
-                        <input
-                          type="number"
-                          min={0}
-                          className="field mt-1 w-full"
-                          defaultValue={event.bonus || ""}
-                          disabled={busy}
-                          onBlur={(e) =>
-                            void saveEvent(event, {
-                              bonus: Math.max(0, Number(e.target.value) || 0),
-                            })
-                          }
-                        />
-                      </label>
-                    )}
+                    <label className="text-caption text-[var(--muted)]">
+                      Премия
+                      <input
+                        type="number"
+                        min={0}
+                        className="field mt-1 w-full"
+                        defaultValue={event.bonus || ""}
+                        disabled={busy}
+                        onBlur={(e) =>
+                          void saveEvent(event, {
+                            bonus: Math.max(0, Number(e.target.value) || 0),
+                          })
+                        }
+                      />
+                    </label>
+                    {dutyFlags(event).onMount ? (
                     <label className="text-caption text-[var(--muted)]">
                       Монтаж
                       <input
@@ -525,18 +531,24 @@ export function StaffTimesheetPage({
                         }
                       />
                     </label>
-                    {coversBothDuties(event) ? (
+                    ) : null}
+                    {dutyFlags(event).onDemount ? (
                       <label className="text-caption text-[var(--muted)]">
                         Демонтаж
                         <input
                           type="number"
                           min={0}
                           className="field mt-1 w-full"
-                          defaultValue={event.demontageAmount || ""}
+                          defaultValue={
+                            event.demontageAmount ||
+                            (!dutyFlags(event).onMount ? event.montageAmount : "") ||
+                            ""
+                          }
                           disabled={busy}
                           onBlur={(e) =>
                             void saveEvent(event, {
                               demontageAmount: Math.max(0, Number(e.target.value) || 0),
+                              ...(!dutyFlags(event).onMount ? { montageAmount: 0 } : {}),
                             })
                           }
                         />

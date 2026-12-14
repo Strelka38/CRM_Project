@@ -16,5 +16,6 @@ assert.equal(dayCoefficient("half_extra", 2), 1.5);
 assert.equal(dayCoefficient("half_extra", 3), 2);
 assert.equal(dayCoefficient("full_days", 3), 3);
 assert.equal(dayCoefficient("fixed1", 5), 1);
+assert.equal(dayCoefficient("fixed2", 5), 2);
 
 console.log("pricing tests ok");

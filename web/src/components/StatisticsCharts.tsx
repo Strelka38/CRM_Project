@@ -15,7 +15,8 @@ import {
   YAxis,
 } from "recharts";
 import { formatMoney } from "@/lib/format";
-import { isStatsLifecycle } from "@/lib/lifecycle";
+import { payrollShiftBucket, quoteEventEndDay } from "@/lib/payroll";
+import { irkutskDayKey } from "@/lib/timesheet-list";
 import { OWNER_FILL } from "@/lib/event-color";
 import { useTheme } from "@/components/ThemeProvider";
 import { useIsClient } from "@/components/ui/useIsClient";
@@ -576,7 +577,14 @@ export function EmployeeShiftsDetailChart({
   rows: {
     id: string;
     specialty: { name: string };
-    quote: { eventName: string; proposalNumber: string; lifecycle: string };
+    quote: {
+      eventName: string;
+      proposalNumber: string;
+      lifecycle: string;
+      date?: string | null;
+      eventDate?: Date | string | null;
+      durationDays?: number | null;
+    };
   }[];
 }) {
   const COLORS = useChartColors();
@@ -589,9 +597,14 @@ export function EmployeeShiftsDetailChart({
       name: shortLabel(r.quote.eventName || `КП №${r.quote.proposalNumber}`, 14),
       fullName: `${r.quote.eventName || `КП №${r.quote.proposalNumber}`}, ${r.specialty.name}`,
       Смены: 1,
-      fill: isStatsLifecycle(r.quote.lifecycle)
-        ? COLORS.confirmed
-        : COLORS.pending,
+      fill:
+        payrollShiftBucket(
+          r.quote.lifecycle,
+          quoteEventEndDay(r.quote),
+          irkutskDayKey(new Date()),
+        ) === "accrued"
+          ? COLORS.confirmed
+          : COLORS.pending,
     }));
 
   return (
@@ -796,7 +809,14 @@ export function EmployeeDetailChart({
     id: string;
     pay: number;
     specialty: { name: string };
-    quote: { eventName: string; proposalNumber: string; lifecycle: string };
+    quote: {
+      eventName: string;
+      proposalNumber: string;
+      lifecycle: string;
+      date?: string | null;
+      eventDate?: Date | string | null;
+      durationDays?: number | null;
+    };
   }[];
 }) {
 
@@ -810,9 +830,14 @@ export function EmployeeDetailChart({
       name: shortLabel(r.quote.eventName || `КП №${r.quote.proposalNumber}`, 14),
       fullName: `${r.quote.eventName || `КП №${r.quote.proposalNumber}`}, ${r.specialty.name}`,
       Сумма: Math.round(r.pay),
-      fill: isStatsLifecycle(r.quote.lifecycle)
-        ? COLORS.confirmed
-        : COLORS.pending,
+      fill:
+        payrollShiftBucket(
+          r.quote.lifecycle,
+          quoteEventEndDay(r.quote),
+          irkutskDayKey(new Date()),
+        ) === "accrued"
+          ? COLORS.confirmed
+          : COLORS.pending,
     }));
 
   return (

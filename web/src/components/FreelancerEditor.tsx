@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useReturnTo } from "@/lib/use-return-to";
 import { formatMoney } from "@/lib/format";
-import { lifecycleLabel, SortableTh, TableColumns, useTableSort, AutoTextarea } from "@/components/ui";
+import { DraftNumberInput, lifecycleLabel, SortableTh, TableColumns, useTableSort, AutoTextarea } from "@/components/ui";
 import { dateSortValue } from "@/lib/table-sort";
 
 type PayoutRow = {
@@ -340,13 +340,13 @@ export function FreelancerEditor({ freelancerId }: { freelancerId: string }) {
                 <tr key={r.specialtyId} className="border-t border-[var(--line)]">
                   <td data-col="name" className="px-2 py-2">{r.name}</td>
                   <td data-col="hour" className="px-2 py-2">
-                    <input
-                      type="number"
+                    <DraftNumberInput
+                      aria-label="Ставка час"
                       min={0}
-                      className="field text-right"
+                      className="text-right"
                       value={r.hourlyRate}
-                      onChange={(e) => {
-                        const v = Math.max(0, Number(e.target.value) || 0);
+                      onChange={(next) => {
+                        const v = Math.max(0, next ?? 0);
                         setRows((prev) =>
                           prev.map((x, i) =>
                             i === idx ? { ...x, hourlyRate: v } : x,
@@ -356,13 +356,13 @@ export function FreelancerEditor({ freelancerId }: { freelancerId: string }) {
                     />
                   </td>
                   <td data-col="shift" className="px-2 py-2">
-                    <input
-                      type="number"
+                    <DraftNumberInput
+                      aria-label="Ставка смена"
                       min={0}
-                      className="field text-right"
+                      className="text-right"
                       value={r.shiftRate}
-                      onChange={(e) => {
-                        const v = Math.max(0, Number(e.target.value) || 0);
+                      onChange={(next) => {
+                        const v = Math.max(0, next ?? 0);
                         setRows((prev) =>
                           prev.map((x, i) =>
                             i === idx ? { ...x, shiftRate: v } : x,

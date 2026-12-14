@@ -1,5 +1,6 @@
 "use client";
 
+import { sectionSums } from "@/components/calculation-editor/section-sums";
 import { formatMoney, formatNumber } from "@/lib/format";
 import {
   CATALOG_OWNERS,
@@ -16,7 +17,7 @@ import {
   ICON_SIZE,
   IconDeviceFloppy,
 } from "@/components/ui/icons";
-import { Button } from "@/components/ui";
+import { Button, DraftNumberInput } from "@/components/ui";
 import { TableColumns } from "@/components/ui";
 import { cn } from "@/lib/cn";
 
@@ -69,18 +70,6 @@ type Props = {
   onSetLineCost: (id: string, value: number | null) => void;
   onResetLine: (id: string) => void;
 };
-
-function sectionTotal(blocks: CalcEstimateBlock[], index: number): number {
-  const start = blocks[index];
-  let sum = 0;
-  for (let i = index + 1; i < blocks.length; i++) {
-    const b = blocks[i];
-    if (b.type === "SECTION") break;
-    if (b.zoneId !== start.zoneId) break;
-    if (b.type === "ITEM" || b.type === "KIT_HEADER") sum += b.lineTotal;
-  }
-  return sum;
-}
 
 export function CalcEstimateTable({
   blocks,
@@ -199,7 +188,10 @@ export function CalcEstimateTable({
                 const { block, index } = row;
                 const line = lineById.get(block.id);
                 if (block.type === "SECTION" || block.type === "KIT_HEADER") {
-                  const total = sectionTotal(blocks, index);
+                  const sums =
+                    block.type === "SECTION"
+                      ? sectionSums(blocks, lineById, index)
+                      : null;
                   return (
                     <tr
                       key={block.id}
@@ -220,8 +212,11 @@ export function CalcEstimateTable({
                           {block.title || block.name || "Раздел"}
                         </div>
                       </td>
-                      <td className="px-1.5 py-1 text-right font-semibold tabular-nums">
-                        {block.type === "SECTION" ? formatMoney(total) : ""}
+                      <td
+                        data-col="sum"
+                        className="px-1.5 py-1 text-right font-semibold tabular-nums whitespace-nowrap"
+                      >
+                        {sums ? formatMoney(sums.client) : ""}
                       </td>
                       {line ? (
                         <LineCalcCells
@@ -233,7 +228,22 @@ export function CalcEstimateTable({
                           onResetLine={onResetLine}
                         />
                       ) : (
-                        <td className="calc-split" colSpan={3} />
+                        <>
+                          <td data-col="owners" className="calc-split" />
+                          <td
+                            data-col="client"
+                            className="px-1.5 py-1 text-right font-semibold tabular-nums whitespace-nowrap"
+                          >
+                            {sums ? formatMoney(sums.client) : ""}
+                          </td>
+                          <td data-col="cost" className="px-1.5 py-1 text-right">
+                            {sums ? (
+                              <div className="box-border w-full border border-transparent px-[0.35rem] py-0.5 text-right font-semibold tabular-nums whitespace-nowrap">
+                                {formatNumber(Math.round(sums.cost))}
+                              </div>
+                            ) : null}
+                          </td>
+                        </>
                       )}
                     </tr>
                   );
@@ -388,13 +398,13 @@ function LineCalcCells({
               {CATALOG_OWNERS.map((c) => (
                 <label key={c.value} className="block min-w-0 text-caption">
                   <span className="text-[var(--muted)]">{c.short}</span>
-                  <input
-                    type="number"
+                  <DraftNumberInput
+                    aria-label={c.short}
                     min={0}
-                    className="field mt-0.5 w-full min-w-0 py-0.5 text-xs"
-                    value={line.amounts[c.value]}
-                    onChange={(e) =>
-                      onSetLineAmount(line.id, c.value, Number(e.target.value) || 0)
+                    className="mt-0.5 w-full min-w-0 py-0.5 text-xs"
+                    value={line.amounts[c.value] ?? 0}
+                    onChange={(next) =>
+                      onSetLineAmount(line.id, c.value, next ?? 0)
                     }
                   />
                 </label>
@@ -424,16 +434,13 @@ function LineCalcCells({
         {formatMoney(line.lineTotal)}
       </td>
       <td data-col="cost" className="px-1.5 py-1 text-right">
-        <input
-          type="number"
+        <DraftNumberInput
+          aria-label="Закуп"
           min={0}
           title={passthrough ? "Без закупа вся сумма в расход" : undefined}
-          className="field w-full min-w-0 py-0.5 text-right tabular-nums"
+          className="w-full min-w-0 py-0.5 text-right"
           value={cost}
-          onChange={(e) => {
-            const raw = e.target.value;
-            onSetLineCost(line.id, raw === "" ? 0 : Number(raw) || 0);
-          }}
+          onChange={(next) => onSetLineCost(line.id, next ?? 0)}
         />
         {passthrough ? (
           <div className="mt-0.5 truncate text-caption leading-none text-[var(--muted)]">

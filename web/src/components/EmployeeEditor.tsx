@@ -8,7 +8,7 @@ import { PhoneAppSettings } from "@/components/PhoneAppSettings";
 import { TelegramLink } from "@/components/TelegramLink";
 import { ResetUserPasswordModal } from "@/components/ResetUserPasswordModal";
 import { OwnerTagsPicker } from "@/components/OwnerTagsPicker";
-import { Button, PageHeader, SortableTh, TableColumns, useTableSort, lifecycleLabel, AutoTextarea } from "@/components/ui";
+import { Button, DraftNumberInput, PageHeader, SortableTh, TableColumns, useTableSort, lifecycleLabel, AutoTextarea } from "@/components/ui";
 import {
   normalizeOwners,
   ownerShorts,
@@ -900,17 +900,14 @@ export function EmployeeEditor({
                       <label className="block text-xs text-[var(--muted)]">
                         Час
                         {canAdmin ? (
-                          <input
-                            type="number"
+                          <DraftNumberInput
+                            aria-label="Ставка час"
                             min={0}
-                            className="field mt-1 text-right tabular-nums"
+                            className="mt-1 text-right"
                             value={r.hourlyRate}
-                            onChange={(e) =>
+                            onChange={(next) =>
                               patchSpecialty(r.specialtyId, {
-                                hourlyRate: Math.max(
-                                  0,
-                                  Number(e.target.value) || 0,
-                                ),
+                                hourlyRate: Math.max(0, next ?? 0),
                               })
                             }
                           />
@@ -923,17 +920,14 @@ export function EmployeeEditor({
                       <label className="block text-xs text-[var(--muted)]">
                         Смена
                         {canAdmin ? (
-                          <input
-                            type="number"
+                          <DraftNumberInput
+                            aria-label="Ставка смена"
                             min={0}
-                            className="field mt-1 text-right tabular-nums"
+                            className="mt-1 text-right"
                             value={r.shiftRate}
-                            onChange={(e) =>
+                            onChange={(next) =>
                               patchSpecialty(r.specialtyId, {
-                                shiftRate: Math.max(
-                                  0,
-                                  Number(e.target.value) || 0,
-                                ),
+                                shiftRate: Math.max(0, next ?? 0),
                               })
                             }
                           />
@@ -963,17 +957,14 @@ export function EmployeeEditor({
                       <td data-col="name">{r.name}</td>
                       <td data-col="hour">
                         {canAdmin ? (
-                          <input
-                            type="number"
+                          <DraftNumberInput
+                            aria-label="Ставка час"
                             min={0}
-                            className="field py-1 text-right tabular-nums"
+                            className="py-1 text-right"
                             value={r.hourlyRate}
-                            onChange={(e) =>
+                            onChange={(next) =>
                               patchSpecialty(r.specialtyId, {
-                                hourlyRate: Math.max(
-                                  0,
-                                  Number(e.target.value) || 0,
-                                ),
+                                hourlyRate: Math.max(0, next ?? 0),
                               })
                             }
                           />
@@ -985,17 +976,14 @@ export function EmployeeEditor({
                       </td>
                       <td data-col="shift">
                         {canAdmin ? (
-                          <input
-                            type="number"
+                          <DraftNumberInput
+                            aria-label="Ставка смена"
                             min={0}
-                            className="field py-1 text-right tabular-nums"
+                            className="py-1 text-right"
                             value={r.shiftRate}
-                            onChange={(e) =>
+                            onChange={(next) =>
                               patchSpecialty(r.specialtyId, {
-                                shiftRate: Math.max(
-                                  0,
-                                  Number(e.target.value) || 0,
-                                ),
+                                shiftRate: Math.max(0, next ?? 0),
                               })
                             }
                           />

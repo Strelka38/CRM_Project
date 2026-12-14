@@ -8,7 +8,7 @@ import {
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
 import { formatMoney } from "@/lib/format";
-import { TableColumns } from "@/components/ui";
+import { DraftNumberInput, TableColumns } from "@/components/ui";
 import type { calcByZones } from "@/lib/quote-calc";
 
 type ZoneCalc = ReturnType<typeof calcByZones>;
@@ -122,36 +122,28 @@ export function QuoteSummary({
           <div className="flex flex-wrap items-end gap-3">
             <label className="text-sm">
               <span className="text-[var(--muted)]">Начисление %</span>
-              <input
-                type="number"
+              <DraftNumberInput
+                aria-label="Начисление %"
                 min={0}
                 max={99}
-                step={0.1}
-                className="field mt-1 w-28"
+                className="mt-1 w-28"
                 disabled={!canEdit}
                 value={cashlessPercent}
-                onChange={(e) =>
-                  onCashlessPercentChange(
-                    Math.min(99, Math.max(0, Number(e.target.value) || 0)),
-                  )
+                onChange={(next) =>
+                  onCashlessPercentChange(Math.min(99, Math.max(0, next ?? 0)))
                 }
               />
             </label>
             <label className="text-sm">
               <span className="text-[var(--muted)]">Скидка %</span>
-              <input
-                type="number"
+              <DraftNumberInput
+                aria-label="Скидка %"
                 min={0}
                 max={100}
-                step={0.1}
-                className="field mt-1 w-28"
+                className="mt-1 w-28"
                 disabled={!canEdit}
                 value={discountPercent}
-                onChange={(e) =>
-                  onDiscountPercentChange(
-                    Math.max(0, Number(e.target.value) || 0),
-                  )
-                }
+                onChange={(next) => onDiscountPercentChange(Math.max(0, next ?? 0))}
               />
             </label>
           </div>

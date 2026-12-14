@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { bothMountDuties, coversBothDuties, employeeEventPay } from "@/lib/payroll";
+import { countedDemontageAmount, countedMontageAmount, employeeEventPay } from "@/lib/payroll";
 
 type QuoteBit = {
   eventName: string;
@@ -82,13 +82,12 @@ function eventTitle(name: string | undefined) {
 function payDetail(r: ShiftRow) {
   const base =
     r.payMode === "HOURLY" ? `${r.hours ?? 0} ч` : "смена";
-  const split = bothMountDuties(r);
+  const montage = countedMontageAmount(r);
+  const demontage = countedDemontageAmount(r);
   const extra = [
-    !split && (r.bonus ?? 0) > 0 ? `премия ${money(r.bonus!)}` : "",
-    (r.montageAmount ?? 0) > 0 ? `монтаж ${money(r.montageAmount!)}` : "",
-    coversBothDuties(r) && (r.demontageAmount ?? 0) > 0
-      ? `демонтаж ${money(r.demontageAmount!)}`
-      : "",
+    (r.bonus ?? 0) > 0 ? `премия ${money(r.bonus!)}` : "",
+    montage > 0 ? `монтаж ${money(montage)}` : "",
+    demontage > 0 ? `демонтаж ${money(demontage)}` : "",
     (r.fuelAmount ?? 0) > 0 ? `ГСМ ${money(r.fuelAmount!)}` : "",
   ]
     .filter(Boolean)

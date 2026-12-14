@@ -24,6 +24,7 @@ import {
   equalShares,
 } from "@/lib/quote-calculation";
 import { assertCalculationInScope } from "@/lib/finance-grant";
+import { withQuoteSchema } from "@/lib/ensure-schema";
 import { requireCalculationsAccess } from "@/lib/session";
 import { employeeRentalComment } from "@/lib/rental-expense";
 import { stripMontageRequestSentence } from "@/lib/staff-note";
@@ -73,6 +74,7 @@ const patchSchema = z.object({
         id: z.string().min(1),
         bonus: z.number().min(0),
         montageAmount: z.number().min(0),
+        demontageAmount: z.number().min(0).optional(),
         rateOverride: z.number().min(0).nullable().optional(),
         payCoef: z.number().positive().max(20).nullable().optional(),
         employeeNote: z.string().max(500).optional(),
@@ -147,8 +149,10 @@ async function loadQuote(id: string) {
 
 function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
   const activeBlocks = blocksInActiveZones(quote.zones, quote.blocks);
+  // Слоты без зоны — на всё мероприятие. Слот только выключенной зоны не считаем.
+  const activeAssignments = blocksInActiveZones(quote.zones, quote.assignments);
   const lines = buildCalcLines(activeBlocks, quote.calcLineOverrides);
-  const freelancerExpenses = buildFreelancerExpenseInputs(quote.assignments);
+  const freelancerExpenses = buildFreelancerExpenseInputs(activeAssignments);
   const extraMapped = quote.extraExpenses.map((e) => ({
     ...e,
     owners: e.owners as CatalogOwnerValue[],
@@ -308,7 +312,7 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
     "EVENT",
   );
   const laborMontage = buildLaborAndMontageBreakdown({
-    assignments: quote.assignments,
+    assignments: activeAssignments,
     revenueByCompany,
     expensesByCompany,
     montageBudget: montageBudget.total,
@@ -450,7 +454,7 @@ export async function GET(
     const { firmScope } = await requireCalculationsAccess();
     const { id } = await params;
     await assertCalculationInScope(id, firmScope);
-    const quote = await loadQuote(id);
+    const quote = await withQuoteSchema(() => loadQuote(id));
     if (!quote) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
@@ -499,7 +503,8 @@ export async function PATCH(
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    const blockIds = new Set(existing.blocks.map((b) => b.id));
+    const activeBlocks = blocksInActiveZones(existing.zones, existing.blocks);
+    const activeBlockIds = new Set(activeBlocks.map((b) => b.id));
 
     await prisma.$transaction(async (tx) => {
       // Меняем доли только при явном sharesCustom (не при сохранении премий/строк)
@@ -513,7 +518,7 @@ export async function PATCH(
         let shares = body.shares;
         if (!shares || shares.length === 0) {
           const lines = buildCalcLines(
-            existing.blocks,
+            activeBlocks,
             existing.calcLineOverrides,
           );
           const auto = computeQuoteCalculation({
@@ -589,22 +594,40 @@ export async function PATCH(
       }
 
       if (body.lineOverrides) {
-        const valid = body.lineOverrides.filter((o) => blockIds.has(o.blockId));
+        // Правки выключенной зоны не перезаписываем и не подмешиваем в расчёт.
+        const valid = body.lineOverrides.filter((o) =>
+          activeBlockIds.has(o.blockId),
+        );
+        const preserved = existing.calcLineOverrides.filter(
+          (o) => !activeBlockIds.has(o.blockId),
+        );
         await tx.quoteCalcLineOverride.deleteMany({ where: { quoteId: id } });
-        if (valid.length > 0) {
+        const kept = preserved.map((o) => ({
+          quoteId: id,
+          blockId: o.blockId,
+          mode: o.mode,
+          ownersCustom: o.ownersCustom,
+          owners: o.owners,
+          amountShowMaster: o.amountShowMaster,
+          amountDiakom: o.amountDiakom,
+          amountNeEvent: o.amountNeEvent,
+          costOverride: o.costOverride,
+        }));
+        const incoming = valid.map((o) => ({
+          quoteId: id,
+          blockId: o.blockId,
+          mode: o.mode,
+          ownersCustom: o.ownersCustom,
+          owners: o.owners,
+          amountShowMaster: o.amounts.SHOW_MASTER,
+          amountDiakom: o.amounts.DIAKOM,
+          amountNeEvent: o.amounts.NE_EVENT,
+          costOverride:
+            o.costOverride == null ? null : Math.max(0, o.costOverride),
+        }));
+        if (kept.length + incoming.length > 0) {
           await tx.quoteCalcLineOverride.createMany({
-            data: valid.map((o) => ({
-              quoteId: id,
-              blockId: o.blockId,
-              mode: o.mode,
-              ownersCustom: o.ownersCustom,
-              owners: o.owners,
-              amountShowMaster: o.amounts.SHOW_MASTER,
-              amountDiakom: o.amounts.DIAKOM,
-              amountNeEvent: o.amounts.NE_EVENT,
-              costOverride:
-                o.costOverride == null ? null : Math.max(0, o.costOverride),
-            })),
+            data: [...kept, ...incoming],
           });
         }
       }
@@ -616,6 +639,9 @@ export async function PATCH(
             data: {
               bonus: Math.max(0, row.bonus),
               montageAmount: Math.max(0, row.montageAmount),
+              ...(row.demontageAmount !== undefined
+                ? { demontageAmount: Math.max(0, row.demontageAmount) }
+                : {}),
               ...(row.rateOverride !== undefined
                 ? {
                     rateOverride:

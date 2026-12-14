@@ -2,12 +2,20 @@
 
 import { formatMoney } from "@/lib/format";
 import { normalizeOwners } from "@/lib/catalog-owner";
-import { staffAssignmentTotal } from "@/lib/calc-labor";
+import { commitDutyPay, dutyPayCells, type DutyPayCell } from "@/lib/payroll";
 import { stripMontageRequestSentence } from "@/lib/staff-note";
 import { DirectoryCsvMenu, IconSave } from "@/components/DirectoryToolbar";
-import { Button, Card, TableColumns } from "@/components/ui";
+import { Button, Card, DraftNumberInput, TableColumns } from "@/components/ui";
 import { OwnerChips } from "./OwnerChips";
 import { StaffBudgetBar } from "./StaffBudgetBar";
+import {
+  groupStaffRows,
+  staffGroupBaseRow,
+  staffGroupRental,
+  staffGroupRole,
+  staffGroupTotal,
+  type StaffGroup,
+} from "./staff-groups";
 import { STAFF_ANCHOR } from "./tab";
 import { fitCol } from "./table-classes";
 import { rentalTotal, type LocalStaffTotals } from "./totals";
@@ -22,10 +30,74 @@ type RowHandlers = {
   onCoefChange: (id: string, payCoef: number | null) => void;
   onBonusChange: (id: string, bonus: number) => void;
   onMontageChange: (id: string, montageAmount: number) => void;
+  onDemontageChange: (id: string, demontageAmount: number) => void;
 };
 
+function mountDutyCells(mount: AssignmentRow): DutyPayCell[] {
+  return dutyPayCells({
+    kind: "MOUNT",
+    onMount: mount.onMount,
+    onDemount: mount.onDemount,
+    rateOverride: mount.rateOverride,
+    montageAmount: mount.montageAmount,
+    demontageAmount: mount.demontageAmount,
+    payMode: "SHIFT",
+    hourlyRate: 0,
+    shiftRate: mount.defaultBase,
+  });
+}
+
+function applyDutyCell(
+  mount: AssignmentRow,
+  cell: DutyPayCell,
+  raw: string,
+  handlers: Pick<RowHandlers, "onRateChange" | "onMontageChange" | "onDemontageChange">,
+) {
+  const patch = commitDutyPay(cell, raw);
+  if (patch.rateOverride !== undefined) handlers.onRateChange(mount.id, patch.rateOverride);
+  if (patch.montageAmount !== undefined) handlers.onMontageChange(mount.id, patch.montageAmount);
+  if (patch.demontageAmount !== undefined) {
+    handlers.onDemontageChange(mount.id, patch.demontageAmount);
+  }
+}
+
+function MountDutyInputs({
+  mount,
+  onRateChange,
+  onMontageChange,
+  onDemontageChange,
+}: Pick<RowHandlers, "onRateChange" | "onMontageChange" | "onDemontageChange"> & {
+  mount: AssignmentRow;
+}) {
+  return (
+    <>
+      {mountDutyCells(mount).map((cell) => (
+        <label key={cell.label} className="block">
+          <span className="mb-0.5 block text-caption text-[var(--muted)]">{cell.label}</span>
+          <input
+            type="number"
+            min={0}
+            aria-label={cell.label}
+            className="field field-hint !w-[5.25rem] text-right"
+            title="Пусто — ставка из карточки, если своей суммы ещё нет."
+            value={cell.value == null ? "" : cell.value}
+            placeholder={cell.base > 0 ? String(cell.base) : undefined}
+            onChange={(e) =>
+              applyDutyCell(mount, cell, e.target.value, {
+                onRateChange,
+                onMontageChange,
+                onDemontageChange,
+              })
+            }
+          />
+        </label>
+      ))}
+    </>
+  );
+}
+
 function StaffRow({
-  a,
+  group,
   hasRental,
   hideStaffNotes,
   openReportId,
@@ -35,7 +107,16 @@ function StaffRow({
   onCoefChange,
   onBonusChange,
   onMontageChange,
-}: RowHandlers & { a: AssignmentRow; hasRental: boolean }) {
+  onDemontageChange,
+}: RowHandlers & { group: StaffGroup; hasRental: boolean }) {
+  const a = staffGroupBaseRow(group);
+  if (!a) return null;
+  const merged = Boolean(group.event && group.mounts.length > 0);
+  const noteRow =
+    group.rows.find((row) => stripMontageRequestSentence(row.employeeNote ?? "").trim()) ?? a;
+  const reportRow =
+    group.rows.find((row) => row.employeeReport || (row.montageRequest ?? 0) > 0) ?? a;
+  const rental = staffGroupRental(group);
   return (
     <tr className="border-t border-[var(--line)]">
       <td data-col="person" className="px-4 py-3 font-medium">
@@ -49,37 +130,37 @@ function StaffRow({
           <input
             className="field mt-1 max-w-[12rem]"
             placeholder="Комментарий"
-            value={stripMontageRequestSentence(a.employeeNote ?? "")}
-            onChange={(e) => onNoteChange(a.id, e.target.value)}
+            value={stripMontageRequestSentence(noteRow.employeeNote ?? "")}
+            onChange={(e) => onNoteChange(noteRow.id, e.target.value)}
           />
         )}
-        {(a.employeeReport || (a.montageRequest ?? 0) > 0) ? (
+        {(reportRow.employeeReport || (reportRow.montageRequest ?? 0) > 0) ? (
           <button
             type="button"
             className="mt-1 block text-left text-caption text-[var(--accent)]"
-            onClick={() => onToggleReport(a.id)}
+            onClick={() => onToggleReport(reportRow.id)}
           >
             Табель
-            {(a.montageRequest ?? 0) > 0
-              ? ` · просит ${formatMoney(a.montageRequest ?? 0)}`
+            {(reportRow.montageRequest ?? 0) > 0
+              ? ` · просит ${formatMoney(reportRow.montageRequest ?? 0)}`
               : ""}
           </button>
         ) : null}
-        {openReportId === a.id ? (
+        {openReportId === reportRow.id ? (
           <p className="mt-1 max-w-[16rem] whitespace-pre-wrap rounded-md border border-[var(--line)] bg-[var(--panel)] px-2 py-1.5 text-xs font-normal">
-            {stripMontageRequestSentence(a.employeeReport || "") ||
+            {stripMontageRequestSentence(reportRow.employeeReport || "") ||
               "Комментария нет"}
           </p>
         ) : null}
-        {(a.rentalAmount ?? 0) > 0 ? (
+        {rental.amount > 0 ? (
           <span className="mt-1 block whitespace-pre-wrap break-words text-caption font-normal text-success">
-            аренда {formatMoney(a.rentalAmount ?? 0)}
-            {a.rentalComment ? ` · ${a.rentalComment}` : ""}
+            аренда {formatMoney(rental.amount)}
+            {rental.comment ? ` · ${rental.comment}` : ""}
           </span>
         ) : null}
       </td>
       <td data-col="kind" className={`${fitCol} text-xs text-[var(--muted)]`}>
-        {a.kind === "MOUNT" ? "монтаж" : "шоу"}
+        {a.kind === "MOUNT" && !group.event ? "монтаж" : "шоу"}
       </td>
       <td data-col="firm" className={fitCol}>
         <span className="inline-flex flex-wrap gap-0.5">
@@ -90,7 +171,7 @@ function StaffRow({
           )}
         </span>
       </td>
-      <td data-col="role" className={fitCol}>{a.specialtyName}</td>
+      <td data-col="role" className={fitCol}>{staffGroupRole(group)}</td>
       <td data-col="mode" className={`${fitCol} text-[var(--muted)]`}>
         {a.payMode === "HOURLY" ? `${a.hours ?? 0} ч` : "Смена"}
       </td>
@@ -98,10 +179,10 @@ function StaffRow({
         <input
           type="number"
           min={0}
-          className="field !w-[5.25rem] text-right"
+          className="field field-hint !w-[5.25rem] text-right"
           value={a.rateOverride == null ? "" : a.rateOverride}
-          placeholder={String(a.defaultBase)}
-          title="Пусто — ставка специальности. Число действует только на этом мероприятии."
+          placeholder={a.defaultBase > 0 ? String(a.defaultBase) : undefined}
+          title="Серым — ставка из карточки. Число заменяет её только на этом мероприятии."
           onChange={(e) => {
             const raw = e.target.value.trim();
             if (raw === "") {
@@ -136,41 +217,68 @@ function StaffRow({
         )}
       </td>
       <td className={`${fitCol} text-right`}>
-        <input
-          type="number"
+        <DraftNumberInput
+          aria-label="Премия"
           min={0}
-          className="field !w-[5.25rem] text-right"
-          value={a.bonus || ""}
+          className="!w-[5.25rem] text-right"
           placeholder="0"
-          onChange={(e) => onBonusChange(a.id, Number(e.target.value) || 0)}
+          value={a.bonus || 0}
+          onChange={(next) => onBonusChange(a.id, next ?? 0)}
         />
       </td>
       <td className={`${fitCol} text-right`}>
-        <input
-          type="number"
-          min={0}
-          className="field !w-[5.25rem] text-right"
-          value={a.montageAmount || ""}
-          placeholder="0"
-          title="Монтажные по факту"
-          onChange={(e) => onMontageChange(a.id, Number(e.target.value) || 0)}
-        />
-        {(a.demontageAmount ?? 0) > 0 ? (
-          <span className="mt-1 block text-caption text-[var(--muted)]">
-            демонтаж {formatMoney(a.demontageAmount ?? 0)}
-          </span>
-        ) : null}
+        {merged ? (
+          <div className="space-y-1">
+            {group.mounts.map((mount) => (
+              <MountDutyInputs
+                key={mount.id}
+                mount={mount}
+                onRateChange={onRateChange}
+                onMontageChange={onMontageChange}
+                onDemontageChange={onDemontageChange}
+              />
+            ))}
+            {(group.event?.montageAmount ?? 0) > 0 ? (
+              <DraftNumberInput
+                aria-label="Монтажные"
+                min={0}
+                className="!w-[5.25rem] text-right"
+                placeholder="0"
+                title="Монтажные по факту, сверх выхода"
+                value={group.event?.montageAmount || 0}
+                onChange={(next) => onMontageChange(group.event!.id, next ?? 0)}
+              />
+            ) : null}
+          </div>
+        ) : (
+          <>
+            <DraftNumberInput
+              aria-label="Монтажные"
+              min={0}
+              className="!w-[5.25rem] text-right"
+              placeholder="0"
+              title="Монтажные по факту"
+              value={a.montageAmount || 0}
+              onChange={(next) => onMontageChange(a.id, next ?? 0)}
+            />
+            {(a.demontageAmount ?? 0) > 0 ? (
+              <span className="mt-1 block text-caption text-[var(--muted)]">
+                демонтаж {formatMoney(a.demontageAmount ?? 0)}
+              </span>
+            ) : null}
+          </>
+        )}
       </td>
       {hasRental ? (
         <td
           className={`${fitCol} text-right tabular-nums text-success`}
-          title={a.rentalComment || undefined}
+          title={rental.comment || undefined}
         >
-          {(a.rentalAmount ?? 0) > 0 ? formatMoney(a.rentalAmount ?? 0) : "—"}
+          {rental.amount > 0 ? formatMoney(rental.amount) : "—"}
         </td>
       ) : null}
       <td className={`${fitCol} text-right font-medium tabular-nums`}>
-        {formatMoney(staffAssignmentTotal(a))}
+        {formatMoney(staffGroupTotal(group))}
       </td>
     </tr>
   );
@@ -213,9 +321,9 @@ export function CalcStaffTab({
             <h2 className="text-lg font-medium">Сотрудники на мероприятии</h2>
             <p className="mt-1 text-sm text-[var(--muted)]">
               Участники шоу — в ЗП. Монтажники — в факт пусконаладки. Перерасход
-              режет маржу конторы, выручку не раздувает. Пустое поле базы —
-              ставка специальности; введённое число заменяет её только на этом
-              мероприятии.
+              режет маржу конторы, выручку не раздувает. Серая цифра — ставка
+              из карточки; введённое число заменяет её только на этом
+              мероприятии. Смена и монтаж одного человека — одна строка.
             </p>
           </div>
           <div className="flex items-center gap-1">
@@ -273,8 +381,8 @@ export function CalcStaffTab({
                   </tr>
                 </thead>
                 <tbody>
-                  {assignments.map((a) => (
-                    <StaffRow key={a.id} a={a} hasRental={hasRental} {...rowProps} />
+                  {groupStaffRows(assignments).map((group) => (
+                    <StaffRow key={group.id} group={group} hasRental={hasRental} {...rowProps} />
                   ))}
                   <tr className="border-t-2 border-[var(--ink)]/20 bg-[var(--selected)]/30">
                     <td className="px-4 py-3 font-medium" colSpan={7}>

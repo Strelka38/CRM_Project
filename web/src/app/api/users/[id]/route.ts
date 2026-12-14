@@ -7,8 +7,8 @@ import {
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
 import { appRoleZod, catalogOwnerZod } from "@/lib/zod-enums";
-import { isStatsLifecycle } from "@/lib/lifecycle";
-import { calcAssignmentPay } from "@/lib/payroll";
+import { calcAssignmentPay, payrollShiftBucket, quoteEventEndDay } from "@/lib/payroll";
+import { irkutskDayKey } from "@/lib/timesheet-list";
 import { isAdmin, isManager } from "@/lib/roles";
 import {
   canAccessDatabase,
@@ -124,6 +124,8 @@ export async function GET(
             id: true,
             eventName: true,
             date: true,
+            eventDate: true,
+            durationDays: true,
             lifecycle: true,
           },
         },
@@ -159,8 +161,16 @@ export async function GET(
       };
     });
 
+    const todayDay = irkutskDayKey(new Date());
     const estimatedSalary = payrollRows
-      .filter((r) => isStatsLifecycle(r.quote.lifecycle))
+      .filter(
+        (r) =>
+          payrollShiftBucket(
+            r.quote.lifecycle,
+            quoteEventEndDay(r.quote),
+            todayDay,
+          ) === "accrued",
+      )
       .reduce((s, r) => s + r.pay, 0);
 
     const payoutHistory = dbAccess

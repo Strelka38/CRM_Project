@@ -14,7 +14,8 @@ import { DEFAULT_TIMEZONE } from "@/lib/timezone";
  */
 let quoteSchemaReady: Promise<void> | null = null;
 
-export function ensureQuoteSchemaColumns(): Promise<void> {
+export function ensureQuoteSchemaColumns(force = false): Promise<void> {
+  if (force) quoteSchemaReady = null;
   if (!quoteSchemaReady) {
     const run = applyQuoteSchemaColumns().catch((error) => {
       quoteSchemaReady = null;
@@ -23,6 +24,27 @@ export function ensureQuoteSchemaColumns(): Promise<void> {
     quoteSchemaReady = run;
   }
   return quoteSchemaReady;
+}
+
+/** Prisma P2022: клиент запросил колонку, которой ещё нет в продовой базе. */
+export function missingColumnError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const code = "code" in error ? String((error as { code: unknown }).code) : "";
+  if (code === "P2022") return true;
+  const message = "message" in error ? String((error as { message: unknown }).message) : "";
+  return /column .+ does not exist/i.test(message);
+}
+
+/** Сначала догнать схему. Если колонки всё ещё нет — повторить ALTER и запрос. */
+export async function withQuoteSchema<T>(run: () => Promise<T>): Promise<T> {
+  await ensureQuoteSchemaColumns();
+  try {
+    return await run();
+  } catch (error) {
+    if (!missingColumnError(error)) throw error;
+    await ensureQuoteSchemaColumns(true);
+    return await run();
+  }
 }
 
 async function applyQuoteSchemaColumns() {
@@ -251,6 +273,7 @@ async function applyQuoteSchemaColumns() {
     `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "onDemount" BOOLEAN NOT NULL DEFAULT true`,
     `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "demontageAmount" DOUBLE PRECISION NOT NULL DEFAULT 0`,
     `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "fuelAmount" DOUBLE PRECISION NOT NULL DEFAULT 0`,
+    `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "payCoef" DOUBLE PRECISION`,
     `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "zoneId" TEXT`,
     `CREATE INDEX IF NOT EXISTS "QuoteAssignment_zoneId_idx" ON "QuoteAssignment"("zoneId")`,
     `DO $$ BEGIN

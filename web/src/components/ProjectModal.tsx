@@ -312,6 +312,10 @@ export function ProjectModal({
   const [specPreview, setSpecPreview] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const savedBriefRef = useRef("");
+  const savedEventNameRef = useRef("");
+  const skipNameSaveRef = useRef(false);
+  const [eventNameDraft, setEventNameDraft] = useState("");
+  const [eventNameError, setEventNameError] = useState("");
   const confirm = useConfirm();
   const notify = useNotify();
 
@@ -346,6 +350,10 @@ export function ProjectModal({
     setProject(p);
     setBrief(p.brief || "");
     savedBriefRef.current = p.brief || "";
+    const loadedName = p.eventName || "";
+    setEventNameDraft(loadedName);
+    savedEventNameRef.current = loadedName;
+    setEventNameError("");
     if (aRes.ok) {
       const data: unknown = await aRes.json().catch(() => []);
       setAttachments(Array.isArray(data) ? (data as Attachment[]) : []);
@@ -383,6 +391,7 @@ export function ProjectModal({
     setDeleteOpen(false);
     setDeleteError("");
     setScheduleError("");
+    setEventNameError("");
     setChatOpen(false);
     if (open && quoteId) {
       setLoading(true);
@@ -538,6 +547,45 @@ export function ProjectModal({
   const canEditScheduleNow =
     editing && Boolean(project?.canEditSchedule);
 
+  async function saveEventName(raw: string) {
+    if (!quoteId || !project?.isManager) return;
+    const next = raw.trim();
+    const prev = savedEventNameRef.current;
+    if (next === prev.trim()) {
+      if (eventNameDraft !== next) setEventNameDraft(next);
+      return;
+    }
+    setEventNameError("");
+    setEventNameDraft(next);
+    setProject({ ...project, eventName: next });
+    try {
+      const res = await fetch(`/api/quotes/${quoteId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ eventName: next }),
+      });
+      if (!res.ok) {
+        setEventNameDraft(prev);
+        setProject({ ...project, eventName: prev });
+        const data = (await res.json().catch(() => null)) as {
+          error?: unknown;
+        } | null;
+        setEventNameError(
+          typeof data?.error === "string"
+            ? data.error
+            : "Не удалось сохранить название",
+        );
+        return;
+      }
+      savedEventNameRef.current = next;
+      onChanged?.();
+    } catch {
+      setEventNameDraft(prev);
+      setProject({ ...project, eventName: prev });
+      setEventNameError("Не удалось сохранить название");
+    }
+  }
+
   async function saveSchedule(patch: {
     date?: string;
     durationDays?: number;
@@ -659,12 +707,58 @@ export function ProjectModal({
               <p className="text-sm text-[var(--muted)]">Загрузка…</p>
             ) : project ? (
               <>
-                <h2
-                  id="project-title"
-                  className="font-display text-base font-medium leading-snug text-[var(--ink)]"
-                >
-                  {project.eventName || project.client || "Без названия"}
-                </h2>
+                {project.isManager ? (
+                  <input
+                    id="project-title"
+                    className="field font-display text-base font-medium leading-snug"
+                    value={eventNameDraft}
+                    placeholder="Без названия"
+                    aria-label="Название КП"
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(e) => {
+                      setEventNameDraft(e.target.value);
+                      setEventNameError("");
+                    }}
+                    onBlur={(e) => {
+                      if (skipNameSaveRef.current) {
+                        skipNameSaveRef.current = false;
+                        return;
+                      }
+                      void saveEventName(e.currentTarget.value);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        e.currentTarget.blur();
+                        return;
+                      }
+                      if (
+                        e.key === "Escape" &&
+                        e.currentTarget.value.trim() !==
+                          savedEventNameRef.current.trim()
+                      ) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        skipNameSaveRef.current = true;
+                        setEventNameDraft(savedEventNameRef.current);
+                        e.currentTarget.blur();
+                      }
+                    }}
+                  />
+                ) : (
+                  <h2
+                    id="project-title"
+                    className="font-display text-base font-medium leading-snug text-[var(--ink)]"
+                  >
+                    {(project.eventName || "").trim() || "Без названия"}
+                  </h2>
+                )}
+                {eventNameError ? (
+                  <p className="mt-1 text-caption text-[var(--danger)]">
+                    {eventNameError}
+                  </p>
+                ) : null}
                 <p className="mt-1 text-sm text-[var(--muted)]">
                   №{project.proposalNumber}
                   {project.time ? ` · ${project.time}` : ""}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { DraftNumberInput } from "@/components/ui/DraftNumberInput";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/cn";
 import {
@@ -22,25 +23,22 @@ const TABS: { id: Tab; label: string }[] = [
 function NumField({
   label,
   value,
-  step,
   onChange,
 }: {
   label: string;
   value: number;
-  step: number;
   onChange: (value: number) => void;
 }) {
   return (
     <label className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-3 py-2.5">
       <span className="text-sm text-[var(--ink)]">{label}</span>
-      <input
-        type="number"
+      <DraftNumberInput
+        aria-label={label}
         min={0}
         max={100}
-        step={step}
-        className="field w-24 text-right tabular-nums"
+        className="w-24 text-right"
         value={Number.isFinite(value) ? value : 0}
-        onChange={(e) => onChange(Number(e.target.value))}
+        onChange={(next) => onChange(next ?? 0)}
       />
     </label>
   );
@@ -179,19 +177,16 @@ export function QuoteSheetParams({
           <NumField
             label="Аренда"
             value={draft.discountEquipment}
-            step={0.01}
             onChange={(discountEquipment) => patch({ discountEquipment })}
           />
           <NumField
             label="Расходный материал"
             value={draft.discountConsumable}
-            step={0.01}
             onChange={(discountConsumable) => patch({ discountConsumable })}
           />
           <NumField
             label="Услуги"
             value={draft.discountService}
-            step={0.01}
             onChange={(discountService) => patch({ discountService })}
           />
           <p className="px-3 py-2 text-caption text-[var(--muted)]">
@@ -205,19 +200,16 @@ export function QuoteSheetParams({
           <NumField
             label="Аренда"
             value={draft.coefEquipment}
-            step={0.01}
             onChange={(coefEquipment) => patch({ coefEquipment })}
           />
           <NumField
             label="Расходный материал"
             value={draft.coefConsumable}
-            step={0.01}
             onChange={(coefConsumable) => patch({ coefConsumable })}
           />
           <NumField
             label="Услуги"
             value={draft.coefService}
-            step={0.01}
             onChange={(coefService) => patch({ coefService })}
           />
           <p className="px-3 py-2 text-caption text-[var(--muted)]">
@@ -290,14 +282,13 @@ function TaxBlock({
           placeholder="Название налога"
           onChange={(e) => onLabel(e.target.value)}
         />
-        <input
-          type="number"
+        <DraftNumberInput
+          aria-label="Ставка налога"
           min={0}
           max={100}
-          step={0.01}
-          className="field w-24 text-right tabular-nums"
+          className="w-24 text-right"
           value={Number.isFinite(rate) ? rate : 0}
-          onChange={(e) => onRate(Number(e.target.value))}
+          onChange={(next) => onRate(next ?? 0)}
         />
       </div>
       <label className="flex items-center justify-between gap-3 px-3 py-2">

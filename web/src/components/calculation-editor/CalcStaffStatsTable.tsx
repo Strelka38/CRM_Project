@@ -1,7 +1,14 @@
 import { formatMoney } from "@/lib/format";
 import { CATALOG_OWNERS, normalizeOwners } from "@/lib/catalog-owner";
-import { staffAssignmentTotal } from "@/lib/calc-labor";
 import { Card, TableColumns } from "@/components/ui";
+import {
+  groupStaffRows,
+  staffGroupBaseRow,
+  staffGroupBonus,
+  staffGroupDutyPay,
+  staffGroupRole,
+  staffGroupTotal,
+} from "./staff-groups";
 import { fitCol } from "./table-classes";
 import { laborPercent, type LocalStaffTotals } from "./totals";
 import type { AssignmentRow } from "./types";
@@ -13,6 +20,7 @@ export function CalcStaffStatsTable({
   assignments: AssignmentRow[];
   staffTotals: LocalStaffTotals;
 }) {
+  const groups = groupStaffRows(assignments);
   return (
     <section className="space-y-3">
       <div>
@@ -44,8 +52,12 @@ export function CalcStaffStatsTable({
                 </tr>
               </thead>
               <tbody>
-                {assignments.map((a) => (
-                  <tr key={`stat-${a.id}`} className="border-t border-[var(--line)]">
+                {groups.map((group) => {
+                  const a = staffGroupBaseRow(group);
+                  if (!a) return null;
+                  const duty = staffGroupDutyPay(group);
+                  return (
+                  <tr key={`stat-${group.id}`} className="border-t border-[var(--line)]">
                     <td data-col="person" className="px-4 py-3 font-medium">
                       {a.userName}
                       {a.isFreelancer ? (
@@ -55,9 +67,9 @@ export function CalcStaffStatsTable({
                       ) : null}
                     </td>
                     <td data-col="kind" className={`${fitCol} text-xs text-[var(--muted)]`}>
-                      {a.kind === "MOUNT" ? "монтаж" : "шоу"}
+                      {group.event ? "шоу" : "монтаж"}
                     </td>
-                    <td data-col="role" className={fitCol}>{a.specialtyName}</td>
+                    <td data-col="role" className={fitCol}>{staffGroupRole(group)}</td>
                     <td data-col="firm" className={fitCol}>
                       {normalizeOwners(a.owners).length === 0 ? (
                         <span className="text-[var(--muted)]">—</span>
@@ -71,37 +83,33 @@ export function CalcStaffStatsTable({
                       {formatMoney(a.basePay)}
                     </td>
                     <td data-col="bonus" className={`${fitCol} text-right tabular-nums`}>
-                      {formatMoney(a.bonus)}
+                      {formatMoney(staffGroupBonus(group))}
                     </td>
                     <td data-col="mount" className={`${fitCol} text-right tabular-nums`}>
-                      {formatMoney(a.montageAmount)}
-                      {(a.demontageAmount ?? 0) > 0 ? (
-                        <span className="block text-caption text-[var(--muted)]">
-                          демонтаж {formatMoney(a.demontageAmount ?? 0)}
-                        </span>
-                      ) : null}
+                      {formatMoney(duty)}
                     </td>
                     <td data-col="total" className={`${fitCol} text-right font-medium tabular-nums`}>
-                      {formatMoney(staffAssignmentTotal(a))}
+                      {formatMoney(staffGroupTotal(group))}
                     </td>
                     <td data-col="pct" className={`${fitCol} text-right tabular-nums text-[var(--muted)]`}>
-                      {a.kind === "MOUNT" || a.isFreelancer
+                      {!group.event || a.isFreelancer
                         ? "—"
                         : `${laborPercent(a, staffTotals.labor)} %`}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
                 <tr className="border-t-2 border-[var(--ink)]/20 bg-[var(--selected)]/30">
                   <td className="px-4 py-3 font-medium" colSpan={4}>
                     Итого
                   </td>
                   <td className={`${fitCol} text-right tabular-nums`}>
-                    {formatMoney(assignments.reduce((s, a) => s + a.basePay, 0))}
+                    {formatMoney(
+                      groups.reduce((s, group) => s + (staffGroupBaseRow(group)?.basePay ?? 0), 0),
+                    )}
                   </td>
                   <td className={`${fitCol} text-right tabular-nums`}>
-                    {formatMoney(
-                      assignments.reduce((s, a) => s + (Number(a.bonus) || 0), 0),
-                    )}
+                    {formatMoney(groups.reduce((s, group) => s + staffGroupBonus(group), 0))}
                   </td>
                   <td className={`${fitCol} text-right tabular-nums`}>
                     {formatMoney(staffTotals.montage)}

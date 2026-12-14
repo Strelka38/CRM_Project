@@ -3,8 +3,9 @@
 import type { DragEvent, HTMLAttributes } from "react";
 import type { PickedCatalogItem } from "@/components/CatalogPicker";
 import { CatalogReplaceDropTarget } from "@/components/CatalogReplaceDropTarget";
-import { DAY_MODE_OPTIONS } from "@/components/QuoteEstimateCards";
+import { dayModeOptionsFor } from "@/components/QuoteEstimateCards";
 import { StockMarks, type StockInfo } from "@/components/StockMarks";
+import { DraftNumberInput } from "@/components/ui/DraftNumberInput";
 import { PriceInput } from "@/components/ui/PriceInput";
 import { RowCheckbox } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -274,7 +275,7 @@ export function QuoteItemRow({
             })
           }
         >
-          {DAY_MODE_OPTIONS.map((opt) => (
+          {dayModeOptionsFor(block.dayMode).map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>
@@ -282,24 +283,15 @@ export function QuoteItemRow({
         </select>
       </td>
       <td data-col="coef" className="px-1.5 py-1">
-        <input
-          type="number"
-          step={0.1}
+        <DraftNumberInput
+          aria-label="Коэффициент дней"
           min={0}
-          className="field"
-          value={
-            block.dayCoefOverride != null
-              ? block.dayCoefOverride
-              : (line?.dayCoef ?? 1)
+          value={block.dayCoefOverride ?? null}
+          placeholderValue={line?.dayCoef ?? 1}
+          emptyAs={null}
+          onChange={(dayCoefOverride) =>
+            keepScroll(() => onUpdate({ dayCoefOverride }))
           }
-          onChange={(e) => {
-            const raw = e.target.value;
-            keepScroll(() =>
-              onUpdate({
-                dayCoefOverride: raw === "" ? null : Number(raw),
-              }),
-            );
-          }}
         />
       </td>
       <StockMarks needed={needed} info={isKit ? null : stock} />

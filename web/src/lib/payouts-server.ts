@@ -16,6 +16,7 @@ import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { STATS_LIFECYCLES } from "@/lib/lifecycle";
 import {
   countedDemontageAmount,
+  countedMontageAmount,
   countedFuelAmount,
   employeeEventPay,
   employeeShiftPay,
@@ -404,7 +405,12 @@ export async function buildPayoutBoard(opts?: {
       bonus: assignment.bonus,
     });
     row.breakdown.montage +=
-      pay.montageAmount + countedDemontageAmount({ ...duty, demontageAmount: assignment.demontageAmount });
+      countedMontageAmount({ ...duty, montageAmount: pay.montageAmount }) +
+      countedDemontageAmount({
+        ...duty,
+        montageAmount: pay.montageAmount,
+        demontageAmount: assignment.demontageAmount,
+      });
     row.breakdown.fuel =
       (row.breakdown.fuel ?? 0) + countedFuelAmount(assignment);
     // Штатные: assignmentOwners читает User.owners (колонка фирмы в калькуляции).

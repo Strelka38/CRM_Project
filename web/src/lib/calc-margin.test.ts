@@ -232,6 +232,25 @@ assert.equal(montageDelta.montageSplit.actual.byCompany.NE_EVENT, 12000);
 assert.equal(montageDelta.laborTotal, 0);
 assert.equal(montageDelta.shiftSplit.actual.total, 0);
 
+// Демонтаж отдельным полем входит в факт монтажных, даже без маркера «Д».
+const demountStored = buildLaborAndMontageBreakdown({
+  assignments: [
+    {
+      ...mountWorker,
+      id: "d1",
+      onMount: true,
+      onDemount: false,
+      rateOverride: 0,
+      montageAmount: 0,
+      demontageAmount: 7000,
+    },
+  ],
+  revenueByCompany: { NE_EVENT: 1200 },
+  expensesByCompany: { NE_EVENT: 0 },
+});
+assert.equal(demountStored.montageActual, 7000);
+assert.equal(demountStored.assignmentRows[0]?.demontageAmount, 7000);
+
 const freelanceShift = buildLaborAndMontageBreakdown({
   assignments: [freelancer],
   revenueByCompany: { NE_EVENT: 1200 },

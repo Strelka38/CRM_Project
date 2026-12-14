@@ -81,6 +81,8 @@ type PayrollRow = {
     id: string;
     eventName: string;
     date: string;
+    eventDate?: string | null;
+    durationDays?: number | null;
     lifecycle: string;
     place: string;
     client: string;

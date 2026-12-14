@@ -1,20 +1,28 @@
 "use client";
 
 import { useState } from "react";
-import { PriceInput, AutoTextarea } from "@/components/ui";
+import { DraftNumberInput, PriceInput, AutoTextarea } from "@/components/ui";
 import { SideDrawer } from "@/components/ui/SideDrawer";
 import { IconChevronDown, IconChevronUp, IconX, ICON_SIZE } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { isGroupHeader } from "@/lib/quote-block-groups";
 
-/** Режимы начисления за день. Общий список для таблицы и для карточек. */
+/** Режимы начисления за день, которые можно выбрать. Общий список для таблицы и карточек. */
 export const DAY_MODE_OPTIONS = [
   { value: "HALF_EXTRA", label: "1-й 100% / +50%" },
   { value: "FULL_DAYS", label: "Полные дни" },
   { value: "FIXED1", label: "Фикс 1" },
-  { value: "FIXED2", label: "Фикс 2" },
 ] as const;
+
+/** «Фикс 2» снят с меню. Уже сохранённая строка продолжает его показывать. */
+export function dayModeOptionsFor(mode: string | null | undefined) {
+  const raw = String(mode ?? "");
+  if (raw.toUpperCase() === "FIXED2") {
+    return [...DAY_MODE_OPTIONS, { value: raw, label: "Фикс 2" }];
+  }
+  return DAY_MODE_OPTIONS;
+}
 
 export type EstimateCardBlock = {
   key: string;
@@ -332,7 +340,7 @@ function EstimateLineSheet({
               onUpdate({ dayMode: e.target.value, dayCoefOverride: null })
             }
           >
-            {DAY_MODE_OPTIONS.map((opt) => (
+            {dayModeOptionsFor(block.dayMode).map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
@@ -342,23 +350,14 @@ function EstimateLineSheet({
 
         <label className="block text-sm">
           <span className="text-[var(--muted)]">Коэффициент дней</span>
-          <input
-            type="number"
-            inputMode="decimal"
-            step={0.1}
+          <DraftNumberInput
+            aria-label="Коэффициент дней"
+            className="mt-1"
             min={0}
-            className="field mt-1 tabular-nums"
-            value={
-              block.dayCoefOverride != null
-                ? block.dayCoefOverride
-                : (line?.dayCoef ?? 1)
-            }
-            onChange={(e) =>
-              onUpdate({
-                dayCoefOverride:
-                  e.target.value === "" ? null : Number(e.target.value),
-              })
-            }
+            value={block.dayCoefOverride ?? null}
+            placeholderValue={line?.dayCoef ?? 1}
+            emptyAs={null}
+            onChange={(dayCoefOverride) => onUpdate({ dayCoefOverride })}
           />
           <span className="mt-1 block text-caption text-[var(--muted)]">
             Пустое значение — коэффициент из режима дня

@@ -6,9 +6,11 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Button, Modal } from "@/components/ui";
 import { parseEquipmentQrValue } from "@/lib/equipment-qr";
+import { decodeQrRgba } from "@/lib/qr-decode";
 
 type DetectedBarcode = { rawValue: string };
 type BarcodeDetectorInstance = {
@@ -24,6 +26,59 @@ function getBarcodeDetector(): BarcodeDetectorCtor | null {
     (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor })
       .BarcodeDetector ?? null
   );
+}
+
+function cameraAvailable() {
+  return typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+}
+
+function subscribeCamera() {
+  return () => {};
+}
+
+let scanCanvas: HTMLCanvasElement | null = null;
+
+function sourceSize(source: CanvasImageSource) {
+  if (source instanceof HTMLVideoElement) {
+    return { width: source.videoWidth, height: source.videoHeight };
+  }
+  if (source instanceof HTMLImageElement) {
+    return {
+      width: source.naturalWidth || source.width,
+      height: source.naturalHeight || source.height,
+    };
+  }
+  if ("width" in source && "height" in source) {
+    return { width: Number(source.width) || 0, height: Number(source.height) || 0 };
+  }
+  return { width: 0, height: 0 };
+}
+
+/** Кадр в ImageData. Длинная сторона не больше maxEdge — jsQR на 4K кадре тормозит. */
+function rasterize(source: CanvasImageSource, maxEdge: number): ImageData | null {
+  if (typeof document === "undefined") return null;
+  const { width, height } = sourceSize(source);
+  if (width < 1 || height < 1) return null;
+  const scale = Math.min(1, maxEdge / Math.max(width, height));
+  const tw = Math.max(1, Math.round(width * scale));
+  const th = Math.max(1, Math.round(height * scale));
+  scanCanvas ??= document.createElement("canvas");
+  if (scanCanvas.width !== tw) scanCanvas.width = tw;
+  if (scanCanvas.height !== th) scanCanvas.height = th;
+  const ctx = scanCanvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(source, 0, 0, tw, th);
+  return ctx.getImageData(0, 0, tw, th);
+}
+
+function decodeQrSource(
+  source: CanvasImageSource,
+  maxEdge: number,
+  invert: boolean,
+): string | null {
+  const image = rasterize(source, maxEdge);
+  if (!image) return null;
+  return decodeQrRgba(image.data, image.width, image.height, invert);
 }
 
 export function EquipmentQrScannerModal({
@@ -46,6 +101,7 @@ export function EquipmentQrScannerModal({
   const [scanError, setScanError] = useState("");
   const [checking, setChecking] = useState(false);
   const [manual, setManual] = useState("");
+  const cameraOn = useSyncExternalStore(subscribeCamera, cameraAvailable, () => false);
   const [prevOpen, setPrevOpen] = useState(open);
   if (prevOpen !== open) {
     setPrevOpen(open);
@@ -56,7 +112,6 @@ export function EquipmentQrScannerModal({
       setManual("");
     }
   }
-  const supported = !!getBarcodeDetector();
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -95,12 +150,17 @@ export function EquipmentQrScannerModal({
       lockRef.current = false;
       return;
     }
-
-    const Ctor = getBarcodeDetector();
-    if (!Ctor) return;
+    if (!cameraOn) return;
 
     let cancelled = false;
     let timer = 0;
+    let detector: BarcodeDetectorInstance | null = null;
+    try {
+      const Ctor = getBarcodeDetector();
+      if (Ctor) detector = new Ctor({ formats: ["qr_code"] });
+    } catch {
+      detector = null;
+    }
 
     (async () => {
       try {
@@ -114,10 +174,13 @@ export function EquipmentQrScannerModal({
         }
         streamRef.current = stream;
         const video = videoRef.current;
-        if (!video) return;
+        if (!video) {
+          stream.getTracks().forEach((t) => t.stop());
+          streamRef.current = null;
+          return;
+        }
         video.srcObject = stream;
         await video.play();
-        const detector = new Ctor({ formats: ["qr_code"] });
         const tick = async () => {
           if (cancelled || lockRef.current) {
             timer = window.setTimeout(tick, 280);
@@ -125,11 +188,14 @@ export function EquipmentQrScannerModal({
           }
           try {
             if (video.readyState >= 2) {
-              const codes = await detector.detect(video);
-              const raw = codes[0]?.rawValue;
-              if (raw) {
-                await handleToken(raw);
+              let raw: string | null = null;
+              if (detector) {
+                const codes = await detector.detect(video);
+                raw = codes[0]?.rawValue ?? null;
+              } else {
+                raw = decodeQrSource(video, 720, false);
               }
+              if (raw) await handleToken(raw);
             }
           } catch {
             // кадр ещё не готов
@@ -151,26 +217,33 @@ export function EquipmentQrScannerModal({
       window.clearTimeout(timer);
       stopCamera();
     };
-  }, [open, handleToken, stopCamera]);
+  }, [open, cameraOn, handleToken, stopCamera]);
 
   async function onFile(file: File | undefined) {
     if (!file) return;
-    const Ctor = getBarcodeDetector();
-    if (!Ctor) {
-      setScanError("Сканер QR недоступен в этом браузере");
-      return;
-    }
+    setScanError("");
     try {
       const bitmap = await createImageBitmap(file);
-      const detector = new Ctor({ formats: ["qr_code"] });
-      const codes = await detector.detect(bitmap);
-      bitmap.close();
-      const raw = codes[0]?.rawValue;
-      if (!raw) {
-        setScanError("На фото QR не найден");
-        return;
+      try {
+        let raw: string | null = null;
+        const Ctor = getBarcodeDetector();
+        if (Ctor) {
+          try {
+            const codes = await new Ctor({ formats: ["qr_code"] }).detect(bitmap);
+            raw = codes[0]?.rawValue ?? null;
+          } catch {
+            raw = null;
+          }
+        }
+        if (!raw) raw = decodeQrSource(bitmap, 1400, true);
+        if (!raw) {
+          setScanError("На фото QR не найден");
+          return;
+        }
+        await handleToken(raw);
+      } finally {
+        bitmap.close();
       }
-      await handleToken(raw);
     } catch {
       setScanError("Не удалось прочитать фото");
     }
@@ -189,7 +262,12 @@ export function EquipmentQrScannerModal({
         Наведите камеру на QR единицы. Если прибора ещё нет в ремонте —
         откроется списание; если уже списан — найдём его в списке.
       </p>
-      {supported ? (
+      {cameraOn === false ? (
+        <p className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] px-3 py-2 text-sm text-[var(--muted)]">
+          Камера недоступна в этом окне. Загрузите фото QR или вставьте ссылку
+          с наклейки.
+        </p>
+      ) : (
         <div className="relative mt-3 overflow-hidden rounded-xl bg-black">
           <video
             ref={videoRef}
@@ -208,11 +286,6 @@ export function EquipmentQrScannerModal({
             </div>
           ) : null}
         </div>
-      ) : (
-        <p className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] px-3 py-2 text-sm text-[var(--muted)]">
-          Этот браузер не умеет сканировать QR с камеры. Откройте Chrome или
-          Safari либо вставьте ссылку с наклейки.
-        </p>
       )}
       {cameraError ? (
         <p className="mt-2 text-sm text-[var(--danger)]">{cameraError}</p>

@@ -186,6 +186,16 @@ export function withAssignmentMontage(
   );
 }
 
+export function withAssignmentDemontage(
+  rows: AssignmentRow[],
+  id: string,
+  demontageAmount: number,
+): AssignmentRow[] {
+  return rows.map((a) =>
+    a.id === id ? { ...a, demontageAmount: Math.max(0, demontageAmount) } : a,
+  );
+}
+
 export function withAssignmentNote(
   rows: AssignmentRow[],
   id: string,

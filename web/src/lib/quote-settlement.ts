@@ -124,8 +124,11 @@ export function computeQuoteSettlement(quote: SettlementQuote): {
   const blocks = quote.zones
     ? blocksInActiveZones(quote.zones, quote.blocks)
     : quote.blocks;
+  const assignments = quote.zones
+    ? blocksInActiveZones(quote.zones, quote.assignments)
+    : quote.assignments;
   const lines = buildCalcLines(blocks, quote.calcLineOverrides);
-  const freelancerExpenses = buildFreelancerExpenseInputs(quote.assignments);
+  const freelancerExpenses = buildFreelancerExpenseInputs(assignments);
   const baseCalc = computeQuoteCalculation({
     // Как карточка калькуляции: маржа от наличной цены, без безналичной наценки.
     cashless: false,
@@ -161,7 +164,7 @@ export function computeQuoteSettlement(quote: SettlementQuote): {
   }
 
   const laborMontage = buildLaborAndMontageBreakdown({
-    assignments: quote.assignments,
+    assignments,
     revenueByCompany,
     expensesByCompany,
   });

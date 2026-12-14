@@ -12,6 +12,7 @@ import {
   calcAssignmentBasePay,
   calcAssignmentPay,
   countedDemontageAmount,
+  countedMontageAmount,
 } from "@/lib/payroll";
 import type { CalcExpenseInput } from "@/lib/quote-calculation";
 import {
@@ -46,8 +47,14 @@ export function buildAssignmentLaborRows(assignments: AssignmentLike[]) {
       shiftRate: rates.shiftRate,
     });
     const bonus = Math.max(0, Number(a.bonus) || 0);
-    const montageAmount = Math.max(0, Number(a.montageAmount) || 0);
-    const demontageAmount = countedDemontageAmount(a);
+    const montageAmount = countedMontageAmount(a);
+    // Отдельная сумма демонтажа входит в калькуляцию, даже если маркер «Д»
+    // не проставлен. Иначе факт монтажных её теряет и страница может считать
+    // смену неполной.
+    const demontageAmount = Math.max(
+      countedDemontageAmount(a),
+      Math.max(0, Number(a.demontageAmount) || 0),
+    );
     const pay = calcAssignmentPay({
       payMode: a.payMode,
       hours: a.hours,
@@ -65,6 +72,8 @@ export function buildAssignmentLaborRows(assignments: AssignmentLike[]) {
       specialtyId: a.specialtyId,
       specialtyName: a.specialty?.name ?? "",
       kind: assignmentKind(a),
+      onMount: a.onMount ?? null,
+      onDemount: a.onDemount ?? null,
       payMode: a.payMode,
       hours: a.hours,
       owners,

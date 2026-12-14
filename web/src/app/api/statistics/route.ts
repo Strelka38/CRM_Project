@@ -7,8 +7,9 @@ import {
   CATALOG_OWNERS,
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
-import { isStatsLifecycle, STATS_LIFECYCLES } from "@/lib/lifecycle";
-import { calcAssignmentPay } from "@/lib/payroll";
+import { STATS_LIFECYCLES } from "@/lib/lifecycle";
+import { calcAssignmentPay, payrollShiftBucket, quoteEventEndDay } from "@/lib/payroll";
+import { irkutskDayKey } from "@/lib/timesheet-list";
 import {
   formatPeriodLabel,
   getPeriodRange,
@@ -27,6 +28,19 @@ import {
   canSeeAssignmentPay,
   requireWorkloadStats,
 } from "@/lib/session";
+
+function shiftBucket(quote: {
+  lifecycle: string;
+  eventDate?: Date | string | null;
+  date?: string | null;
+  durationDays?: number | null;
+}) {
+  return payrollShiftBucket(
+    quote.lifecycle,
+    quoteEventEndDay(quote),
+    irkutskDayKey(new Date()),
+  );
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -130,10 +144,12 @@ export async function GET(req: NextRequest) {
               eventName: true,
               date: true,
               eventDate: true,
+              durationDays: true,
               lifecycle: true,
               place: true,
               client: true,
               proposalNumber: true,
+              zones: { select: { id: true, active: true } },
             },
           },
         },
@@ -184,7 +200,8 @@ export async function GET(req: NextRequest) {
         q.discountPercent,
         q.cashlessPercent,
       );
-      const assignmentPays = q.assignments.map((a) => {
+      const activeAssignments = blocksInActiveZones(q.zones, q.assignments);
+      const assignmentPays = activeAssignments.map((a) => {
         const isFreelancer = a.isFreelancer || !a.userId;
         const rates = isFreelancer
           ? null
@@ -225,7 +242,7 @@ export async function GET(req: NextRequest) {
             owners: e.owners as CatalogOwnerValue[],
             amounts: amountsFromOverride(e),
           })),
-          ...buildFreelancerExpenseInputs(q.assignments),
+          ...buildFreelancerExpenseInputs(activeAssignments),
         ],
         sharesCustom: q.sharesCustom,
         customShares: q.calcShares,
@@ -318,6 +335,7 @@ export async function GET(req: NextRequest) {
     });
 
     const payrollRows = assignments
+      .filter((a) => blocksInActiveZones(a.quote.zones, [a]).length > 0)
       .filter((a) => a.userId && a.user)
       .map((a) => {
         const user = a.user!;
@@ -332,6 +350,7 @@ export async function GET(req: NextRequest) {
           hourlyRate: rates?.hourlyRate ?? 0,
           shiftRate: rates?.shiftRate ?? 0,
         });
+        const { zones: _zones, ...quote } = a.quote;
         return {
           id: a.id,
           pay,
@@ -342,15 +361,15 @@ export async function GET(req: NextRequest) {
           shiftRate: rates?.shiftRate ?? 0,
           specialty: a.specialty,
           user: { id: user.id, name: user.name },
-          quote: a.quote,
+          quote,
         };
       });
 
-    const confirmedRows = payrollRows.filter((r) =>
-      isStatsLifecycle(r.quote.lifecycle),
+    const confirmedRows = payrollRows.filter(
+      (r) => shiftBucket(r.quote) === "accrued",
     );
     const pendingRows = payrollRows.filter(
-      (r) => r.quote.lifecycle === "CALCULATED",
+      (r) => shiftBucket(r.quote) === "expected",
     );
 
     const byEmployeeMap = new Map<
@@ -377,10 +396,11 @@ export async function GET(req: NextRequest) {
         };
         byEmployeeMap.set(row.user.id, entry);
       }
-      if (isStatsLifecycle(row.quote.lifecycle)) {
+      const bucket = shiftBucket(row.quote);
+      if (bucket === "accrued") {
         entry.confirmed += row.pay;
         entry.confirmedShifts += 1;
-      } else if (row.quote.lifecycle === "CALCULATED") {
+      } else if (bucket === "expected") {
         entry.pending += row.pay;
         entry.pendingShifts += 1;
       }
@@ -493,10 +513,12 @@ async function buildWorkloadStats({
             eventName: true,
             date: true,
             eventDate: true,
+            durationDays: true,
             lifecycle: true,
             place: true,
             client: true,
             proposalNumber: true,
+            zones: { select: { id: true, active: true } },
           },
         },
       },
@@ -504,7 +526,10 @@ async function buildWorkloadStats({
     }),
   ]);
 
-  const rows = assignments.map((a) => {
+  const activeWorkload = assignments.filter(
+    (a) => blocksInActiveZones(a.quote.zones, [a]).length > 0,
+  );
+  const rows = activeWorkload.map((a) => {
     const person = personKey(a);
     const isFreelancer = a.isFreelancer || !a.userId;
     const rates = isFreelancer
@@ -519,6 +544,7 @@ async function buildWorkloadStats({
       shiftRate: rates?.shiftRate ?? 0,
       bonus: a.bonus,
     });
+    const { zones: _zones, ...quote } = a.quote;
     return {
       id: a.id,
       pay,
@@ -526,7 +552,7 @@ async function buildWorkloadStats({
       hours: a.hours,
       specialty: a.specialty,
       user: { id: person.id, name: person.name },
-      quote: a.quote,
+      quote,
     };
   });
 
@@ -556,10 +582,11 @@ async function buildWorkloadStats({
       };
       byEmployeeMap.set(row.user.id, entry);
     }
-    if (isStatsLifecycle(row.quote.lifecycle)) {
+    const bucket = shiftBucket(row.quote);
+    if (bucket === "accrued") {
       entry.confirmed += row.pay;
       entry.confirmedShifts += 1;
-    } else if (row.quote.lifecycle === "CALCULATED") {
+    } else if (bucket === "expected") {
       entry.pending += row.pay;
       entry.pendingShifts += 1;
     }
@@ -572,12 +599,8 @@ async function buildWorkloadStats({
       a.name.localeCompare(b.name, "ru"),
   );
 
-  const confirmedRows = rows.filter((r) =>
-    isStatsLifecycle(r.quote.lifecycle),
-  );
-  const pendingRows = rows.filter(
-    (r) => r.quote.lifecycle === "CALCULATED",
-  );
+  const confirmedRows = rows.filter((r) => shiftBucket(r.quote) === "accrued");
+  const pendingRows = rows.filter((r) => shiftBucket(r.quote) === "expected");
   const confirmedShifts = confirmedRows.length;
   const pendingShifts = pendingRows.length;
 

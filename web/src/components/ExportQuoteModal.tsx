@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { QuotePdfSheet } from "@/components/QuotePdfSheet";
 import type { ZoneTab } from "@/components/QuoteZoneTabs";
 import type { QuoteBlockInput } from "@/lib/quote-calc";
@@ -187,6 +188,8 @@ export function ExportQuoteModal({
     title: string;
   } | null>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
   const [sharePath, setSharePath] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const closed = lifecycle === "COMPLETED";
@@ -283,11 +286,34 @@ export function ExportQuoteModal({
     };
   }, []);
 
+  useLayoutEffect(() => {
+    if (!open) return;
+    function placeMenu() {
+      const anchor = anchorRef.current;
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const width = Math.min(384, window.innerWidth - 20);
+      let left = rect.right - width;
+      if (left < 8) left = 8;
+      if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - 8 - width);
+      setPlace({ top: rect.bottom + 4, left });
+    }
+    placeMenu();
+    window.addEventListener("resize", placeMenu);
+    window.addEventListener("scroll", placeMenu, true);
+    return () => {
+      window.removeEventListener("resize", placeMenu);
+      window.removeEventListener("scroll", placeMenu, true);
+    };
+  }, [open, anchorRef]);
+
   useEffect(() => {
     if (!open) return;
     function onPointer(event: MouseEvent) {
       if (previewUrlRef.current) return;
-      if (anchorRef.current?.contains(event.target as Node)) return;
+      const target = event.target as Node;
+      if (anchorRef.current?.contains(target)) return;
+      if (menuRef.current?.contains(target)) return;
       onClose();
     }
     function onKey(event: KeyboardEvent) {
@@ -579,11 +605,14 @@ export function ExportQuoteModal({
         onClose={closePreview}
       />
     ) : null}
-    {open ? (
+    {open && place && typeof document !== "undefined"
+      ? createPortal(
     <div
+      ref={menuRef}
       role="dialog"
       aria-label="Экспорт сметы"
-      className="absolute right-0 top-full z-40 mt-1 flex w-[min(24rem,calc(100vw-1.25rem))] max-h-[min(32rem,calc(100dvh-5.5rem))] flex-col rounded-lg border border-[var(--line)] bg-[var(--panel)] shadow-lg"
+      className="fixed z-[55] flex w-[min(24rem,calc(100vw-1.25rem))] max-h-[min(32rem,calc(100dvh-5.5rem))] flex-col rounded-lg border border-[var(--line)] bg-[var(--panel)] shadow-lg"
+      style={{ top: place.top, left: place.left }}
     >
       <div className="flex items-center justify-between gap-3 px-3 pt-3">
         <p className="text-sm font-medium">Коммерческое предложение</p>
@@ -804,8 +833,10 @@ export function ExportQuoteModal({
           </div>
         </div>
       ) : null}
-    </div>
-    ) : null}
+    </div>,
+    document.body,
+    )
+      : null}
     </>
   );
 }

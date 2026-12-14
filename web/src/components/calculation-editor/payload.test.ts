@@ -95,6 +95,7 @@ assert.deepEqual(assignmentPayload([assignment]), [
     id: "a1",
     bonus: 0,
     montageAmount: 300,
+    demontageAmount: 0,
     rateOverride: 6000,
     payCoef: null,
     employeeNote: "Ок",

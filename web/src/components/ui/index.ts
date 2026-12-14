@@ -53,6 +53,7 @@ export { Skeleton, TableSkeleton, CalendarSkeleton } from "./Skeleton";
 export { EmptyState } from "./EmptyState";
 export { NavLink } from "./NavLink";
 export { PriceInput } from "./PriceInput";
+export { DraftNumberInput } from "./DraftNumberInput";
 export { AutoTextarea } from "./AutoTextarea";
 export { SortableTh, useTableSort } from "./SortableTh";
 export { RowCheckbox } from "./RowCheckbox";

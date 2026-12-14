@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ICON_SIZE, IconX } from "@/components/ui/icons";
 import { OWNER_SHORT } from "@/lib/catalog-owner";
 import { formatMoney } from "@/lib/format";
-import { bothMountDuties, coversBothDuties } from "@/lib/payroll";
+import { dutyFlags } from "@/lib/payroll";
 import type { LedgerEvent, LedgerPay, LedgerSlot } from "@/lib/payouts-events";
 import type { ShiftPatch } from "./api";
 
@@ -34,7 +34,7 @@ function MoneyField({
         type="number"
         inputMode="decimal"
         min={0}
-        className="field mt-1 w-full tabular-nums text-[var(--ink)]"
+        className={`field mt-1 w-full tabular-nums text-[var(--ink)]${placeholder ? " field-hint" : ""}`}
         defaultValue={value ? value : ""}
         placeholder={placeholder}
         disabled={disabled}
@@ -67,9 +67,10 @@ export function ShiftEditor({
   onSave: (patch: ShiftPatch) => void;
   onClose: () => void;
 }) {
-  const duty = { kind: slot.kind, onMount: slot.onMount, onDemount: slot.onDemount };
-  const mountOnly = bothMountDuties(duty);
-  const bothDuties = coversBothDuties(duty);
+  const duty = dutyFlags({ kind: slot.kind, onMount: slot.onMount, onDemount: slot.onDemount });
+  const demountOnly = duty.onDemount && !duty.onMount;
+  const demountValue =
+    pay.demontageAmount > 0 ? pay.demontageAmount : demountOnly ? pay.montageAmount : pay.demontageAmount;
   const firm = slot.owners.map((owner) => OWNER_SHORT[owner]).join(" ");
   return (
     <div>
@@ -133,26 +134,32 @@ export function ShiftEditor({
             />
           </label>
         )}
-        {mountOnly ? null : (
-          <MoneyField
-            label="Премия"
-            value={pay.bonus}
-            disabled={busy}
-            onCommit={(raw) => onSave({ bonus: money(raw) })}
-          />
-        )}
         <MoneyField
-          label="Монтаж"
-          value={pay.montageAmount}
+          label="Премия"
+          title="Премия к этому мероприятию. Входит в сумму, даже если человек выходил только на монтаж или только на демонтаж."
+          value={pay.bonus}
           disabled={busy}
-          onCommit={(raw) => onSave({ montageAmount: money(raw) })}
+          onCommit={(raw) => onSave({ bonus: money(raw) })}
         />
-        {bothDuties ? (
+        {duty.onMount ? (
+          <MoneyField
+            label="Монтаж"
+            value={pay.montageAmount}
+            disabled={busy}
+            onCommit={(raw) => onSave({ montageAmount: money(raw) })}
+          />
+        ) : null}
+        {duty.onDemount ? (
           <MoneyField
             label="Демонтаж"
-            value={pay.demontageAmount}
+            value={demountValue}
             disabled={busy}
-            onCommit={(raw) => onSave({ demontageAmount: money(raw) })}
+            onCommit={(raw) =>
+              onSave({
+                demontageAmount: money(raw),
+                ...(demountOnly ? { montageAmount: 0 } : {}),
+              })
+            }
           />
         ) : null}
         <MoneyField

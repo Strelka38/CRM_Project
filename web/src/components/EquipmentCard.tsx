@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { formatUnitId } from "@/lib/equipment-id";
 import { downloadQrPng } from "@/lib/download-qr";
 import { TableColumns } from "@/components/ui";
@@ -418,6 +419,14 @@ export function EquipmentCard({
               Единицы и QR
             </h2>
             <div className="flex flex-wrap gap-2">
+              {units.some((unit) => unit.active !== false) ? (
+                <Link
+                  href={`/catalog/print-qr?ids=${encodeURIComponent(item.id)}`}
+                  className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm hover:bg-[var(--panel-muted)]"
+                >
+                  Все в очередь
+                </Link>
+              ) : null}
               {onAddUnit ? (
                 <button
                   type="button"
@@ -581,13 +590,21 @@ export function EquipmentCard({
                         </td>
                         <td className="px-3 py-2 text-right">
                           {!writtenOff ? (
-                            <button
-                              type="button"
-                              className="rounded-md border border-[var(--line)] px-2.5 py-1 text-xs hover:bg-[var(--panel-muted)]"
-                              onClick={() => void copyLink(u.qrToken)}
-                            >
-                              Копировать
-                            </button>
+                            <div className="flex justify-end gap-2">
+                              <Link
+                                href={`/catalog/print-qr?ids=${encodeURIComponent(item.id)}&unitIds=${encodeURIComponent(u.id)}`}
+                                className="rounded-md border border-[var(--line)] px-2.5 py-1 text-xs hover:bg-[var(--panel-muted)]"
+                              >
+                                В очередь
+                              </Link>
+                              <button
+                                type="button"
+                                className="rounded-md border border-[var(--line)] px-2.5 py-1 text-xs hover:bg-[var(--panel-muted)]"
+                                onClick={() => void copyLink(u.qrToken)}
+                              >
+                                Копировать
+                              </button>
+                            </div>
                           ) : null}
                         </td>
                         <td className="px-3 py-2 text-right">

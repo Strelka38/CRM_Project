@@ -312,17 +312,6 @@ export function AppChrome({
     payoutsAccess,
     allowedHrefs,
   };
-  const isPrintSheet = pathname.startsWith("/catalog/print-qr");
-
-  if (isPrintSheet) {
-    return (
-      <div className="qr-print-frame min-h-dvh bg-white text-black">
-        <ReturnTrail />
-        {children}
-      </div>
-    );
-  }
-
   return (
     <div className="app-frame">
       <a

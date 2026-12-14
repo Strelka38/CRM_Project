@@ -35,8 +35,8 @@ import {
   payrollChartModel,
 } from "@/lib/payroll-charts";
 import {
-  bothMountDuties,
-  coversBothDuties,
+  countedDemontageAmount,
+  countedMontageAmount,
   employeeEventPay,
   payrollGrandTotal,
 } from "@/lib/payroll";
@@ -192,13 +192,11 @@ function payDetail(r: Row): string {
         ? `${r.hours ?? 0} ч × ${formatMoney(r.hourlyRate)}`
         : `смена ${formatMoney(r.shiftRate)}`,
   ];
-  if (!bothMountDuties(r) && (r.bonus ?? 0) > 0) bits.push(`премия ${formatMoney(r.bonus!)}`);
-  if ((r.montageAmount ?? 0) > 0) {
-    bits.push(`монт. ${formatMoney(r.montageAmount!)}`);
-  }
-  if (coversBothDuties(r) && (r.demontageAmount ?? 0) > 0) {
-    bits.push(`дем. ${formatMoney(r.demontageAmount!)}`);
-  }
+  if ((r.bonus ?? 0) > 0) bits.push(`премия ${formatMoney(r.bonus!)}`);
+  const montage = countedMontageAmount(r);
+  const demontage = countedDemontageAmount(r);
+  if (montage > 0) bits.push(`монт. ${formatMoney(montage)}`);
+  if (demontage > 0) bits.push(`дем. ${formatMoney(demontage)}`);
   if ((r.fuelAmount ?? 0) > 0) bits.push(`ГСМ ${formatMoney(r.fuelAmount!)}`);
   return bits.join(" · ");
 }
@@ -497,11 +495,11 @@ function PayrollDashboard({
         </div>
       </header>
 
-      <div className="mb-3 flex flex-wrap items-end gap-2 md:mb-6 md:gap-3">
-        <label className="block text-sm">
+      <div className="mb-3 grid grid-cols-1 items-stretch gap-2 md:mb-6 md:flex md:flex-wrap md:items-end md:gap-3">
+        <label className="block min-w-0 text-sm">
           <span className="text-caption text-[var(--muted)]">Период</span>
           <select
-            className="field mt-1 min-w-[8.5rem]"
+            className="field mt-1 !w-full min-w-0 md:!w-auto md:min-w-[8.5rem]"
             value={period}
             onChange={(e) => onPeriod(e.target.value as ListPeriod)}
           >
@@ -517,6 +515,7 @@ function PayrollDashboard({
             value={ym}
             onChange={onYm}
             labelClassName="text-caption text-[var(--muted)]"
+            className="w-full min-w-0 md:w-max md:min-w-max"
           />
         ) : null}
         <p className="hidden pb-2 text-sm text-[var(--muted)] md:block">
@@ -524,10 +523,10 @@ function PayrollDashboard({
             (period === "month" ? formatYearMonthLabel(ym) : "")}
           {loading ? " · обновление…" : ""}
         </p>
-        <div className="ml-auto flex items-center gap-2 pb-1">
+        <div className="flex min-w-0 items-center gap-2 md:ml-auto md:pb-1">
           <button
             type="button"
-            className="field px-3 text-sm"
+            className="field !w-full px-3 text-sm md:!w-auto"
             onClick={() => void exportReport()}
           >
             Скачать отчёт
@@ -889,12 +888,12 @@ function Section({
                         : r.payMode === "HOURLY"
                           ? `${r.hours ?? 0} ч × ${formatMoney(r.hourlyRate)}`
                           : `смена ${formatMoney(r.shiftRate)}`}
-                      {!bothMountDuties(r) && (r.bonus ?? 0) > 0 &&
+                      {(r.bonus ?? 0) > 0 &&
                         ` + премия ${formatMoney(r.bonus!)}`}
-                      {(r.montageAmount ?? 0) > 0 &&
-                        ` · монт. ${formatMoney(r.montageAmount!)}`}
-                      {coversBothDuties(r) && (r.demontageAmount ?? 0) > 0 &&
-                        ` · дем. ${formatMoney(r.demontageAmount!)}`}
+                      {countedMontageAmount(r) > 0 &&
+                        ` · монт. ${formatMoney(countedMontageAmount(r))}`}
+                      {countedDemontageAmount(r) > 0 &&
+                        ` · дем. ${formatMoney(countedDemontageAmount(r))}`}
                       {(r.fuelAmount ?? 0) > 0 &&
                         ` · ГСМ ${formatMoney(r.fuelAmount!)}`}
                     </td>

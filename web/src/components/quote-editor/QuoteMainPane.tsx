@@ -6,7 +6,7 @@ import { DateRangePicker } from "@/components/DateRangePicker";
 import { OwnerTagsPicker } from "@/components/OwnerTagsPicker";
 import { QuoteFilesField } from "@/components/QuoteFilesField";
 import { VenueQuickSearch } from "@/components/VenueQuickSearch";
-import { AutoTextarea, PaymentFlags } from "@/components/ui";
+import { AutoTextarea, DraftNumberInput, PaymentFlags } from "@/components/ui";
 import { ownerShorts, type CatalogOwnerValue } from "@/lib/catalog-owner";
 import { formatIsoRuDate } from "@/lib/dates";
 import { applyAutoMountDemount, quoteTimeOptions } from "@/lib/quote-schedule";
@@ -343,19 +343,15 @@ export function QuoteMainPane({
                 title="К безналу от наличной цены (стандарт 10%). Наличные без начисления; безнал = нал / (1 − %/100)."
               >
                 %
-                <input
-                  type="number"
+                <DraftNumberInput
+                  aria-label="Начисление безнала, %"
                   min={0}
                   max={99}
-                  step={0.1}
-                  className="field mt-0.5 text-sm"
+                  className="mt-0.5 text-sm"
                   disabled={!isManager}
                   value={meta.cashlessPercent}
-                  onChange={(e) =>
-                    updateMeta(
-                      "cashlessPercent",
-                      Math.min(99, Math.max(0, Number(e.target.value) || 0)),
-                    )
+                  onChange={(next) =>
+                    updateMeta("cashlessPercent", Math.min(99, Math.max(0, next ?? 0)))
                   }
                 />
               </label>

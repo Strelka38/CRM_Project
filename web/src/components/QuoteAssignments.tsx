@@ -28,7 +28,7 @@ import {
   workingDayIndexesFromRange,
 } from "@/lib/quote-assignment-days";
 import { mountDutyFlags } from "@/lib/quote-assignments";
-import { countedDemontageAmount, coversBothDuties } from "@/lib/payroll";
+import { countedDemontageAmount, countedMontageAmount, coversBothDuties } from "@/lib/payroll";
 import { FreelancerQuickSearch } from "@/components/FreelancerQuickSearch";
 
 type Specialty = { id: string; name: string; shiftRate?: number };
@@ -1899,10 +1899,10 @@ function MountDutyToggles({
   );
 }
 
-/** К выплате в строке, как в калькуляции: у монтажника ставка + монтажные + демонтаж (если М и Д). */
+/** К выплате в строке: у монтажника ставка, премия и суммы тех дней, куда он назначен. */
 function rowPay(a: Assignment): number {
   if (a.kind !== "MOUNT") return a.pay;
-  return a.pay + Math.max(0, a.montageAmount ?? 0) + countedDemontageAmount(a);
+  return a.pay + countedMontageAmount(a) + countedDemontageAmount(a);
 }
 
 function MountSplitPay({

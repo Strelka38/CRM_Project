@@ -30,6 +30,7 @@ export function assignmentPayload(rows: AssignmentRow[]) {
     id: a.id,
     bonus: Math.max(0, Number(a.bonus) || 0),
     montageAmount: Math.max(0, Number(a.montageAmount) || 0),
+    demontageAmount: Math.max(0, Number(a.demontageAmount) || 0),
     rateOverride: a.rateOverride,
     payCoef: a.payCoef ?? null,
     employeeNote: stripMontageRequestSentence(a.employeeNote ?? ""),

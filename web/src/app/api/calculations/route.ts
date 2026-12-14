@@ -33,6 +33,7 @@ import {
   resolveListPeriodRange,
 } from "@/lib/period";
 import { requireCalculationsAccess } from "@/lib/session";
+import { withQuoteSchema } from "@/lib/ensure-schema";
 
 export async function GET(req: NextRequest) {
   try {
@@ -71,7 +72,7 @@ export async function GET(req: NextRequest) {
         ? { ownerId: managerId }
         : {};
 
-    const [quotes, managerRows] = await Promise.all([
+    const [quotes, managerRows] = await withQuoteSchema(() => Promise.all([
       prisma.quote.findMany({
       where: {
         ...lifecycleWhere,
@@ -158,7 +159,7 @@ export async function GET(req: NextRequest) {
         distinct: ["ownerId"],
         select: { owner: { select: { id: true, name: true, owners: true } } },
       }),
-    ]);
+    ]));
 
     const managers = managerRows
       .map((row) => row.owner)
@@ -167,8 +168,9 @@ export async function GET(req: NextRequest) {
 
     const rows = quotes.map((q) => {
       const activeBlocks = blocksInActiveZones(q.zones, q.blocks);
+      const activeAssignments = blocksInActiveZones(q.zones, q.assignments);
       const lines = buildCalcLines(activeBlocks, q.calcLineOverrides);
-      const freelancerExpenses = buildFreelancerExpenseInputs(q.assignments);
+      const freelancerExpenses = buildFreelancerExpenseInputs(activeAssignments);
       const baseCalc = computeQuoteCalculation({
         cashless: false,
         cashlessPercent: q.cashlessPercent,
@@ -196,7 +198,7 @@ export async function GET(req: NextRequest) {
       }
 
       const laborMontage = buildLaborAndMontageBreakdown({
-        assignments: q.assignments,
+        assignments: activeAssignments,
         revenueByCompany,
         expensesByCompany,
         montageBudget: montageBudgetFromBlocks(

@@ -63,6 +63,8 @@ export type AssignmentRow = {
   specialtyId: string;
   specialtyName: string;
   kind?: "EVENT" | "MOUNT";
+  onMount?: boolean | null;
+  onDemount?: boolean | null;
   payMode: "SHIFT" | "HOURLY";
   hours: number | null;
   owners: CatalogOwnerValue[];

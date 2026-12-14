@@ -384,6 +384,12 @@ html[data-layout="mobile"] .notice-region {
   color: color-mix(in srgb, var(--muted) 72%, var(--bg));
 }
 
+/* Ставка из карточки: её должно быть видно, пока свою сумму не ввели. */
+.field.field-hint::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 .field:hover {
   border-color: color-mix(in srgb, var(--ink) 28%, var(--line));
 }
@@ -404,6 +410,28 @@ html[data-layout="mobile"] .notice-region {
 .field option {
   background: var(--panel);
   color: var(--ink);
+}
+
+/*
+ * iOS Safari рисует input[type=month] шире слота во flex: внутренняя
+ * дата не сжимается, и соседняя стрелка садится на рамку поля.
+ * appearance: none заставляет контрол слушаться width; псевдоэлемент
+ * не держит собственный min-width.
+ */
+.month-stepper input[type="month"] {
+  display: block;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.month-stepper input[type="month"]::-webkit-datetime-edit,
+.month-stepper input[type="month"]::-webkit-date-and-time-value {
+  min-width: 0;
+  margin: 0;
+  line-height: 1.2;
+  text-align: left;
 }
 
 /* Компактные поля в мобильных карточках сметы/спеки. */
