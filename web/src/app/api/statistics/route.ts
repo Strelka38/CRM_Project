@@ -351,6 +351,7 @@ export async function GET(req: NextRequest) {
           shiftRate: rates?.shiftRate ?? 0,
         });
         const { zones: _zones, ...quote } = a.quote;
+        void _zones;
         return {
           id: a.id,
           pay,
@@ -545,6 +546,7 @@ async function buildWorkloadStats({
       bonus: a.bonus,
     });
     const { zones: _zones, ...quote } = a.quote;
+    void _zones;
     return {
       id: a.id,
       pay,

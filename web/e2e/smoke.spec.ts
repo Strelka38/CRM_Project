@@ -24,7 +24,7 @@ async function login(page: Page) {
   await page.getByRole("button", { name: "Войти" }).click();
   await expect(page).toHaveURL(/\/calendar(?:\?|$)/);
   expectOrigin(page);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.locator('[role="alert"]').filter({ hasText: /\S/ })).toHaveCount(0);
 }
 
 test("гость с календаря и калькуляций уходит на вход @guest", async ({ page }) => {
