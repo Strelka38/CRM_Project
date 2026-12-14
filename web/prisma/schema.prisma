@@ -825,6 +825,9 @@ model Quote {
   updatedAt       DateTime          @updatedAt
   /// Версия шапки, зон и строк. Каждое успешное сохранение документа увеличивает её на 1.
   contentRevision Int               @default(0)
+  /// Версия долей, расходов, overrides строк и оплаты смен.
+  /// Успешное сохранение калькуляции увеличивает её на 1. К ревизии сметы не привязана.
+  calculationRevision Int           @default(0)
   blocks          QuoteBlock[]
   zones           QuoteZone[]
   notifications   Notification[]

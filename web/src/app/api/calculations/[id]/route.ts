@@ -24,6 +24,11 @@ import {
   equalShares,
 } from "@/lib/quote-calculation";
 import { assertCalculationInScope } from "@/lib/finance-grant";
+import {
+  calculationRevisionWhere,
+  interpretCalculationRevisionWrite,
+  type CalculationRevisionWriteResult,
+} from "@/lib/calculation-revision";
 import { withQuoteSchema } from "@/lib/ensure-schema";
 import { requireCalculationsAccess } from "@/lib/session";
 import { employeeRentalComment } from "@/lib/rental-expense";
@@ -42,6 +47,7 @@ const lineOverrideSchema = z.object({
 });
 
 const patchSchema = z.object({
+  baseCalculationRevision: z.number().int().nonnegative(),
   sharesCustom: z.boolean().optional(),
   shares: z
     .array(
@@ -372,6 +378,7 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
 
   return {
     id: quote.id,
+    baseCalculationRevision: quote.calculationRevision,
     proposalNumber: quote.proposalNumber,
     eventName: quote.eventName,
     date: quote.date,
@@ -506,7 +513,27 @@ export async function PATCH(
     const activeBlocks = blocksInActiveZones(existing.zones, existing.blocks);
     const activeBlockIds = new Set(activeBlocks.map((b) => b.id));
 
-    await prisma.$transaction(async (tx) => {
+    // Ревизия калькуляции и замена долей, расходов, overrides и оплаты смен —
+    // одна транзакция. Несовпадение базы — 409, дочерние строки не пишутся.
+    const write: CalculationRevisionWriteResult = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.quote.updateMany({
+        where: {
+          id,
+          ...calculationRevisionWhere(body.baseCalculationRevision),
+        },
+        data: { calculationRevision: { increment: 1 } },
+      });
+      if (claimed.count !== 1) {
+        const row = await tx.quote.findUnique({
+          where: { id },
+          select: { calculationRevision: true },
+        });
+        return interpretCalculationRevisionWrite({
+          updatedCount: claimed.count,
+          current: row?.calculationRevision ?? null,
+        });
+      }
+
       // Меняем доли только при явном sharesCustom (не при сохранении премий/строк)
       if (body.sharesCustom === false) {
         await tx.quoteCalcShare.deleteMany({ where: { quoteId: id } });
@@ -662,7 +689,21 @@ export async function PATCH(
           });
         }
       }
+      return { ok: true };
     });
+
+    if (!write.ok) {
+      if (write.status === 404) {
+        return NextResponse.json({ error: write.error }, { status: 404 });
+      }
+      return NextResponse.json(
+        {
+          error: write.error,
+          baseCalculationRevision: write.calculationRevision,
+        },
+        { status: 409 },
+      );
+    }
 
     const quote = await loadQuote(id);
     return NextResponse.json(serialize(quote!));

@@ -21,6 +21,7 @@ import { CalcStaffTab } from "@/components/calculation-editor/CalcStaffTab";
 import { CalcSummaryStats } from "@/components/calculation-editor/CalcSummaryStats";
 import { buildExcelPayload } from "@/components/calculation-editor/excel";
 import { IconBack, IconExcel } from "@/components/calculation-editor/icons";
+import { CALCULATION_CONFLICT_ERROR } from "@/lib/calculation-revision";
 import { useReturnTo } from "@/lib/use-return-to";
 import {
   initialCustomShares,
@@ -73,6 +74,8 @@ export function CalculationEditor({
     error,
     saving,
     savedAt,
+    conflict,
+    conflictDetail,
     reload,
     save,
   } = useCalculation(quoteId);
@@ -96,6 +99,7 @@ export function CalculationEditor({
   const linesCogs = useMemo(() => linesCogsTotal(lines), [lines]);
 
   function enableCustomShares() {
+    if (conflict) return;
     const nextShares = initialCustomShares(data?.calculation.autoShares);
     setSharesCustom(true);
     setShares(nextShares);
@@ -103,6 +107,7 @@ export function CalculationEditor({
   }
 
   function resetAutoShares() {
+    if (conflict) return;
     setSharesCustom(false);
     void save({ sharesCustom: false, shares: [] });
   }
@@ -130,6 +135,7 @@ export function CalculationEditor({
   }
 
   const calc = data.calculation;
+  const savesLocked = saving || conflict;
   const agencyInfo = data.agency ?? calc.agency;
   const totals = displayTotals({
     calc,
@@ -223,7 +229,24 @@ export function CalculationEditor({
         )}
       </div>
 
-      {error && <p className="mb-4 text-sm text-[var(--danger)]">{error}</p>}
+      {conflict ? (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-[var(--line)] bg-[var(--panel-muted)] px-4 py-2 text-sm"
+        >
+          <p className="min-w-0 flex-1">
+            {conflictDetail || CALCULATION_CONFLICT_ERROR}
+          </p>
+          <button
+            type="button"
+            className="shrink-0 text-sm text-[var(--accent-deep)]"
+            onClick={() => void reload()}
+          >
+            Загрузить с сервера
+          </button>
+        </div>
+      ) : null}
+      {error ? <p className="mb-4 text-sm text-[var(--danger)]">{error}</p> : null}
 
       <input
         ref={csvFileRef}
@@ -246,7 +269,7 @@ export function CalculationEditor({
           <CalcEstimateTable
             blocks={estimateBlocks}
             lines={lines}
-            saving={saving}
+            saving={savesLocked}
             csvBusy={csvBusy}
             csvMessage={csvMessage}
             onSave={() => void save({ lines })}
@@ -274,7 +297,7 @@ export function CalculationEditor({
           assignments={assignments}
           calculation={calc}
           staffTotals={staffTotals}
-          saving={saving}
+          saving={savesLocked}
           csvBusy={csvBusy}
           csvMessage={csvMessage}
           hideStaffNotes={hideStaffNotes}
@@ -330,7 +353,7 @@ export function CalculationEditor({
             sharesCustom={sharesCustom}
             shareSum={shareSum}
             breakdown={calc.breakdown}
-            saving={saving}
+            saving={savesLocked}
             onEnableCustom={enableCustomShares}
             onResetAuto={resetAutoShares}
             onSave={() => void save()}
@@ -342,7 +365,7 @@ export function CalculationEditor({
           <CalcExtraExpenses
             expenses={expenses}
             staffPeople={staffPeople}
-            saving={saving}
+            saving={savesLocked}
             onAdd={() =>
               setExpenses((prev) => [...prev, newExpenseRow(prev.length)])
             }

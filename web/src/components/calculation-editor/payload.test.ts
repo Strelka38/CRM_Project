@@ -154,6 +154,7 @@ assert.deepEqual(buildSaveBody({ lines: [lineRow] }, current).lineOverrides, [
 function payload(over: Partial<CalculationPayload> = {}): CalculationPayload {
   return {
     id: "q1",
+    baseCalculationRevision: 0,
     proposalNumber: "12",
     eventName: "Форум",
     date: "2026-12-01",

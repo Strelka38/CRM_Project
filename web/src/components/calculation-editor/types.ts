@@ -161,6 +161,8 @@ export type CalculationTotals = {
 
 export type CalculationPayload = {
   id: string;
+  /** Ревизия overrides. Следующий PATCH отправляет её как baseCalculationRevision. */
+  baseCalculationRevision: number;
   proposalNumber: string;
   eventName: string;
   date: string;

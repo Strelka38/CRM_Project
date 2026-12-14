@@ -9,23 +9,18 @@ export async function fetchCalculation(
   return (await res.json()) as CalculationPayload;
 }
 
+/** Статус и сырое тело. 409 не прячется: решение о конфликте принимает план сохранения. */
 export async function patchCalculation(
   quoteId: string,
   body: Record<string, unknown>,
-): Promise<{ ok: true; data: CalculationPayload } | { ok: false; error: string }> {
+): Promise<{ status: number; body: unknown }> {
   const res = await fetch(`/api/calculations/${quoteId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => null);
-    return {
-      ok: false,
-      error: typeof err?.error === "string" ? err.error : "Не удалось сохранить",
-    };
-  }
-  return { ok: true, data: (await res.json()) as CalculationPayload };
+  const parsed: unknown = await res.json().catch(() => null);
+  return { status: res.status, body: parsed };
 }
 
 export async function fetchStaffPeople(): Promise<StaffPerson[] | null> {
