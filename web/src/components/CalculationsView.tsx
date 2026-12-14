@@ -18,7 +18,7 @@ import {
   summaryEventFromCalcRow,
   type SummaryPerson,
 } from "@/lib/export/calc-summary";
-import { Card, EmptyState, MonthStepper, RowCheckbox, SortableTh, StatusBadge, TableColumns, useShiftRange, useTableSort, type LifecycleStatus, lifecycleLabel } from "@/components/ui";
+import { Card, DataCards, EmptyState, MonthStepper, RowCheckbox, Skeleton, SortableTh, StatusBadge, TableColumns, useShiftRange, useTableSort, type DataCardItem, type LifecycleStatus, lifecycleLabel } from "@/components/ui";
 import {
   DirectoryCsvMenu,
   DirectoryIconButton,
@@ -95,6 +95,48 @@ function calcSortValue(r: Row, key: string) {
   }
 }
 
+const EMPTY_CALC_TOTALS = {
+  payable: 0,
+  expensesTotal: 0,
+  agencyTotal: 0,
+  netTotal: 0,
+};
+
+const CALC_LOAD_ERROR = "Не удалось загрузить калькуляции";
+
+type CalcLoadPhase = {
+  key: string;
+  status: "loading" | "ready" | "error";
+};
+
+/** Ключ текущего фильтра: пока ответ ему не соответствует, суммы прошлого запроса не показываем. */
+export function calculationRequestKey(
+  managerId: string,
+  lifecycle: string,
+  period: ListPeriod,
+  ym: YearMonth,
+) {
+  return [managerId, lifecycle, period, toYearMonthParam(ym)].join("\0");
+}
+
+export function calculationListStatus(
+  phase: CalcLoadPhase,
+  requestKey: string,
+): CalcLoadPhase["status"] {
+  return phase.key === requestKey ? phase.status : "loading";
+}
+
+/** Сумма на карточке итогов: скелет при загрузке, прочерк при ошибке, цифра только у своего фильтра. */
+export function calculationSummaryValue(
+  status: CalcLoadPhase["status"],
+  amount: number,
+  format: (value: number) => string,
+): { pending: boolean; value: string } {
+  if (status === "loading") return { pending: true, value: "" };
+  if (status === "error") return { pending: false, value: "—" };
+  return { pending: false, value: format(amount) };
+}
+
 export function CalculationsView({
   initialManagerId = "mine",
 }: {
@@ -116,66 +158,89 @@ export function CalculationsView({
   );
   const [periodLabel, setPeriodLabel] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
-  const [totals, setTotals] = useState({
-    payable: 0,
-    expensesTotal: 0,
-    agencyTotal: 0,
-    netTotal: 0,
-  });
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [totals, setTotals] = useState(EMPTY_CALC_TOTALS);
+  const [phase, setPhase] = useState<CalcLoadPhase>({ key: "", status: "loading" });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [exporting, setExporting] = useState(false);
   const [exportHint, setExportHint] = useState("");
+  const requestKey = calculationRequestKey(managerId, lifecycle, period, ym);
+  const status = calculationListStatus(phase, requestKey);
 
   useEffect(() => {
+    const ac = new AbortController();
     let cancelled = false;
+    const key = requestKey;
     (async () => {
-      setLoading(true);
-      setError("");
-      const params = new URLSearchParams();
-      if (managerId === "mine") params.set("mine", "1");
-      else if (managerId) params.set("manager", managerId);
-      if (lifecycle) params.set("lifecycle", lifecycle);
-      params.set("period", period);
-      if (period === "month") params.set("ym", toYearMonthParam(ym));
-      const res = await fetch(`/api/calculations?${params}`);
-      if (cancelled) return;
-      if (!res.ok) {
-        setError("Не удалось загрузить калькуляции");
-        setRows([]);
-        setLoading(false);
-        return;
-      }
-      const data = await res.json();
-      setRows(data.rows ?? []);
+      setRows([]);
       setSelected(new Set());
-      setTotals(
-        data.totals ?? {
-          payable: 0,
-          expensesTotal: 0,
-          agencyTotal: 0,
-          netTotal: 0,
-        },
-      );
-      setPeriodLabel(data.period?.label ?? "");
-      setManagers(
-        Array.isArray(data.managers)
-          ? data.managers.filter(
-              (m: { id?: string; name?: string }) => m?.id && m?.name?.trim(),
-            )
-          : [],
-      );
-      setLoading(false);
+      setTotals(EMPTY_CALC_TOTALS);
+      setPeriodLabel("");
+      try {
+        const params = new URLSearchParams();
+        if (managerId === "mine") params.set("mine", "1");
+        else if (managerId) params.set("manager", managerId);
+        if (lifecycle) params.set("lifecycle", lifecycle);
+        params.set("period", period);
+        if (period === "month") params.set("ym", toYearMonthParam(ym));
+        const res = await fetch(`/api/calculations?${params}`, {
+          signal: ac.signal,
+        });
+        if (cancelled) return;
+        if (!res.ok) {
+          setPhase({ key, status: "error" });
+          return;
+        }
+        const data = await res.json();
+        if (cancelled) return;
+        setRows(data.rows ?? []);
+        setSelected(new Set());
+        setTotals(data.totals ?? EMPTY_CALC_TOTALS);
+        setPeriodLabel(data.period?.label ?? "");
+        setManagers(
+          Array.isArray(data.managers)
+            ? data.managers.filter(
+                (m: { id?: string; name?: string }) => m?.id && m?.name?.trim(),
+              )
+            : [],
+        );
+        setPhase({ key, status: "ready" });
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof Error && err.name === "AbortError") return;
+        setRows([]);
+        setSelected(new Set());
+        setTotals(EMPTY_CALC_TOTALS);
+        setPeriodLabel("");
+        setPhase({ key, status: "error" });
+      }
     })();
     return () => {
       cancelled = true;
+      ac.abort();
     };
-  }, [managerId, lifecycle, period, ym]);
+  }, [requestKey, managerId, lifecycle, period, ym]);
 
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
   const { sorted, sort, onSort } = useTableSort(rows, calcSortValue, "calc.sort");
   const applyRange = useShiftRange();
+  const summaryCards = [
+    { label: "Выручка", amount: totals.payable, accent: false },
+    { label: "Доп. расходы", amount: totals.expensesTotal, accent: false },
+    { label: "Агентские", amount: totals.agencyTotal ?? 0, accent: false },
+    { label: "Итого к распределению", amount: totals.netTotal, accent: true },
+  ] as const;
+  const mobileCards: DataCardItem[] = sorted.map((r) => ({
+    id: r.id,
+    title: (r.eventName || "").trim() || "Без названия",
+    subtitle: [`№ ${r.proposalNumber}`, r.date, r.client].filter(Boolean).join(" · "),
+    href: `/calculations/${r.id}`,
+    trailing: (
+      <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+        <span className="text-caption font-medium text-[var(--muted)]">Нетто</span>
+        <span className="font-medium tabular-nums">{formatMoney(r.netTotal)}</span>
+      </span>
+    ),
+  }));
 
   function toggleAll() {
     setExportHint("");
@@ -195,6 +260,7 @@ export function CalculationsView({
   }
 
   async function exportExcel() {
+    if (status !== "ready") return;
     const list = rows.filter((r) => selected.has(r.id));
     if (list.length === 0) {
       setExportHint("Отметьте калькуляции галочками");
@@ -215,6 +281,7 @@ export function CalculationsView({
   }
 
   function exportCsv() {
+    if (status !== "ready") return;
     const list = selected.size ? rows.filter((r) => selected.has(r.id)) : rows;
     const stamp = new Date().toISOString().slice(0, 10);
     downloadCsvRows(`calculations-${stamp}.csv`, [
@@ -295,19 +362,25 @@ export function CalculationsView({
         <DirectoryCsvMenu
           onExport={exportCsv}
           onExportExcel={() => void exportExcel()}
-          excelDisabled={selected.size === 0 || exporting}
-          excelHint="Отметьте калькуляции галочками"
+          excelDisabled={status !== "ready" || selected.size === 0 || exporting}
+          excelHint={
+            status !== "ready"
+              ? "Дождитесь загрузки списка"
+              : "Отметьте калькуляции галочками"
+          }
           busy={exporting}
         />
         <DirectoryIconButton
           title={
-            selected.size === 0
-              ? "Отметьте калькуляции галочками"
-              : exporting
-                ? "Excel…"
-                : "Сводная Excel по выбранным"
+            status !== "ready"
+              ? "Дождитесь загрузки списка"
+              : selected.size === 0
+                ? "Отметьте калькуляции галочками"
+                : exporting
+                  ? "Excel…"
+                  : "Сводная Excel по выбранным"
           }
-          disabled={selected.size === 0 || exporting}
+          disabled={status !== "ready" || selected.size === 0 || exporting}
           onClick={() => void exportExcel()}
         >
           <IconFileSpreadsheet size={ICON_SIZE.bar} />
@@ -317,31 +390,36 @@ export function CalculationsView({
         <p className="mb-3 text-sm text-[var(--danger)]">{exportHint}</p>
       ) : null}
 
-      {periodLabel ? (
+      {status === "ready" && periodLabel ? (
         <p className="mb-4 text-sm text-[var(--muted)]">{periodLabel}</p>
       ) : null}
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <SummaryCard label="Выручка" value={formatMoney(totals.payable)} />
-        <SummaryCard
-          label="Доп. расходы"
-          value={formatMoney(totals.expensesTotal)}
-        />
-        <SummaryCard
-          label="Агентские"
-          value={formatMoney(totals.agencyTotal ?? 0)}
-        />
-        <SummaryCard
-          label="Итого к распределению"
-          value={formatMoney(totals.netTotal)}
-          accent
-        />
+      {status === "error" ? (
+        <p className="mb-4 text-sm text-[var(--danger)]">{CALC_LOAD_ERROR}</p>
+      ) : null}
+
+      <div
+        className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+        aria-busy={status === "loading"}
+      >
+        {summaryCards.map((card) => {
+          const shown = calculationSummaryValue(status, card.amount, formatMoney);
+          return (
+            <SummaryCard
+              key={card.label}
+              label={card.label}
+              pending={shown.pending}
+              value={shown.value}
+              muted={status === "error"}
+              accent={card.accent && status === "ready"}
+            />
+          );
+        })}
       </div>
 
-      {loading && <p className="text-[var(--muted)]">Загрузка…</p>}
-      {error && <p className="text-[var(--danger)]">{error}</p>}
+      {status === "loading" && <p className="text-[var(--muted)]">Загрузка…</p>}
 
-      {!loading && !error && (
+      {status === "ready" && (
         <Card>
           {rows.length === 0 ? (
             <EmptyState
@@ -349,7 +427,25 @@ export function CalculationsView({
               description="Под выбранные период и фильтры сметы не найдены"
             />
           ) : (
-            <TableColumns tableId="calculations" className="data-table-shell overflow-x-auto">
+            <>
+            <div className="md:hidden">
+              <label className="flex items-center gap-2 border-b border-[var(--line)] px-3 py-2 text-caption text-[var(--muted)]">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={toggleAll}
+                  aria-label="Выбрать все"
+                />
+                Выбрать все
+              </label>
+              <DataCards
+                className="p-2"
+                items={mobileCards}
+                selectedIds={selected}
+                onToggleSelect={toggleOne}
+              />
+            </div>
+            <TableColumns tableId="calculations" className="data-table-shell hidden overflow-x-auto md:block">
               <table className="data-table data-table--editable w-full min-w-[960px] text-left text-sm">
                 <thead className="bg-[var(--table-head)] text-caption text-[var(--muted)] font-medium">
                   <tr>
@@ -516,6 +612,7 @@ export function CalculationsView({
                 </tbody>
               </table>
             </TableColumns>
+            </>
           )}
         </Card>
       )}
@@ -527,23 +624,35 @@ function SummaryCard({
   label,
   value,
   accent,
+  pending,
+  muted,
 }: {
   label: string;
   value: string;
   accent?: boolean;
+  pending?: boolean;
+  muted?: boolean;
 }) {
   return (
-    <Card className="p-5">
+    <Card className="p-5" aria-busy={pending || undefined}>
       <p className="ui-label">
         {label}
       </p>
-      <p
-        className={`mt-1 text-2xl font-medium tracking-tight ${
-          accent ? "text-[var(--accent-deep)]" : "text-[var(--ink)]"
-        }`}
-      >
-        {value}
-      </p>
+      {pending ? (
+        <Skeleton className="mt-1 h-8 w-28" />
+      ) : (
+        <p
+          className={`mt-1 text-2xl font-medium tracking-tight tabular-nums ${
+            muted
+              ? "text-[var(--muted)]"
+              : accent
+                ? "text-[var(--accent-deep)]"
+                : "text-[var(--ink)]"
+          }`}
+        >
+          {value}
+        </p>
+      )}
     </Card>
   );
 }
