@@ -1,5 +1,6 @@
 import type { ZoneTab } from "@/components/QuoteZoneTabs";
 import { isCatalogOwnerValue, normalizeOwners } from "@/lib/catalog-owner";
+import { isEventColorId } from "@/lib/event-color";
 import { collapseKitBlocks } from "@/lib/kit-blocks";
 import { DEFAULT_CASHLESS_PERCENT } from "@/lib/pricing";
 import {
@@ -57,6 +58,7 @@ export type QuoteApiData = {
   ownerId?: string | null;
   owner?: { id?: string } | null;
   calendarOwners?: unknown;
+  eventColor?: unknown;
   cashless: boolean;
   cashlessPercent?: number | string | null;
   durationDays: number;
@@ -101,6 +103,10 @@ export function quoteMetaFromApi(data: QuoteApiData): QuoteMeta {
         ? data.calendarOwners.filter(isCatalogOwnerValue)
         : [],
     ),
+    eventColor:
+      typeof data.eventColor === "string" && isEventColorId(data.eventColor)
+        ? data.eventColor
+        : "",
     cashless: data.cashless,
     cashlessPercent:
       data.cashlessPercent == null
@@ -181,6 +187,7 @@ export function quotePatchPayload(
     managerName: meta.managerName,
     ownerId: meta.ownerId || undefined,
     calendarOwners: meta.calendarOwners,
+    eventColor: isEventColorId(meta.eventColor) ? meta.eventColor : "",
     cashless: meta.cashless,
     cashlessPercent: meta.cashlessPercent,
     durationDays: meta.durationDays,

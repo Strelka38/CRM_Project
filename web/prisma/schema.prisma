@@ -808,6 +808,8 @@ model Quote {
   completedAt     DateTime?
   /// В каком календаре показывать мероприятие (ШМ / ДК / NE). Пусто = конторы менеджера.
   calendarOwners  CatalogOwner[]    @default([])
+  /// Индивидуальный цвет в календаре. Пусто = цвет менеджера / фирмы.
+  eventColor      String            @default("")
   invoiceRequired Boolean           @default(false)
   invoiceSent     Boolean           @default(false)
   paid            Boolean           @default(false)

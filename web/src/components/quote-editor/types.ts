@@ -33,6 +33,8 @@ export type QuoteMeta = {
   managerName: string;
   ownerId: string;
   calendarOwners: CatalogOwnerValue[];
+  /** Индивидуальный цвет мероприятия. Пусто = цвет менеджера / фирмы. */
+  eventColor: string;
   cashless: boolean;
   cashlessPercent: number;
   durationDays: number;

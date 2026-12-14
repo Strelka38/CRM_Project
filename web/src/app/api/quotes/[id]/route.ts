@@ -31,6 +31,7 @@ import { briefTextsDiffer, scheduleBriefTelegram } from "@/lib/telegram-notify";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { catalogOwnerZod, quoteLifecycleZod } from "@/lib/zod-enums";
 import { normalizeOwners } from "@/lib/catalog-owner";
+import { isEventColorId } from "@/lib/event-color";
 import { isStatsLifecycle } from "@/lib/lifecycle";
 import { QUOTE_OWNER_ROLES } from "@/lib/roles";
 import { parseZonePricing } from "@/lib/zone-pricing";
@@ -125,6 +126,11 @@ const patchSchema = z.object({
   managerName: z.string().optional(),
   ownerId: z.string().min(1).optional(),
   calendarOwners: z.array(catalogOwnerZod).max(3).optional(),
+  eventColor: z
+    .string()
+    .max(32)
+    .optional()
+    .refine((v) => v === undefined || v === "" || isEventColorId(v)),
   cashless: z.boolean().optional(),
   cashlessPercent: z.number().min(0).max(99).optional(),
   durationDays: z.number().int().positive().optional(),

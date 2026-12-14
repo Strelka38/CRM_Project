@@ -70,12 +70,20 @@ function paint(
   if (opts.numFmt) cell.numFmt = opts.numFmt;
 }
 
+/** Денежная ячейка сводной: 0 не пишем (пустая ячейка), ненулевые — как есть. */
 function moneyCell(
   cell: ExcelJS.Cell,
   value: number | ExcelJS.CellFormulaValue,
   bold = false,
 ) {
-  paint(cell, { value, align: "right", numFmt: MONEY_FMT, bold });
+  const empty =
+    typeof value === "number" ? value === 0 : false;
+  paint(cell, {
+    value: empty ? undefined : value,
+    align: "right",
+    numFmt: MONEY_FMT,
+    bold,
+  });
 }
 
 type EventLayout = {

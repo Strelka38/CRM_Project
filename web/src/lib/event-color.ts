@@ -64,3 +64,19 @@ export function resolveEventColor(
   const preset = EVENT_COLOR_PRESETS[id];
   return { id, fill: preset.fill, ink: preset.ink };
 }
+
+/**
+ * Цвет полоски мероприятия: индивидуальный → цвет менеджера → фирма.
+ * Пустая / невалидная строка на Quote = как раньше (только менеджер/фирма).
+ */
+export function resolveQuoteEventColor(
+  quoteEventColor: string | null | undefined,
+  managerEventColor: string | null | undefined,
+  owners: CatalogOwnerValue[] | null | undefined,
+): { id: EventColorId | null; fill: string; ink: string } {
+  const preferred =
+    quoteEventColor && isEventColorId(quoteEventColor)
+      ? quoteEventColor
+      : managerEventColor;
+  return resolveEventColor(preferred, owners);
+}

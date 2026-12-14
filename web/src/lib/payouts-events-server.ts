@@ -6,7 +6,7 @@ import {
 } from "@/lib/catalog-owner";
 import { prisma } from "@/lib/db";
 import { addDays, formatDateKey, parseEventDate } from "@/lib/dates";
-import { resolveEventColor } from "@/lib/event-color";
+import { resolveQuoteEventColor } from "@/lib/event-color";
 import { payoutViewFromGrant, readUserFinanceGrant } from "@/lib/finance-grant";
 import { ROSTER_LIFECYCLES, STATS_LIFECYCLES } from "@/lib/lifecycle";
 import { calcAssignmentBasePay, employeeEventPay } from "@/lib/payroll";
@@ -206,6 +206,7 @@ export async function buildPayoutEventsLedger(opts: {
         demountDurationDays: true,
         lifecycle: true,
         calendarOwners: true,
+        eventColor: true,
         owner: { select: { owners: true, eventColor: true } },
         zones: {
           select: { id: true, name: true, sortOrder: true, workingDayIndexes: true },
@@ -326,7 +327,11 @@ export async function buildPayoutEventsLedger(opts: {
       mountEnd: anyItem.mountEnd ?? eventStart,
       demountStart: anyItem.demountStart ?? eventEnd,
       demountEnd: anyItem.demountEnd ?? eventEnd,
-      color: resolveEventColor(q.owner?.eventColor, managerOwners).fill,
+      color: resolveQuoteEventColor(
+        q.eventColor,
+        q.owner?.eventColor,
+        managerOwners,
+      ).fill,
       firmOwners: quoteCalendarCompanies(
         q.calendarOwners as CatalogOwnerValue[],
         managerOwners,

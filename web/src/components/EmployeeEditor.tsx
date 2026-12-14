@@ -7,6 +7,7 @@ import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 import { PhoneAppSettings } from "@/components/PhoneAppSettings";
 import { TelegramLink } from "@/components/TelegramLink";
 import { ResetUserPasswordModal } from "@/components/ResetUserPasswordModal";
+import { EventColorField } from "@/components/EventColorField";
 import { OwnerTagsPicker } from "@/components/OwnerTagsPicker";
 import { Button, DraftNumberInput, PageHeader, SortableTh, TableColumns, useTableSort, lifecycleLabel, AutoTextarea } from "@/components/ui";
 import {
@@ -26,12 +27,7 @@ import {
   type AppRole,
 } from "@/lib/roles";
 import { DEFAULT_TIMEZONE, TIMEZONES } from "@/lib/timezone";
-import {
-  EVENT_COLOR_IDS,
-  EVENT_COLOR_PRESETS,
-  defaultEventColorId,
-  isEventColorId,
-} from "@/lib/event-color";
+import { isEventColorId } from "@/lib/event-color";
 import { dateSortValue } from "@/lib/table-sort";
 
 type Specialty = {
@@ -144,65 +140,6 @@ function ProfileCard({
       </div>
       {children}
     </section>
-  );
-}
-
-function EventColorField({
-  value,
-  owners,
-  onChange,
-}: {
-  value: string;
-  owners: CatalogOwnerValue[];
-  onChange: (eventColor: string) => void;
-}) {
-  const picked = isEventColorId(value) ? value : "";
-  const firmId = defaultEventColorId(owners);
-  const hint = picked
-    ? `${EVENT_COLOR_PRESETS[picked].label} на мероприятиях этого менеджера. Подтверждённые — заливка, посчитанные — обводка.`
-    : firmId
-      ? `Как у фирмы ${ownerShorts(owners)}: ${EVENT_COLOR_PRESETS[firmId].label.toLowerCase()}. Подтверждённые — заливка, посчитанные — обводка.`
-      : "Без фирмы подтверждённые зелёные, посчитанные с тёмной обводкой.";
-
-  return (
-    <div className="text-sm sm:col-span-2">
-      <span className="text-[var(--muted)]">Цвет мероприятий</span>
-      <div className="mt-1 flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          aria-pressed={!picked}
-          onClick={() => onChange("")}
-          className={`rounded border px-2 py-1 text-caption font-medium ${
-            !picked
-              ? "border-[var(--solid)] bg-[var(--solid)] text-[var(--on-solid)]"
-              : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink)] hover:bg-[var(--header-hover)]"
-          }`}
-        >
-          Как у фирмы
-        </button>
-        {EVENT_COLOR_IDS.map((id) => {
-          const preset = EVENT_COLOR_PRESETS[id];
-          const on = picked === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              title={preset.label}
-              aria-label={preset.label}
-              aria-pressed={on}
-              onClick={() => onChange(id)}
-              className={`size-7 rounded-full border ${
-                on
-                  ? "border-[var(--ink)] ring-2 ring-[var(--ink)] ring-offset-2 ring-offset-[var(--panel)]"
-                  : "border-transparent"
-              }`}
-              style={{ background: preset.fill }}
-            />
-          );
-        })}
-      </div>
-      <p className="mt-1 text-caption text-[var(--muted)]">{hint}</p>
-    </div>
   );
 }
 

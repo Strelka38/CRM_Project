@@ -66,6 +66,7 @@ export async function POST(
       notes: source.notes,
       estimateDisclaimer: source.estimateDisclaimer,
       calendarOwners: source.calendarOwners,
+      eventColor: source.eventColor,
       structure,
     });
 

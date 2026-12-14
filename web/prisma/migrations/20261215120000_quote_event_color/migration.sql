@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "eventColor" TEXT NOT NULL DEFAULT '';

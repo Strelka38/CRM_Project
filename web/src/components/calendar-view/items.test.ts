@@ -97,4 +97,31 @@ assert.equal(
   1,
 );
 
+// Индивидуальный цвет мероприятия перекрывает цвет менеджера.
+const colored = buildCalendarItems(
+  [
+    quote({
+      eventColor: "rose",
+      owner: { owners: ["SHOW_MASTER"], eventColor: "blue" },
+    }),
+  ],
+  [],
+  defaultFilters(),
+);
+assert.ok(colored[0] && colored[0].type === "quote");
+assert.equal(colored[0].color, "var(--cal-rose)");
+
+const fromManager = buildCalendarItems(
+  [
+    quote({
+      eventColor: "",
+      owner: { owners: ["SHOW_MASTER"], eventColor: "teal" },
+    }),
+  ],
+  [],
+  defaultFilters(),
+);
+assert.ok(fromManager[0] && fromManager[0].type === "quote");
+assert.equal(fromManager[0].color, "var(--cal-teal)");
+
 console.log("calendar-view/items.test.ts ok");

@@ -18,6 +18,8 @@ export type Quote = {
   invoiceRequired: boolean;
   paid: boolean;
   calendarOwners?: CatalogOwnerValue[];
+  /** Индивидуальный цвет. Пусто/нет = цвет менеджера / фирмы. */
+  eventColor?: string | null;
   owner?: {
     owners?: CatalogOwnerValue[];
     eventColor?: string | null;

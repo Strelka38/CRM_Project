@@ -12,6 +12,7 @@ import {
 } from "@/lib/quote-schedule";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { isCatalogOwnerValue } from "@/lib/catalog-owner";
+import { isEventColorId } from "@/lib/event-color";
 import {
   fitImportedZones,
   MAX_QUOTE_ZONES,
@@ -50,6 +51,7 @@ export type CreateQuoteFromStructureInput = {
   notes?: string[];
   estimateDisclaimer?: string;
   calendarOwners?: string[];
+  eventColor?: string;
   structure: QuoteStructurePayload;
 };
 
@@ -151,6 +153,11 @@ export async function createQuoteFromStructure(
       ...(input.calendarOwners
         ? {
             calendarOwners: input.calendarOwners.filter(isCatalogOwnerValue),
+          }
+        : {}),
+      ...(input.eventColor !== undefined
+        ? {
+            eventColor: isEventColorId(input.eventColor) ? input.eventColor : "",
           }
         : {}),
       lifecycle: "CALCULATED",

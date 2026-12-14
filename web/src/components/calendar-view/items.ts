@@ -2,7 +2,7 @@ import { lifecycleColor, type LifecycleStatus } from "@/components/ui/Badge";
 import { ENTRY_KIND_COLORS, ENTRY_KIND_LABELS } from "@/lib/calendar-entries";
 import { quoteCalendarCompanies } from "@/lib/catalog-owner";
 import { addDays, parseEventDate, startOfDay } from "@/lib/dates";
-import { resolveEventColor } from "@/lib/event-color";
+import { resolveQuoteEventColor } from "@/lib/event-color";
 import type { CalendarFilters } from "./filters";
 import type { CalItem, CalendarEntryRow, Quote } from "./types";
 
@@ -117,7 +117,11 @@ export function buildCalendarItems(
     ) {
       continue;
     }
-    const tone = resolveEventColor(q.owner?.eventColor, q.owner?.owners);
+    const tone = resolveQuoteEventColor(
+      q.eventColor,
+      q.owner?.eventColor,
+      q.owner?.owners,
+    );
     const eventStart = q.eventDate
       ? startOfDay(new Date(q.eventDate))
       : parseEventDate(q.date);

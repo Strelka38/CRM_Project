@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ClientQuickSearch } from "@/components/ClientQuickSearch";
 import { DateRangePicker } from "@/components/DateRangePicker";
+import { EventColorField } from "@/components/EventColorField";
 import { OwnerTagsPicker } from "@/components/OwnerTagsPicker";
 import { QuoteFilesField } from "@/components/QuoteFilesField";
 import { VenueQuickSearch } from "@/components/VenueQuickSearch";
@@ -257,6 +258,18 @@ export function QuoteMainPane({
                     : "Без тега событие видно при любом фильтре конторы"}
                 </p>
               ) : null}
+            </div>
+            <div className="col-span-2 text-caption text-[var(--muted)] sm:col-span-1">
+              <EventColorField
+                className="text-caption"
+                label="Цвет в календаре"
+                clearLabel="Как у менеджера"
+                disabled={!isManager}
+                value={meta.eventColor}
+                owners={managerCalendarOwners}
+                emptyHint="Цвет из профиля менеджера. Подтверждённые — заливка, посчитанные — обводка."
+                onChange={(eventColor) => updateMeta("eventColor", eventColor)}
+              />
             </div>
             <label className="col-span-2 text-caption text-[var(--muted)] sm:col-span-1">
               Заказчик

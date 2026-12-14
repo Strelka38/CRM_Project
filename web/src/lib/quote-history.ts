@@ -22,6 +22,7 @@ export type QuoteSnapshotPayload = {
     managerName: string;
     ownerId: string;
     calendarOwners?: string[];
+    eventColor?: string;
     cashless: boolean;
     cashlessPercent: number;
     durationDays: number;
@@ -74,6 +75,7 @@ type QuoteBody = {
   managerName: string;
   ownerId: string;
   calendarOwners?: string[];
+  eventColor?: string;
   cashless: boolean;
   cashlessPercent: number;
   durationDays: number;
@@ -127,6 +129,7 @@ export function buildQuoteSnapshotPayload(quote: QuoteBody): QuoteSnapshotPayloa
       managerName: quote.managerName,
       ownerId: quote.ownerId,
       calendarOwners: quote.calendarOwners ?? [],
+      eventColor: quote.eventColor ?? "",
       cashless: quote.cashless,
       cashlessPercent: quote.cashlessPercent,
       durationDays: quote.durationDays,
@@ -242,6 +245,7 @@ const META_AUDIT_KEYS = [
   "managerName",
   "ownerId",
   "calendarOwners",
+  "eventColor",
   "cashless",
   "cashlessPercent",
   "durationDays",
@@ -317,6 +321,7 @@ export type QuoteSnapshotPatch = {
   managerName: string;
   ownerId: string;
   calendarOwners?: string[];
+  eventColor?: string;
   cashless: boolean;
   cashlessPercent: number;
   durationDays: number;
@@ -372,6 +377,9 @@ export function snapshotToQuotePatch(
     ownerId: payload.meta.ownerId,
     ...(payload.meta.calendarOwners
       ? { calendarOwners: payload.meta.calendarOwners }
+      : {}),
+    ...(typeof payload.meta.eventColor === "string"
+      ? { eventColor: payload.meta.eventColor }
       : {}),
     cashless: payload.meta.cashless,
     cashlessPercent: payload.meta.cashlessPercent,

@@ -321,7 +321,8 @@ async function main() {
   assert.equal(mayakNe.getCell("J2").value, "Агентские ДК");
   assert.equal(mayakNe.getCell("D3").value, 46075);
   assert.equal(mayakNe.getCell("E3").value, 5000);
-  assert.equal(mayakNe.getCell("F3").value, 0);
+  // Нулевые показатели сводной — пустые ячейки (расчёты в модели без изменений).
+  assert.equal(mayakNe.getCell("F3").value, null);
   assert.equal(mayakNe.getCell("G3").value, 7000);
   assert.equal(mayakNe.getCell("H3").value, 10000);
   assert.equal(mayakNe.getCell("J3").value, 2425);
@@ -329,7 +330,7 @@ async function main() {
   const mayakDk = mayakWb.getWorksheet("ДК")!;
   assert.equal(mayakDk.getCell("E2").value, "ДК");
   assert.equal(mayakDk.getCell("G2").value, "Расходы");
-  assert.equal(mayakDk.getCell("E3").value, 0);
+  assert.equal(mayakDk.getCell("E3").value, null);
   assert.equal(mayakDk.getCell("D3").value, 63075);
   const mayakShm = mayakWb.getWorksheet("ШМ")!;
   assert.equal(mayakShm.getCell("F2").value, "ШМ");

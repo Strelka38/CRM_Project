@@ -13,6 +13,7 @@ import type {
 import { prisma } from "@/lib/db";
 import { isCatalogOwnerValue } from "@/lib/catalog-owner";
 import { parseEventDate } from "@/lib/dates";
+import { isEventColorId } from "@/lib/event-color";
 import {
   DATABASE_BACKUP_KIND,
   emptyBackupCounts,
@@ -554,6 +555,7 @@ async function importQuotes(
       paid: bool(rec.paid, false),
       paymentComment: str(rec.paymentComment),
       calendarOwners: ownersOf(rec.calendarOwners),
+      eventColor: isEventColorId(str(rec.eventColor)) ? str(rec.eventColor) : "",
       sharesCustom: bool(rec.sharesCustom, false),
       assignmentImportWatermark: asJson(rec.assignmentImportWatermark),
       ownerId,

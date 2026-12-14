@@ -269,6 +269,7 @@ async function applyQuoteSchemaColumns() {
     `CREATE UNIQUE INDEX IF NOT EXISTS "QuoteShare_token_key" ON "QuoteShare"("token")`,
     `DO $$ BEGIN ALTER TABLE "QuoteShare" ADD CONSTRAINT "QuoteShare_quoteId_fkey" FOREIGN KEY ("quoteId") REFERENCES "Quote"("id") ON DELETE CASCADE ON UPDATE CASCADE; EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
     `ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "calendarOwners" "CatalogOwner"[] DEFAULT ARRAY[]::"CatalogOwner"[]`,
+    `ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "eventColor" TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "onMount" BOOLEAN NOT NULL DEFAULT true`,
     `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "onDemount" BOOLEAN NOT NULL DEFAULT true`,
     `ALTER TABLE "QuoteAssignment" ADD COLUMN IF NOT EXISTS "demontageAmount" DOUBLE PRECISION NOT NULL DEFAULT 0`,
