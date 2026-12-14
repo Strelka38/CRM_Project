@@ -515,6 +515,29 @@ html[data-layout="mobile"] .notice-region {
   background: var(--selected);
 }
 
+/* Поповер резервов RT. Портал на body: overflow ячейки и оболочки таблицы режет список. */
+.stock-reserve-pop {
+  position: fixed;
+  z-index: 80;
+  box-sizing: border-box;
+  width: min(18rem, calc(100vw - 1rem));
+  max-width: calc(100vw - 1rem);
+  max-height: min(16rem, calc(100dvh - 1rem));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: break-word;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 0.5rem;
+  text-align: left;
+  font-size: var(--fs-dense);
+  line-height: var(--lh-dense);
+  color: var(--ink);
+  box-shadow: var(--shadow-overlay);
+}
+
 /* Shared dense spreadsheet tables. */
 .data-table-shell {
   overflow-x: auto;
@@ -668,6 +691,53 @@ html[data-layout="mobile"] .notice-region {
 
 .quote-estimate-table-wrap {
   overflow-anchor: none;
+}
+
+/*
+ * Строки калькуляции: таблица на полной раскладке, карточки на мобильной.
+ * Те же правила, что у --tap-min: авто по ширине, явный mobile/desktop важнее.
+ */
+.calc-estimate-cards {
+  display: none;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.calc-estimate-table {
+  display: block;
+}
+
+@media (max-width: 767px) {
+  html:not([data-layout="desktop"]) .calc-estimate-cards {
+    display: flex;
+  }
+
+  html:not([data-layout="desktop"]) .calc-estimate-table {
+    display: none;
+  }
+}
+
+html[data-layout="mobile"] .calc-estimate-cards {
+  display: flex;
+}
+
+html[data-layout="mobile"] .calc-estimate-table {
+  display: none;
+}
+
+html[data-layout="desktop"] .calc-estimate-cards {
+  display: none;
+}
+
+html[data-layout="desktop"] .calc-estimate-table {
+  display: block;
+}
+
+.calc-line-sheet [aria-pressed] {
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  padding-inline: 0.75rem;
 }
 
 .data-table .stock-cell-btn,
@@ -1936,7 +2006,9 @@ html.app-keyboard-inset .timesheet-sheet {
 }
 
 html.app-keyboard-inset .timesheet-sheet textarea,
-html.app-keyboard-inset .timesheet-sheet input {
+html.app-keyboard-inset .timesheet-sheet input,
+html.app-keyboard-inset .calc-line-sheet textarea,
+html.app-keyboard-inset .calc-line-sheet input {
   font-size: 16px;
   scroll-margin-block: 1rem;
 }

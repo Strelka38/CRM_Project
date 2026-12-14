@@ -17,11 +17,9 @@ import {
 } from "@/components/CalendarEntryFormModal";
 import { CalendarEntryModal } from "@/components/CalendarEntryModal";
 import { useLayoutDensity } from "@/components/LayoutDensityProvider";
-import { OwnerTagsPicker } from "@/components/OwnerTagsPicker";
 import { ProjectModal } from "@/components/ProjectModal";
 import { Button, SideDrawer, useNotify } from "@/components/ui";
 import { cn } from "@/lib/cn";
-import { ENTRY_KIND_COLORS } from "@/lib/calendar-entries";
 import { addDays, formatDateKey, startOfDay } from "@/lib/dates";
 import { buildWeeks } from "@/lib/calendar-weeks";
 import { usePermissions } from "@/components/PermissionProvider";
@@ -34,13 +32,12 @@ import {
   persistCalendarView,
   readStoredCalendarView,
 } from "@/lib/view-position";
+import { CalendarFiltersBar } from "./calendar-view/CalendarFiltersBar";
 import { CalendarMonthYearJump } from "./calendar-view/CalendarMonthYearJump";
 import { DayAgenda } from "./calendar-view/DayAgenda";
-import { FilterChip } from "./calendar-view/FilterChip";
+import { MonthCarousel } from "./calendar-view/MonthCarousel";
 import { MonthWeeks } from "./calendar-view/MonthWeeks";
 import {
-  KIND_FILTERS,
-  KIND_FILTER_LABELS,
   defaultFilters,
   persistFilters,
   readStoredFilters,
@@ -523,47 +520,13 @@ export function CalendarView() {
         {monthNav}
       </header>
 
-      <div
-        className={cn(
-          "cal-filters flex shrink-0 items-center gap-y-1",
-          showingDesktop ? "flex-wrap gap-x-3 px-1 pb-1.5" : "gap-x-1 px-2 pb-1",
-        )}
-        role="group"
-        aria-label="Фильтры календаря"
-      >
-        <button
-          type="button"
-          aria-pressed={filters.mine}
-          onClick={toggleMine}
-          title="Только мои мероприятия и записи"
-          className={cn(
-            "inline-flex h-7 shrink-0 items-center rounded-[var(--radius-sm)] border px-2 text-caption font-medium transition-colors",
-            filters.mine
-              ? "border-[var(--accent)] bg-[var(--selected)] text-[var(--ink)]"
-              : "border-[var(--line)] text-[var(--muted)] hover:text-[var(--ink)]",
-          )}
-        >
-          Свои
-        </button>
-        <span className="mx-0.5 h-3 w-px shrink-0 bg-[var(--line)]" aria-hidden />
-        <OwnerTagsPicker
-          label=""
-          compact
-          value={CATALOG_OWNER_VALUES.filter((value) => filters.companies[value])}
-          onChange={setCompanies}
-        />
-        <span className="mx-0.5 h-3 w-px shrink-0 bg-[var(--line)]" aria-hidden />
-        {KIND_FILTERS.map((kind) => (
-          <FilterChip
-            key={kind}
-            label={KIND_FILTER_LABELS[kind]}
-            color={ENTRY_KIND_COLORS[kind]}
-            active={filters.kinds[kind]}
-            onToggle={() => toggleKind(kind)}
-            showLabel={showingDesktop}
-          />
-        ))}
-      </div>
+      <CalendarFiltersBar
+        showingDesktop={showingDesktop}
+        filters={filters}
+        onToggleMine={toggleMine}
+        onCompanies={setCompanies}
+        onToggleKind={toggleKind}
+      />
 
       <div className="cal-tt">
         <div className="cal-tt-main">
@@ -625,37 +588,34 @@ export function CalendarView() {
           </div>
         </div>
 
-        <div
-          ref={swipeRef}
-          className="cal-tt-swipe"
+        <MonthCarousel
+          pages={pages}
+          year={year}
+          month={month}
+          swipeRef={swipeRef}
+          swipeTx={swipeTx}
+          swipeSettle={swipeSettle}
         >
-          <div
-            className={cn("cal-tt-swipe-track", swipeSettle && "is-settle")}
-            style={{
-              transform: `translate3d(calc(-33.333333% + ${swipeTx}px), 0, 0)`,
-            }}
-          >
-            {pages.map((page) => (
-              <div key={page.key} className="cal-tt-swipe-page">
-                <MonthWeeks
-                  layouts={page.layouts}
-                  month={page.month}
-                  density={density}
-                  showingDesktop={showingDesktop}
-                  todayKey={todayKey}
-                  selectedKey={selectedKey}
-                  barFont={barFont}
-                  weeksRef={page.month === month && page.year === year ? weeksRef : undefined}
-                  onDayClick={onDayClick}
-                  onOpenItem={(item, day) => {
-                    setSelectedDay(day);
-                    openItem(item);
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
+          {(page) => (
+            <MonthWeeks
+              layouts={page.layouts}
+              month={page.month}
+              density={density}
+              showingDesktop={showingDesktop}
+              todayKey={todayKey}
+              selectedKey={selectedKey}
+              barFont={barFont}
+              weeksRef={
+                page.month === month && page.year === year ? weeksRef : undefined
+              }
+              onDayClick={onDayClick}
+              onOpenItem={(item, day) => {
+                setSelectedDay(day);
+                openItem(item);
+              }}
+            />
+          )}
+        </MonthCarousel>
         </div>
 
         {showingDesktop ? (

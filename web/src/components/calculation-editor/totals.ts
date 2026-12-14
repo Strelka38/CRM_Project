@@ -1,4 +1,5 @@
 import { staffAssignmentTotal } from "@/lib/calc-labor";
+import type { LineAmountSplit } from "@/lib/quote-calculation";
 import { rentabilityRatio } from "@/lib/rentability";
 import type {
   AgencyInfo,
@@ -14,6 +15,16 @@ const nonNegative = (value: unknown) => Math.max(0, Number(value) || 0);
 /** Закуп строки: свой override или из каталога. */
 export function lineCost(l: Pick<LineRow, "costOverride" | "costTotal">): number {
   return l.costOverride != null ? l.costOverride : l.costTotal;
+}
+
+/** Сумма рублей, уже разложенная по фирмам. */
+export function lineAmountSum(amounts: LineAmountSplit): number {
+  return amounts.SHOW_MASTER + amounts.DIAKOM + amounts.NE_EVENT;
+}
+
+/** Сколько не сходится с суммой клиенту. 0 — раскладка закрыта. */
+export function lineAmountGap(lineTotal: number, amountSum: number): number {
+  return Math.round(lineTotal - amountSum);
 }
 
 /** ЗП штата за шоу: база + премия. Без фриланса и монтажников. */

@@ -1,4 +1,4 @@
-import { cn } from "@/lib/cn";
+import { cn } from "@/components/ui/cn";
 
 export function FilterChip({
   label,
@@ -8,6 +8,7 @@ export function FilterChip({
   showLabel,
   outlined,
   title,
+  compact = false,
 }: {
   label: string;
   color: string;
@@ -16,6 +17,8 @@ export function FilterChip({
   showLabel: boolean;
   outlined?: boolean;
   title?: string;
+  /** Узкий ряд: подпись остаётся целым словом и не раздувает чип до квадрата. */
+  compact?: boolean;
 }) {
   return (
     <button
@@ -26,7 +29,11 @@ export function FilterChip({
       onClick={onToggle}
       className={cn(
         "inline-flex items-center justify-center rounded-full transition-opacity hover:text-[var(--ink)]",
-        showLabel ? "gap-1.5 px-1 py-0.5 text-caption" : "size-7",
+        showLabel
+          ? compact
+            ? "min-w-min max-w-full shrink-0 gap-1 whitespace-nowrap px-0.5 py-1.5 text-caption"
+            : "gap-1.5 whitespace-nowrap px-1 py-0.5 text-caption"
+          : "size-7",
         active ? "text-[var(--muted)]" : "text-[var(--muted)]/40 opacity-50",
       )}
     >

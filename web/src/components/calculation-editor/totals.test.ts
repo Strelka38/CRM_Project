@@ -6,6 +6,8 @@ import {
   extraExpensesTotal,
   freelanceTotal,
   laborPercent,
+  lineAmountGap,
+  lineAmountSum,
   lineCost,
   linesCogsTotal,
   localStaffTotals,
@@ -93,6 +95,14 @@ function calc(over: Partial<CalculationTotals> = {}): CalculationTotals {
 }
 
 // Закуп: override важнее каталога, отрицательный не уменьшает закуп
+assert.equal(lineAmountSum(line().amounts), 0);
+assert.equal(
+  lineAmountSum({ ...line().amounts, SHOW_MASTER: 1200, DIAKOM: 800 }),
+  2000,
+);
+assert.equal(lineAmountGap(3000, 2000), 1000);
+assert.equal(lineAmountGap(3000, 3000), 0);
+
 assert.equal(lineCost(line()), 1800);
 assert.equal(lineCost(line({ costOverride: 0 })), 0);
 assert.equal(lineCost(line({ costOverride: 2000 })), 2000);

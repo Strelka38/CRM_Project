@@ -1,14 +1,12 @@
 "use client";
 
+import { CalcEstimateCards } from "@/components/calculation-editor/CalcEstimateCards";
+import { LineCalcCells } from "@/components/calculation-editor/LineCalcEditor";
 import { sectionSums } from "@/components/calculation-editor/section-sums";
 import { formatMoney, formatNumber } from "@/lib/format";
-import {
-  CATALOG_OWNERS,
-  type CatalogOwnerValue,
-} from "@/lib/catalog-owner";
+import { type CatalogOwnerValue } from "@/lib/catalog-owner";
 import { dayModeLabel } from "@/lib/calc-csv";
 import type { LineAmountSplit } from "@/lib/quote-calculation";
-import { OwnerTagsPicker } from "@/components/OwnerTagsPicker";
 import {
   DirectoryCsvMenu,
   DirectoryIconButton,
@@ -17,7 +15,7 @@ import {
   ICON_SIZE,
   IconDeviceFloppy,
 } from "@/components/ui/icons";
-import { Button, DraftNumberInput } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { TableColumns } from "@/components/ui";
 import { cn } from "@/lib/cn";
 
@@ -50,6 +48,32 @@ export type CalcEstimateLine = {
   mode: "SHARE" | "AMOUNT";
   amounts: LineAmountSplit;
 };
+
+export type CalcEstimateRow =
+  | { kind: "zone"; id: string; name: string; active: boolean }
+  | { kind: "block"; block: CalcEstimateBlock; index: number };
+
+export function buildCalcEstimateRows(
+  blocks: CalcEstimateBlock[],
+): CalcEstimateRow[] {
+  const zoneCount = new Set(blocks.map((block) => block.zoneId).filter(Boolean))
+    .size;
+  const rows: CalcEstimateRow[] = [];
+  let lastZone: string | null | undefined = undefined;
+  blocks.forEach((block, index) => {
+    if (zoneCount > 1 && block.zoneId && block.zoneId !== lastZone) {
+      rows.push({
+        kind: "zone",
+        id: block.zoneId,
+        name: block.zoneName || "Зона",
+        active: block.zoneActive,
+      });
+      lastZone = block.zoneId;
+    }
+    rows.push({ kind: "block", block, index });
+  });
+  return rows;
+}
 
 type Props = {
   blocks: CalcEstimateBlock[];
@@ -87,25 +111,14 @@ export function CalcEstimateTable({
   onResetLine,
 }: Props) {
   const lineById = new Map(lines.map((l) => [l.id, l]));
-  const zoneCount = new Set(blocks.map((b) => b.zoneId).filter(Boolean)).size;
-
-  const display: Array<
-    | { kind: "zone"; id: string; name: string; active: boolean }
-    | { kind: "block"; block: CalcEstimateBlock; index: number }
-  > = [];
-  let lastZone: string | null | undefined = undefined;
-  blocks.forEach((block, index) => {
-    if (zoneCount > 1 && block.zoneId && block.zoneId !== lastZone) {
-      display.push({
-        kind: "zone",
-        id: block.zoneId,
-        name: block.zoneName || "Зона",
-        active: block.zoneActive,
-      });
-      lastZone = block.zoneId;
-    }
-    display.push({ kind: "block", block, index });
-  });
+  const display = buildCalcEstimateRows(blocks);
+  const lineHandlers = {
+    onSetLineMode,
+    onSetLineOwners,
+    onSetLineAmount,
+    onSetLineCost,
+    onResetLine,
+  };
 
   return (
     <div className="space-y-2">
@@ -137,7 +150,14 @@ export function CalcEstimateTable({
           В смете нет позиций
         </p>
       ) : (
-        <TableColumns tableId="calc.estimate" className="data-table-shell">
+        <>
+        <CalcEstimateCards
+          rows={display}
+          blocks={blocks}
+          lineById={lineById}
+          {...lineHandlers}
+        />
+        <TableColumns tableId="calc.estimate" className="calc-estimate-table data-table-shell">
           <table className="data-table data-table--editable quote-estimate-table w-full min-w-[1020px] table-fixed text-xs">
             <colgroup>
               <col />
@@ -219,14 +239,7 @@ export function CalcEstimateTable({
                         {sums ? formatMoney(sums.client) : ""}
                       </td>
                       {line ? (
-                        <LineCalcCells
-                          line={line}
-                          onSetLineMode={onSetLineMode}
-                          onSetLineOwners={onSetLineOwners}
-                          onSetLineAmount={onSetLineAmount}
-                          onSetLineCost={onSetLineCost}
-                          onResetLine={onResetLine}
-                        />
+                        <LineCalcCells line={line} {...lineHandlers} />
                       ) : (
                         <>
                           <td data-col="owners" className="calc-split" />
@@ -286,14 +299,7 @@ export function CalcEstimateTable({
                       {formatMoney(block.lineTotal)}
                     </td>
                     {line ? (
-                      <LineCalcCells
-                        line={line}
-                        onSetLineMode={onSetLineMode}
-                        onSetLineOwners={onSetLineOwners}
-                        onSetLineAmount={onSetLineAmount}
-                        onSetLineCost={onSetLineCost}
-                        onResetLine={onResetLine}
-                      />
+                      <LineCalcCells line={line} {...lineHandlers} />
                     ) : (
                       <>
                         <td data-col="owners" className="calc-split px-1.5 py-1 text-[var(--muted)]">
@@ -313,6 +319,7 @@ export function CalcEstimateTable({
             </tbody>
           </table>
         </TableColumns>
+        </>
       )}
       <div className="flex justify-end">
         <Button
@@ -326,128 +333,5 @@ export function CalcEstimateTable({
         </Button>
       </div>
     </div>
-  );
-}
-
-function LineCalcCells({
-  line,
-  onSetLineMode,
-  onSetLineOwners,
-  onSetLineAmount,
-  onSetLineCost,
-  onResetLine,
-}: {
-  line: CalcEstimateLine;
-  onSetLineMode: (id: string, mode: "SHARE" | "AMOUNT") => void;
-  onSetLineOwners: (id: string, owners: CatalogOwnerValue[]) => void;
-  onSetLineAmount: (
-    id: string,
-    company: CatalogOwnerValue,
-    value: number,
-  ) => void;
-  onSetLineCost: (id: string, value: number | null) => void;
-  onResetLine: (id: string) => void;
-}) {
-  const amountSum =
-    line.amounts.SHOW_MASTER + line.amounts.DIAKOM + line.amounts.NE_EVENT;
-  const amountDiff = Math.round(line.lineTotal - amountSum);
-  const cost =
-    line.costOverride != null ? line.costOverride : line.costTotal;
-  const passthrough =
-    line.costSource === "passthrough" && line.costOverride == null;
-
-  return (
-    <>
-      <td data-col="owners" className="calc-split px-1.5 py-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-1">
-          <div className="inline-flex shrink-0 rounded border border-[var(--line)] p-px text-caption leading-none">
-            <button
-              type="button"
-              className={cn(
-                "rounded px-1.5 py-0.5",
-                line.mode === "SHARE"
-                  ? "bg-[var(--solid)] text-[var(--on-solid)]"
-                  : "text-[var(--muted)] hover:text-[var(--ink)]",
-              )}
-              onClick={() => onSetLineMode(line.id, "SHARE")}
-            >
-              Доли
-            </button>
-            <button
-              type="button"
-              className={cn(
-                "rounded px-1.5 py-0.5",
-                line.mode === "AMOUNT"
-                  ? "bg-[var(--solid)] text-[var(--on-solid)]"
-                  : "text-[var(--muted)] hover:text-[var(--ink)]",
-              )}
-              onClick={() => onSetLineMode(line.id, "AMOUNT")}
-            >
-              Суммы
-            </button>
-          </div>
-          {line.mode === "SHARE" ? (
-            <OwnerTagsPicker
-              label=""
-              compact
-              value={line.owners}
-              onChange={(owners) => onSetLineOwners(line.id, owners)}
-            />
-          ) : (
-            <div className="grid min-w-0 flex-1 grid-cols-3 gap-1">
-              {CATALOG_OWNERS.map((c) => (
-                <label key={c.value} className="block min-w-0 text-caption">
-                  <span className="text-[var(--muted)]">{c.short}</span>
-                  <DraftNumberInput
-                    aria-label={c.short}
-                    min={0}
-                    className="mt-0.5 w-full min-w-0 py-0.5 text-xs"
-                    value={line.amounts[c.value] ?? 0}
-                    onChange={(next) =>
-                      onSetLineAmount(line.id, c.value, next ?? 0)
-                    }
-                  />
-                </label>
-              ))}
-              <p
-                className={cn(
-                  "col-span-3 text-caption leading-none",
-                  amountDiff === 0 ? "text-[var(--muted)]" : "text-warning",
-                )}
-              >
-                {formatMoney(amountSum)} из {formatMoney(line.lineTotal)}
-              </p>
-            </div>
-          )}
-          {(line.ownersCustom || line.mode === "AMOUNT") && (
-            <button
-              type="button"
-              className="shrink-0 text-caption text-[var(--muted)] hover:underline"
-              onClick={() => onResetLine(line.id)}
-            >
-              Сброс
-            </button>
-          )}
-        </div>
-      </td>
-      <td data-col="client" className="px-1.5 py-1 text-right tabular-nums whitespace-nowrap">
-        {formatMoney(line.lineTotal)}
-      </td>
-      <td data-col="cost" className="px-1.5 py-1 text-right">
-        <DraftNumberInput
-          aria-label="Закуп"
-          min={0}
-          title={passthrough ? "Без закупа вся сумма в расход" : undefined}
-          className="w-full min-w-0 py-0.5 text-right"
-          value={cost}
-          onChange={(next) => onSetLineCost(line.id, next ?? 0)}
-        />
-        {passthrough ? (
-          <div className="mt-0.5 truncate text-caption leading-none text-[var(--muted)]">
-            весь в расход
-          </div>
-        ) : null}
-      </td>
-    </>
   );
 }
