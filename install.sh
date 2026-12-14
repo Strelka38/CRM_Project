@@ -4,6 +4,17 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
+if [[ ! -f "$ROOT/docker/prod-secrets.sh" ]]; then
+  echo "Нет файла docker/prod-secrets.sh" >&2
+  exit 1
+fi
+if [[ ! -f "$ROOT/scripts/wait-app-http.sh" ]]; then
+  echo "Нет файла scripts/wait-app-http.sh" >&2
+  exit 1
+fi
+# shellcheck disable=SC1091
+. "$ROOT/docker/prod-secrets.sh"
+
 if ! command -v docker >/dev/null 2>&1; then
   cat >&2 <<'EOF'
 Не найден Docker. Установите и повторите:
@@ -91,6 +102,13 @@ echo "Домен должен указывать A/AAAA-записью на эт
 echo "(для выпуска Let's Encrypt сертификата)."
 echo
 
+if [[ -f "$ROOT/.env" ]]; then
+  echo "Найден .env — не перезаписываю." >&2
+  echo "Для обновления: ./update.sh  или  docker compose up -d --build" >&2
+  echo "install.sh создаёт новый .env и не должен запускаться поверх рабочей базы." >&2
+  exit 1
+fi
+
 read -r -p "Домен (например crm.example.com): " DOMAIN
 DOMAIN="$(echo "$DOMAIN" | tr '[:upper:]' '[:lower:]' | xargs)"
 if [[ -z "$DOMAIN" ]]; then
@@ -122,8 +140,8 @@ while true; do
     echo "Пароли не совпадают."
     continue
   fi
-  if [[ ${#ADMIN_PASSWORD} -lt 8 ]]; then
-    echo "Пароль должен быть не короче 8 символов."
+  if is_weak_bootstrap_password "$ADMIN_PASSWORD"; then
+    echo "Пароль слишком слабый или совпадает с демо-дефолтом. Минимум 8 символов, не manager123/changeme."
     continue
   fi
   break
@@ -160,7 +178,17 @@ mkdir -p "$ROOT/data/postgres" "$ROOT/data/uploads" "$ROOT/backups"
 
 echo
 echo "==> Собираю и запускаю контейнеры..."
-"${COMPOSE[@]}" up -d --build
+if ! "${COMPOSE[@]}" up -d --build; then
+  echo "ОШИБКА: docker compose up не удался." >&2
+  "${COMPOSE[@]}" logs --tail=80 app >&2 || true
+  exit 1
+fi
+
+# shellcheck disable=SC1091
+. "$ROOT/scripts/wait-app-http.sh"
+if ! wait_app_http "${COMPOSE[@]}"; then
+  exit 1
+fi
 
 if [[ -x "$ROOT/scripts/install-cli.sh" ]]; then
   echo

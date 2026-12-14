@@ -9,6 +9,13 @@ import bcrypt from "bcryptjs";
 import ExcelJS from "exceljs";
 import path from "node:path";
 import { inferCatalogOwners } from "../src/lib/catalog-owner";
+import {
+  isProductionLike,
+  productionAdminFailError,
+  productionAdminPlan,
+  resolveBootstrapManagerPassword,
+  specialtyBootstrapAction,
+} from "../src/lib/prod-secrets";
 
 const prisma = new PrismaClient();
 
@@ -84,7 +91,8 @@ async function ensureSpecialties() {
 
 async function ensureAdmin() {
   const email = process.env.BOOTSTRAP_MANAGER_EMAIL || "manager@local.test";
-  const password = process.env.BOOTSTRAP_MANAGER_PASSWORD || "manager123";
+  // Local: manager123 if unset. Prod: required, weak/demo rejected (first admin only).
+  const password = resolveBootstrapManagerPassword();
   const name = process.env.BOOTSTRAP_MANAGER_NAME || "Стрельченко Артем";
   const passwordHash = await bcrypt.hash(password, 10);
   const useDemoProfile = email === "manager@local.test";
@@ -391,16 +399,78 @@ async function importCatalog() {
   );
 }
 
-async function main() {
-  // Docker/prod install: only first admin + specialties. Catalog stays empty for external import.
-  if (process.env.BOOTSTRAP_MODE === "prod") {
-    const users = await prisma.user.count();
-    if (users > 0) {
-      console.log("Already initialized — skip bootstrap");
-      return;
+async function ensureProductionAdmin() {
+  const email = (process.env.BOOTSTRAP_MANAGER_EMAIL || "").trim() || null;
+  const emailExists = email
+    ? Boolean(await prisma.user.findUnique({ where: { email } }))
+    : false;
+  const userCount = await prisma.user.count();
+  const plan = productionAdminPlan({ email, emailExists, userCount });
+  if (plan === "fail") {
+    throw new Error(productionAdminFailError(email));
+  }
+  if (plan === "keep") {
+    console.log(`Admin already exists: ${email} — password unchanged`);
+    return;
+  }
+  if (plan === "skip") {
+    console.log("Already initialized — leaving existing users unchanged");
+    return;
+  }
+  if (!email) {
+    throw new Error(productionAdminFailError(email));
+  }
+
+  const password = resolveBootstrapManagerPassword();
+  const name = process.env.BOOTSTRAP_MANAGER_NAME || "Стрельченко Артем";
+  await prisma.user.create({
+    data: {
+      email,
+      name,
+      passwordHash: await bcrypt.hash(password, 10),
+      role: Role.ADMIN,
+      superAdmin: true,
+    },
+  });
+  console.log(`Admin: ${email}`);
+}
+
+async function ensureProductionSpecialties() {
+  let created = 0;
+  let kept = 0;
+  for (let i = 0; i < DEFAULT_SPECIALTIES.length; i++) {
+    const s = DEFAULT_SPECIALTIES[i];
+    if (!s) continue;
+    const existing = await prisma.specialty.findUnique({
+      where: { name: s.name },
+    });
+    if (
+      specialtyBootstrapAction(Boolean(existing), "production-bootstrap") ===
+      "keep"
+    ) {
+      kept += 1;
+      continue;
     }
-    await ensureAdmin();
-    await ensureSpecialties();
+    await prisma.specialty.create({
+      data: {
+        name: s.name,
+        sortOrder: i,
+        hourlyRate: s.hourlyRate,
+        shiftRate: s.shiftRate,
+      },
+    });
+    created += 1;
+  }
+  console.log(`Specialties: created ${created}, unchanged ${kept}`);
+}
+
+async function main() {
+  // Production image (NODE_ENV) and installers (BOOTSTRAP_MODE) both stay
+  // on admin + specialties. Demo users and the catalog import are local only.
+  // Repeat runs do not reset an existing admin password or specialty rates.
+  if (isProductionLike()) {
+    await ensureProductionAdmin();
+    await ensureProductionSpecialties();
     console.log("Production bootstrap complete (empty catalog)");
     return;
   }

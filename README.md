@@ -242,6 +242,8 @@ flowchart TD
 ./install.sh
 ```
 
+Повторный `./install.sh` останавливается, если `.env` уже есть. Обновление уже стоящей CRM — `./update.sh`. После `docker compose up` `install.sh`, `deploy.sh` и `update.sh` ждут HTTP-ответ приложения (таймаут 180 с, дольше: `APP_HTTP_TIMEOUT`) и при сбое печатают логи `app`.
+
 После установки: `https://ВАШ_ДОМЕН`. Каталог в prod **пустой** — загрузите CSV/JSON из «База данных».
 
 В терминале сервера появляется команда **`crm`**:
@@ -296,8 +298,8 @@ npm run dev
 
 Откройте [http://localhost:3000](http://localhost:3000).
 
-**Демо (локальный seed)**  
-Админ: `manager@local.test` / `manager123`  
+**Демо (локальный seed)** — пароль админа из `BOOTSTRAP_MANAGER_PASSWORD` в `.env`, иначе `manager123`.
+Админ: `manager@local.test` / значение из `.env` (в example — `manager123`)
 Менеджер: `pm@local.test` / `manager123`  
 Бригадир: `brigadier@local.test` / `brigadier123`  
 Сотрудник: `employee@local.test` / `employee123`
@@ -356,7 +358,7 @@ docker compose exec db psql -U crm -d crm_event -c 'SELECT COUNT(*) FROM "Equipm
 
 Схема БД задаётся `web/prisma/schema.prisma` + `web/prisma/migrations`. Новые изменения схемы — только новой Prisma-миграцией; `ensure-schema` / `ensure-columns.sql` заморожены и остаются страховкой для старых баз.
 
-Entrypoint ждёт БД, делает `prisma migrate deploy`, затем страховку `ensure-schema` и безопасный bootstrap (админ + специальности, без каталога). Если `migrate deploy` упал, в логе app будет блок `ERROR: prisma migrate deploy FAILED` и вывод `migrate status`; приложение всё равно стартует.
+Entrypoint на каждом старте проверяет только `AUTH_SECRET` (длина, не placeholder), ждёт БД, делает `prisma migrate deploy`, затем страховку `ensure-schema` и bootstrap. `BOOTSTRAP_MANAGER_PASSWORD` нужен seed'у только при создании первого админа; повторный запуск не меняет уже заданный пароль и ставки специальностей. В production (`NODE_ENV=production` в образе, либо `BOOTSTRAP_MODE=prod`) seed не создаёт демо-пользователей и не импортирует демо-каталог, даже если `BOOTSTRAP_MODE` не задан. Если `migrate deploy` или прод-seed упал, в логе app будет блок `ERROR: … FAILED`; контейнер останавливается до старта сервера (`exit 1`).
 
 ```bash
 docker compose exec app npx prisma migrate deploy
@@ -364,12 +366,7 @@ docker compose exec app npx tsx prisma/seed.ts
 docker compose exec app npx prisma migrate status
 ```
 
-Если миграция упала, потому что колонка/тип уже есть (их раньше добавил `ensure-schema`), пометьте её применённой и перезапустите app:
-
-```bash
-docker compose exec app npx prisma migrate resolve --applied <имя_миграции>
-docker compose restart app
-```
+Если миграция упала, смотрите `migrate status` и SQL ревизии целиком против живой схемы. Не помечайте миграцию `applied`, пока не сверили весь файл — частичное совпадение колонки/типа недостаточно.
 
 Если на живой БД не хватает колонок (старый том):
 
@@ -484,9 +481,9 @@ docker compose logs -f app
 | `POSTGRES_HOST` / `POSTGRES_PORT` | Хост БД (`db` локально, IP после `crm migrate-db`) |
 | `DATABASE_URL` | Строка Prisma (собирается из хоста выше) |
 | `COMPOSE_FILE` | После выноса БД: `docker-compose.yml:docker-compose.remote-db.yml` |
-| `AUTH_SECRET` | Секрет NextAuth |
+| `AUTH_SECRET` | Секрет NextAuth (**обязателен** в prod, ≥32 символов, не placeholder) |
 | `AUTH_URL` | `https://$DOMAIN` |
-| `BOOTSTRAP_MODE` | `prod` — идемпотентный первый сид (без каталога) |
-| `BOOTSTRAP_MANAGER_EMAIL` / `_PASSWORD` / `_NAME` | Первый администратор |
+| `BOOTSTRAP_MODE` | `prod` — идемпотентный сид админа и специальностей, без демо-каталога. Тот же режим включается одним `NODE_ENV=production` |
+| `BOOTSTRAP_MANAGER_EMAIL` / `_PASSWORD` / `_NAME` | Первый администратор. `_PASSWORD` в prod обязателен и без демо-дефолтов; проверяется только при создании первого админа |
 
-Файл `.env` создаёт `./install.sh`; в git он не коммитится.
+Файл `.env` создаёт `./install.sh`, если его ещё нет; в git он не коммитится.

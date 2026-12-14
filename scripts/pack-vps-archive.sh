@@ -14,16 +14,10 @@ STAGE="$OUT_DIR/bsg-crm-vps-$STAMP"
 ARCHIVE="$OUT_DIR/bsg-crm-vps-$STAMP.tar.gz"
 IMAGE_TAR="${IMAGE_TAR:-$ROOT/crm-app.tar.gz}"
 if [[ ! -f "$IMAGE_TAR" ]]; then
-  FALLBACK="$(ls -t "$ROOT"/dist/bsg-crm-vps-*/crm-app.tar.gz 2>/dev/null | head -1 || true)"
-  if [[ -n "${FALLBACK:-}" && -f "$FALLBACK" ]]; then
-    IMAGE_TAR="$FALLBACK"
-    echo "Образ в корне не найден — беру $IMAGE_TAR"
-  else
-    echo "Нет образа: $IMAGE_TAR" >&2
-    echo "Сначала: ./scripts/docker-build-export.sh" >&2
-    echo "         (npm run check → сборка linux/amd64 с проверкой типов → crm-app.tar.gz)" >&2
-    exit 1
-  fi
+  echo "Нет образа: $IMAGE_TAR" >&2
+  echo "Сначала: ./scripts/docker-build-export.sh" >&2
+  echo "         (npm run check → сборка linux/amd64 с проверкой типов → crm-app.tar.gz)" >&2
+  exit 1
 fi
 
 rm -rf "$STAGE"
@@ -38,7 +32,7 @@ cp -a \
   "$STAGE/"
 
 mkdir -p "$STAGE/docker" "$STAGE/scripts"
-cp -a docker/Caddyfile docker/entrypoint.sh docker/db-only-compose.yml "$STAGE/docker/"
+cp -a docker/Caddyfile docker/entrypoint.sh docker/prod-secrets.sh docker/db-only-compose.yml "$STAGE/docker/"
 cp -a \
   scripts/lib.sh \
   scripts/backup.sh \
@@ -51,6 +45,7 @@ cp -a \
   scripts/crm \
   scripts/fix-prod-db-columns.sh \
   scripts/rescue-named-volumes.sh \
+  scripts/wait-app-http.sh \
   "$STAGE/scripts/"
 
 # Prebuilt image (rename to stable name inside archive)
@@ -63,6 +58,17 @@ cat > "$STAGE/deploy.sh" <<'EOF'
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
+
+if [[ ! -f "$ROOT/docker/prod-secrets.sh" ]]; then
+  echo "Нет файла docker/prod-secrets.sh" >&2
+  exit 1
+fi
+if [[ ! -f "$ROOT/scripts/wait-app-http.sh" ]]; then
+  echo "Нет файла scripts/wait-app-http.sh" >&2
+  exit 1
+fi
+# shellcheck disable=SC1091
+. "$ROOT/docker/prod-secrets.sh"
 
 if ! command -v docker >/dev/null 2>&1; then
   cat >&2 <<'EOT'
@@ -155,8 +161,8 @@ while true; do
     echo "Пароли не совпадают."
     continue
   fi
-  if [[ ${#ADMIN_PASSWORD} -lt 8 ]]; then
-    echo "Пароль должен быть не короче 8 символов."
+  if is_weak_bootstrap_password "$ADMIN_PASSWORD"; then
+    echo "Пароль слишком слабый или совпадает с демо-дефолтом. Минимум 8 символов, не manager123/changeme."
     continue
   fi
   break
@@ -192,7 +198,17 @@ mkdir -p "$ROOT/data/postgres" "$ROOT/data/uploads" "$ROOT/backups"
 
 echo
 echo "==> Запускаю контейнеры (без пересборки)..."
-"${COMPOSE[@]}" up -d
+if ! "${COMPOSE[@]}" up -d; then
+  echo "ОШИБКА: docker compose up не удался." >&2
+  "${COMPOSE[@]}" logs --tail=80 app >&2 || true
+  exit 1
+fi
+
+# shellcheck disable=SC1091
+. "$ROOT/scripts/wait-app-http.sh"
+if ! wait_app_http "${COMPOSE[@]}"; then
+  exit 1
+fi
 
 if [[ -x "$ROOT/scripts/install-cli.sh" ]]; then
   echo
@@ -235,6 +251,7 @@ cat > "$STAGE/update.sh" <<'EOF'
 #   ./update.sh /var/www/bsg-crm                # архив распакован отдельно
 #   ./update.sh --skip-backup /var/www/bsg-crm
 set -euo pipefail
+trap 'echo "ОШИБКА: update.sh остановился (строка $LINENO)." >&2' ERR
 
 PACK="$(cd "$(dirname "$0")" && pwd)"
 
@@ -287,6 +304,13 @@ if [[ ! -f "$PACK/crm-app.tar.gz" ]]; then
   exit 1
 fi
 
+if [[ ! -f "$PACK/scripts/wait-app-http.sh" ]]; then
+  echo "Нет файла $PACK/scripts/wait-app-http.sh" >&2
+  exit 1
+fi
+# shellcheck disable=SC1091
+. "$PACK/scripts/wait-app-http.sh"
+
 if ! command -v docker >/dev/null 2>&1; then
   echo "Не найден Docker." >&2
   exit 1
@@ -333,6 +357,7 @@ if [[ "$PACK" != "$INSTALL" ]]; then
   mkdir -p "$INSTALL/docker" "$INSTALL/scripts"
   [[ -f "$PACK/docker/Caddyfile" ]] && cp -a "$PACK/docker/Caddyfile" "$INSTALL/docker/"
   [[ -f "$PACK/docker/entrypoint.sh" ]] && cp -a "$PACK/docker/entrypoint.sh" "$INSTALL/docker/"
+  [[ -f "$PACK/docker/prod-secrets.sh" ]] && cp -a "$PACK/docker/prod-secrets.sh" "$INSTALL/docker/"
   [[ -f "$PACK/docker/db-only-compose.yml" ]] && cp -a "$PACK/docker/db-only-compose.yml" "$INSTALL/docker/"
   [[ -f "$PACK/docker-compose.remote-db.yml" ]] && cp -a "$PACK/docker-compose.remote-db.yml" "$INSTALL/docker-compose.remote-db.yml"
   cp -a "$PACK/scripts/." "$INSTALL/scripts/"
@@ -346,8 +371,21 @@ gunzip -c "$PACK/crm-app.tar.gz" | docker load
 echo
 echo "==> Перезапускаю app (без сборки на VPS)..."
 cd "$INSTALL"
-"${COMPOSE[@]}" up -d --no-build --force-recreate app
-"${COMPOSE[@]}" up -d --no-build
+if ! "${COMPOSE[@]}" up -d --no-build --force-recreate app; then
+  echo "ОШИБКА: не удалось перезапустить контейнер app." >&2
+  "${COMPOSE[@]}" logs --tail=80 app >&2 || true
+  exit 1
+fi
+if ! "${COMPOSE[@]}" up -d --no-build; then
+  echo "ОШИБКА: docker compose up не удался." >&2
+  "${COMPOSE[@]}" logs --tail=80 app >&2 || true
+  exit 1
+fi
+
+APP_HTTP_FAIL_NOTE="Снимок (если делали) лежит в backups/."
+if ! wait_app_http "${COMPOSE[@]}"; then
+  exit 1
+fi
 
 if [[ -x "$INSTALL/scripts/install-cli.sh" ]]; then
   echo
@@ -377,15 +415,15 @@ BaikalStage CRM — архив для VPS (образ linux/amd64)
 
 === Обновление уже стоящей CRM ===
 
-1) Залейте этот .tar.gz на VPS (SFTP), например в /tmp.
+1) Залейте этот .tar.gz на VPS (SFTP) в /opt/CRM_Project.
 
 2) На сервере:
 
-   cd /tmp
-   tar -xzf bsg-crm-vps-*.tar.gz
-   cd bsg-crm-vps-*
+   cd /opt/CRM_Project
+   tar -xzf bsg-crm-vps-${STAMP}.tar.gz
+   cd bsg-crm-vps-${STAMP}
    chmod +x update.sh
-   ./update.sh /var/www/bsg-crm
+   ./update.sh /opt/CRM_Project
 
    Скрипт:
    - сделает снимок БД+файлов (если есть scripts/backup.sh)
@@ -397,22 +435,16 @@ BaikalStage CRM — архив для VPS (образ linux/amd64)
    Если после прошлого апдейта пропали сметы/каталог — база скорее
    осталась в Docker-томе pgdata:
 
-   cd /var/www/bsg-crm
+   cd /opt/CRM_Project
    ./scripts/rescue-named-volumes.sh
    ./scripts/rescue-named-volumes.sh --yes
 
-   Без снимка: ./update.sh --skip-backup /var/www/bsg-crm
+   Без снимка: ./update.sh --skip-backup /opt/CRM_Project
 
 3) Проверьте сайт и логи:
 
-   cd /var/www/bsg-crm
+   cd /opt/CRM_Project
    docker compose logs -f app
-
-Если архив распаковали прямо в /var/www/bsg-crm (поверх файлов,
-но не поверх data/ и .env):
-
-   cd /var/www/bsg-crm
-   ./update.sh
 
 === Первая установка (пустой VPS) ===
 
@@ -448,5 +480,5 @@ echo "  Архив:  $ARCHIVE"
 echo "  Папка:  $STAGE"
 echo
 echo "Залейте архив на VPS и обновите уже стоящую CRM:"
-echo "  tar -xzf bsg-crm-vps-*.tar.gz && cd bsg-crm-vps-* && ./update.sh /var/www/bsg-crm"
+echo "  cd /opt/CRM_Project && tar -xzf bsg-crm-vps-${STAMP}.tar.gz && cd bsg-crm-vps-${STAMP} && ./update.sh /opt/CRM_Project"
 echo "Первая установка: ./deploy.sh"

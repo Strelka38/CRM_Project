@@ -84,12 +84,14 @@ COPY --from=builder /app/prisma ./prisma
 # seed.ts imports catalog-owner.ts; entrypoint runs migrate deploy, then the
 # self-contained prisma/ensure-* safety net.
 COPY --from=builder /app/src/lib/catalog-owner.ts ./src/lib/catalog-owner.ts
+COPY --from=builder /app/src/lib/prod-secrets.ts ./src/lib/prod-secrets.ts
 COPY --from=builder /app/tsconfig.json ./tsconfig.json
-COPY docker/entrypoint.sh /entrypoint.sh
+COPY docker/entrypoint.sh docker/prod-secrets.sh /
 RUN chmod +x /entrypoint.sh && mkdir -p /app/uploads /app/backups \
  && test -f prisma/migrations/migration_lock.toml \
  && test -f prisma/ensure-schema.ts && test -f prisma/ensure-columns.sql \
- && test -f prisma/seed.ts && test -f src/lib/catalog-owner.ts
+ && test -f prisma/seed.ts && test -f src/lib/catalog-owner.ts \
+ && test -f src/lib/prod-secrets.ts && test -f /prod-secrets.sh
 
 
 EXPOSE 3000

@@ -1,6 +1,12 @@
 #!/bin/sh
 set -eu
 
+# shellcheck disable=SC1091
+. "$(dirname "$0")/prod-secrets.sh" 2>/dev/null || . /prod-secrets.sh
+
+echo "==> Checking production secrets..."
+require_runtime_secrets
+
 host="${POSTGRES_HOST:-db}"
 port="${POSTGRES_PORT:-5432}"
 echo "==> Waiting for database at ${host}:${port}..."
@@ -15,25 +21,26 @@ until node -e "const n=require('net');const h=process.env.POSTGRES_HOST||'db';co
 done
 
 # Prisma migrations are the source of truth for the schema. A failure must
-# not keep the app down (the safety net below patches known columns), but it
-# has to be impossible to miss in `docker compose logs app`.
+# stop the container — never serve app code against a lagging/broken schema.
 echo "==> Applying migrations (prisma migrate deploy)..."
 if ! npx prisma migrate deploy; then
   cat >&2 <<'EOF'
 
 ########################################################################
-##  ERROR: prisma migrate deploy FAILED — DB schema may lag the code.
-##  The app still starts; the ensure-schema safety net runs next.
+##  ERROR: prisma migrate deploy FAILED — refusing to start the app.
+##  Fix the migration, then restart the container.
 ##
-##  Inspect:   docker compose exec app npx prisma migrate status
-##  A migration failed because its column/type already exists
-##  (added earlier by ensure-schema) -> mark it applied:
-##    docker compose exec app npx prisma migrate resolve --applied <name>
-##  Then:      docker compose restart app
+##  Inspect:   docker compose logs app
+##    docker compose run --rm --no-deps --entrypoint sh app -c \
+##      'npx prisma migrate status'
+##  Do not mark a migration applied unless you have compared the
+##  entire migration SQL with the live schema.
+##  Then:      docker compose up -d app
 ########################################################################
 
 EOF
   npx prisma migrate status >&2 || true
+  exit 1
 fi
 
 echo "==> Schema safety net (frozen; new changes go into prisma/migrations)..."
@@ -46,8 +53,19 @@ fi
 
 echo "==> Bootstrapping (safe if already initialized)..."
 if ! npx tsx prisma/seed.ts; then
+  if [ "${NODE_ENV:-}" = "production" ] || [ "${BOOTSTRAP_MODE:-}" = "prod" ]; then
+    cat >&2 <<'EOF'
+
+########################################################################
+##  ERROR: prisma seed FAILED — refusing to start the app.
+##  Inspect:   docker compose logs app
+########################################################################
+
+EOF
+    exit 1
+  fi
   echo "WARN: seed failed — app will still start" >&2
 fi
 
-echo "==> Starting application..."
+echo "==> Entrypoint done, server process starting"
 exec "$@"

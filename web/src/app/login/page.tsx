@@ -28,6 +28,9 @@ const DEMO_ACCOUNTS = [
   { role: "employee", label: "Сотрудник", email: "employee@local.test" },
 ] as const;
 
+/** Production Docker/next start builds: never show demo logins. `next dev` keeps them. */
+const SHOW_DEMO_ACCOUNTS = process.env.NODE_ENV !== "production";
+
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
@@ -140,40 +143,42 @@ function LoginForm() {
             {loading ? "Входим…" : "Войти"}
           </Button>
 
-          <div className="mt-5 border-t border-[var(--line)] pt-4">
-            <button
-              type="button"
-              aria-expanded={showDemo}
-              aria-controls={demoId}
-              onClick={() => setShowDemo((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-[var(--radius-xs)] text-xs text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
-            >
-              Демо-доступы для теста
-              <IconChevronDown
-                size={14}
-                className={cn("transition-transform duration-[var(--duration-fast)]", showDemo && "rotate-180")}
-              />
-            </button>
-            {showDemo && (
-              <div id={demoId} className="mt-3 grid gap-2 sm:grid-cols-2">
-                {DEMO_ACCOUNTS.map((account) => (
-                  <button
-                    key={account.role}
-                    type="button"
-                    onClick={() => fillDemo(account.role)}
-                    className="rounded-[var(--radius-sm)] border border-[var(--line)] px-3 py-2 text-left transition-colors hover:bg-[var(--header-hover)]"
-                  >
-                    <span className="block text-xs font-medium text-[var(--ink)]">
-                      {account.label}
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs text-[var(--muted)]">
-                      {account.email}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          {SHOW_DEMO_ACCOUNTS && (
+            <div className="mt-5 border-t border-[var(--line)] pt-4">
+              <button
+                type="button"
+                aria-expanded={showDemo}
+                aria-controls={demoId}
+                onClick={() => setShowDemo((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-[var(--radius-xs)] text-xs text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
+              >
+                Демо-доступы для теста
+                <IconChevronDown
+                  size={14}
+                  className={cn("transition-transform duration-[var(--duration-fast)]", showDemo && "rotate-180")}
+                />
+              </button>
+              {showDemo && (
+                <div id={demoId} className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {DEMO_ACCOUNTS.map((account) => (
+                    <button
+                      key={account.role}
+                      type="button"
+                      onClick={() => fillDemo(account.role)}
+                      className="rounded-[var(--radius-sm)] border border-[var(--line)] px-3 py-2 text-left transition-colors hover:bg-[var(--header-hover)]"
+                    >
+                      <span className="block text-xs font-medium text-[var(--ink)]">
+                        {account.label}
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-[var(--muted)]">
+                        {account.email}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </form>
       </main>
     </div>
