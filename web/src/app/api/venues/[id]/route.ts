@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { withContentRevisionBump } from "@/lib/quote-content-revision";
 import { requireDatabaseAccess } from "@/lib/session";
 
 const venueSelect = {
@@ -101,7 +102,7 @@ export async function PATCH(
     if (body.name !== undefined && body.name.trim() !== existing.name) {
       await prisma.quote.updateMany({
         where: { venueId: id },
-        data: { place: body.name.trim() },
+        data: withContentRevisionBump({ place: body.name.trim() }),
       });
     }
 

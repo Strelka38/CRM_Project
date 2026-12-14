@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { withContentRevisionBump } from "@/lib/quote-content-revision";
 import { requireManager } from "@/lib/session";
 
 const bodySchema = z.object({
@@ -30,12 +31,12 @@ export async function POST(req: NextRequest) {
             ? { count: 0 }
             : await tx.quote.updateMany({
                 where: { id: { in: completingIds } },
-                data: {
+                data: withContentRevisionBump({
                   paid: true,
                   invoiceSent: true,
                   lifecycle: "COMPLETED",
                   completedAt: new Date(),
-                },
+                }),
               });
         if (completingIds.length > 0) {
           await tx.quoteShare.deleteMany({
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest) {
             ? { count: 0 }
             : await tx.quote.updateMany({
                 where: { id: { in: restIds } },
-                data: { paid: true, invoiceSent: true },
+                data: withContentRevisionBump({ paid: true, invoiceSent: true }),
               });
         return completed.count + rest.count;
       });
@@ -56,7 +57,7 @@ export async function POST(req: NextRequest) {
     }
     const result = await prisma.quote.updateMany({
       where: { id: { in: ids } },
-      data: { invoiceSent: true },
+      data: withContentRevisionBump({ invoiceSent: true }),
     });
     return NextResponse.json({ ok: true, count: result.count });
   } catch (e) {

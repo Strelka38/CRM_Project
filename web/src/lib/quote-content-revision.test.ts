@@ -14,6 +14,8 @@ import {
   planSaveRevision,
   QUOTE_CONTENT_CONFLICT_ERROR,
   readContentRevision,
+  withContentRevisionBump,
+  withContentRevisionBumpWhen,
   zoneReplaceNeedsRevision,
 } from "./quote-content-revision";
 
@@ -101,6 +103,27 @@ test("zone replace requires a client revision, a partial meta patch does not", (
     }),
     false,
   );
+});
+
+test("a partial writer bumps the revision and does not compare a base", () => {
+  assert.deepEqual(withContentRevisionBump({ clientBrief: "ТЗ" }), {
+    clientBrief: "ТЗ",
+    contentRevision: { increment: 1 },
+  });
+  assert.deepEqual(withContentRevisionBump({}), {
+    contentRevision: { increment: 1 },
+  });
+  const bumped = withContentRevisionBump({ place: "Зал" });
+  assert.equal("baseContentRevision" in bumped, false);
+  assert.equal(contentRevisionWhere(undefined), undefined);
+
+  const unchanged = { invoiceSent: true };
+  assert.equal(withContentRevisionBumpWhen(false, unchanged), unchanged);
+  assert.equal("contentRevision" in withContentRevisionBumpWhen(false, unchanged), false);
+  assert.deepEqual(withContentRevisionBumpWhen(true, { paid: true }), {
+    paid: true,
+    contentRevision: { increment: 1 },
+  });
 });
 
 test("conditional update reports the database revision, including zero", () => {

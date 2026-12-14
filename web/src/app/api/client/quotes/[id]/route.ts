@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { clientOwnsQuote } from "@/lib/client-quote";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
+import { withContentRevisionBump } from "@/lib/quote-content-revision";
 
 const patchSchema = z.object({
   clientBrief: z.string().max(8000),
@@ -22,7 +23,7 @@ export async function PATCH(
     const body = patchSchema.parse(await req.json());
     await prisma.quote.update({
       where: { id },
-      data: { clientBrief: body.clientBrief },
+      data: withContentRevisionBump({ clientBrief: body.clientBrief }),
     });
     return NextResponse.json({ clientBrief: body.clientBrief });
   } catch (e) {

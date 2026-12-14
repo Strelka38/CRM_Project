@@ -11,6 +11,10 @@ import {
   defaultMountDate,
 } from "@/lib/quote-schedule";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
+import {
+  lockQuoteRow,
+  withContentRevisionBump,
+} from "@/lib/quote-content-revision";
 import { isCatalogOwnerValue } from "@/lib/catalog-owner";
 import { isEventColorId } from "@/lib/event-color";
 import {
@@ -228,26 +232,24 @@ export async function applyStructureToQuote(input: {
   mode: "replace" | "append";
 }) {
   await ensureQuoteSchemaColumns();
-  const quote = await prisma.quote.findUnique({
-    where: { id: input.quoteId },
-    select: { id: true, _count: { select: { zones: true } } },
-  });
-  if (!quote) return null;
+  return prisma.$transaction(async (tx) => {
+    const locked = await lockQuoteRow(tx, input.quoteId);
+    if (!locked) return null;
 
-  const taken = input.mode === "replace" ? 0 : quote._count.zones;
-  const budget = MAX_QUOTE_ZONES - taken;
-  if (budget < 1) {
-    return {
-      folded: [] as string[],
-      error: `В смете уже ${MAX_QUOTE_ZONES} вкладок. Выберите «Заменить всё» или уберите вкладку.`,
-    };
-  }
-  const fitted = fitImportedZones(input.structure, budget);
+    const zoneCount = await tx.quoteZone.count({ where: { quoteId: input.quoteId } });
+    const taken = input.mode === "replace" ? 0 : zoneCount;
+    const budget = MAX_QUOTE_ZONES - taken;
+    if (budget < 1) {
+      return {
+        folded: [] as string[],
+        error: `В смете уже ${MAX_QUOTE_ZONES} вкладок. Выберите «Заменить всё» или уберите вкладку.`,
+      };
+    }
+    const fitted = fitImportedZones(input.structure, budget);
 
-  await prisma.$transaction(async (tx) => {
     if (input.mode === "replace") {
-      await tx.quoteBlock.deleteMany({ where: { quoteId: quote.id } });
-      await tx.quoteZone.deleteMany({ where: { quoteId: quote.id } });
+      await tx.quoteBlock.deleteMany({ where: { quoteId: input.quoteId } });
+      await tx.quoteZone.deleteMany({ where: { quoteId: input.quoteId } });
     }
     const start = input.mode === "replace" ? 0 : taken;
     const created = [];
@@ -256,7 +258,7 @@ export async function applyStructureToQuote(input: {
       created.push(
         await tx.quoteZone.create({
           data: {
-            quoteId: quote.id,
+            quoteId: input.quoteId,
             name: zone.name,
             sortOrder: start + i,
             ...(zone.pricing ? { pricing: zone.pricing as Prisma.InputJsonValue } : {}),
@@ -269,12 +271,15 @@ export async function applyStructureToQuote(input: {
     if (fitted.structure.blocks.length > 0) {
       await tx.quoteBlock.createMany({
         data: fitted.structure.blocks.map((block, index) => ({
-          quoteId: quote.id,
+          quoteId: input.quoteId,
           ...blockCreate(zoneIds, block, index),
         })),
       });
     }
+    await tx.quote.update({
+      where: { id: input.quoteId },
+      data: withContentRevisionBump({}),
+    });
+    return { folded: fitted.folded, error: null as string | null };
   });
-
-  return { folded: fitted.folded, error: null as string | null };
 }

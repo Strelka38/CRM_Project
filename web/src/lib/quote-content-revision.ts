@@ -18,6 +18,25 @@ export function contentRevisionWhere(
   return typeof base === "number" ? { contentRevision: base } : undefined;
 }
 
+/**
+ * Сдвиг ревизии в том же UPDATE. Частичный писатель снимок не присылает
+ * и базу не сравнивает: открытый редактор получит 409 на своём сохранении.
+ */
+export function withContentRevisionBump<T extends Prisma.QuoteUpdateInput>(
+  data: T,
+): T & { contentRevision: { increment: 1 } } {
+  return { ...data, contentRevision: { increment: 1 } };
+}
+
+/** Нет изменения документа — ревизию не двигаем (чтение или служебный счётчик). */
+export function withContentRevisionBumpWhen<T extends Prisma.QuoteUpdateInput>(
+  changesDocument: boolean,
+  data: T,
+): T | (T & { contentRevision: { increment: 1 } }) {
+  if (!changesDocument) return data;
+  return withContentRevisionBump(data);
+}
+
 /** Замена зон или строк без ревизии клиента не должна проходить. */
 export function zoneReplaceNeedsRevision(input: {
   hasZones: boolean;

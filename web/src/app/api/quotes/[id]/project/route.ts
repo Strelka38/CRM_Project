@@ -5,6 +5,7 @@ import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { canAccessQuote } from "@/lib/quote-access";
 import { recommendedMountQty } from "@/lib/quote-assignment-slots";
 import { blockItemKind } from "@/lib/quote-defaults";
+import { withContentRevisionBumpWhen } from "@/lib/quote-content-revision";
 import { briefTextsDiffer, scheduleBriefTelegram } from "@/lib/telegram-notify";
 import {
   canEditBrief,
@@ -420,26 +421,25 @@ export async function PATCH(
             select: { brief: true },
           })
         : null;
+    const patch = {
+      ...(body.brief !== undefined ? { brief: body.brief } : {}),
+      ...(body.date !== undefined ? { date: body.date } : {}),
+      ...(body.durationDays !== undefined
+        ? { durationDays: body.durationDays }
+        : {}),
+      ...(body.time !== undefined ? { time: body.time } : {}),
+      ...(body.mountDate !== undefined ? { mountDate: body.mountDate } : {}),
+      ...(body.mountDurationDays !== undefined
+        ? { mountDurationDays: body.mountDurationDays }
+        : {}),
+      ...(body.demountDate !== undefined ? { demountDate: body.demountDate } : {}),
+      ...(body.demountDurationDays !== undefined
+        ? { demountDurationDays: body.demountDurationDays }
+        : {}),
+    };
     const quote = await prisma.quote.update({
       where: { id },
-      data: {
-        ...(body.brief !== undefined ? { brief: body.brief } : {}),
-        ...(body.date !== undefined ? { date: body.date } : {}),
-        ...(body.durationDays !== undefined
-          ? { durationDays: body.durationDays }
-          : {}),
-        ...(body.time !== undefined ? { time: body.time } : {}),
-        ...(body.mountDate !== undefined ? { mountDate: body.mountDate } : {}),
-        ...(body.mountDurationDays !== undefined
-          ? { mountDurationDays: body.mountDurationDays }
-          : {}),
-        ...(body.demountDate !== undefined
-          ? { demountDate: body.demountDate }
-          : {}),
-        ...(body.demountDurationDays !== undefined
-          ? { demountDurationDays: body.demountDurationDays }
-          : {}),
-      },
+      data: withContentRevisionBumpWhen(Object.keys(patch).length > 0, patch),
       select: {
         id: true,
         brief: true,

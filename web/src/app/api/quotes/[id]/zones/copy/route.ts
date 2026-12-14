@@ -3,6 +3,10 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getAccessibleQuote } from "@/lib/quote-access";
+import {
+  lockQuoteRow,
+  withContentRevisionBump,
+} from "@/lib/quote-content-revision";
 import { toPrismaDayMode } from "@/lib/quote-calc";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { requireManager } from "@/lib/session";
@@ -90,6 +94,8 @@ export async function POST(
     const sortOrder = (last._max.sortOrder ?? -1) + 1;
 
     const zone = await prisma.$transaction(async (tx) => {
+      const locked = await lockQuoteRow(tx, target.id);
+      if (!locked) return null;
       const created = await tx.quoteZone.create({
         data: {
           quoteId: target.id,
@@ -120,8 +126,15 @@ export async function POST(
           })),
         });
       }
+      await tx.quote.update({
+        where: { id: target.id },
+        data: withContentRevisionBump({}),
+      });
       return created;
     });
+    if (!zone) {
+      return NextResponse.json({ error: "Смета не найдена" }, { status: 404 });
+    }
 
     return NextResponse.json({
       zoneId: zone.id,

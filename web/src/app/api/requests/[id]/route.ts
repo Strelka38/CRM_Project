@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { createQuoteFromStructure } from "@/lib/quote-clone";
+import { withContentRevisionBump } from "@/lib/quote-content-revision";
 import { parseEventDate } from "@/lib/dates";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { requireManager } from "@/lib/session";
@@ -135,10 +136,10 @@ export async function PATCH(
     });
     await prisma.quote.update({
       where: { id: quote.id },
-      data: {
+      data: withContentRevisionBump({
         clientBrief: request.body.slice(0, 8000),
         eventDate: parseEventDate(date) ?? request.eventDate,
-      },
+      }),
     });
     await prisma.quoteRequest.update({
       where: { id },

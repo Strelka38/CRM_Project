@@ -28,6 +28,10 @@ import {
 import { parseLifecycleStatus } from "@/lib/lifecycle";
 import { DEFAULT_CASHLESS_PERCENT } from "@/lib/pricing";
 import { parseItemKind } from "@/lib/quote-defaults";
+import {
+  lockQuoteRow,
+  withContentRevisionBump,
+} from "@/lib/quote-content-revision";
 import { parseZonePricing } from "@/lib/zone-pricing";
 import {
   defaultDemountDate,
@@ -567,17 +571,22 @@ async function importQuotes(
       select: { id: true },
     });
     if (existing) {
+      const locked = await lockQuoteRow(tx, existing.id);
+      if (!locked) {
+        warnings.push(`Смета ${proposalNumber || id} исчезла во время импорта`);
+        continue;
+      }
       map.set(id, existing.id);
       ctx.writes.updated += 1;
       await clearQuoteBody(tx, existing.id);
       await tx.quote.update({
         where: { id: existing.id },
-        data: {
+        data: withContentRevisionBump({
           ...data,
           ...(asDate(rec.createdAt)
             ? { createdAt: asDate(rec.createdAt) }
             : {}),
-        },
+        }),
       });
     } else {
       map.set(id, id);

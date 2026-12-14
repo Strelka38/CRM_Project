@@ -4,6 +4,10 @@ import { prisma } from "@/lib/db";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { clearInvoiceDueNotifications } from "@/lib/notifications";
 import { canAccessQuote } from "@/lib/quote-access";
+import {
+  lockQuoteRow,
+  withContentRevisionBump,
+} from "@/lib/quote-content-revision";
 import { requireManager } from "@/lib/session";
 
 /** Invoice-sent flag: manager only. File upload/delete is POST/DELETE on /attachments. */
@@ -56,7 +60,9 @@ export async function PATCH(
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    await prisma.$transaction(async (tx) => {
+    const saved = await prisma.$transaction(async (tx) => {
+      const locked = await lockQuoteRow(tx, id);
+      if (!locked) return false;
       if (body.invoiceSent) {
         await tx.quoteAttachment.updateMany({
           where: { quoteId: id, invoiceSent: true },
@@ -68,9 +74,9 @@ export async function PATCH(
         });
         await tx.quote.update({
           where: { id },
-          data: { invoiceSent: true },
+          data: withContentRevisionBump({ invoiceSent: true }),
         });
-        return;
+        return true;
       }
 
       await tx.quoteAttachment.update({
@@ -84,10 +90,14 @@ export async function PATCH(
       if (!quote?.paid) {
         await tx.quote.update({
           where: { id },
-          data: { invoiceSent: false },
+          data: withContentRevisionBump({ invoiceSent: false }),
         });
       }
+      return true;
     });
+    if (!saved) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
 
     if (body.invoiceSent) {
       await clearInvoiceDueNotifications(id);

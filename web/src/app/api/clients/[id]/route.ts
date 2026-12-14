@@ -7,6 +7,7 @@ import { calcByZones } from "@/lib/quote-calc";
 import { blockItemKind } from "@/lib/quote-defaults";
 import { upsertFlatContact } from "@/lib/client-contacts";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
+import { withContentRevisionBump } from "@/lib/quote-content-revision";
 import { requireDatabaseAccess } from "@/lib/session";
 
 const legalEntitySelect = {
@@ -242,7 +243,7 @@ export async function PATCH(
     ) {
       await prisma.quote.updateMany({
         where: { clientId: id },
-        data: { client: body.companyName.trim() },
+        data: withContentRevisionBump({ client: body.companyName.trim() }),
       });
     }
 

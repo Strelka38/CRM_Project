@@ -15,6 +15,7 @@ import {
 } from "@/lib/quote-schedule";
 import { parseLifecycleStatus } from "@/lib/lifecycle";
 import { nextProposalNumber } from "@/lib/proposal-number";
+import { withContentRevisionBump } from "@/lib/quote-content-revision";
 import {
   applyQuotePack,
   isDatabaseBackupKind,
@@ -212,7 +213,7 @@ export async function POST(req: NextRequest) {
         if (existingId) {
           await prisma.quote.update({
             where: { id: existingId },
-            data,
+            data: withContentRevisionBump(data),
           });
           updated += 1;
           continue;

@@ -5,6 +5,10 @@ import {
   storedWorkingDayIndexes,
   workingDayCount,
 } from "@/lib/quote-assignment-days";
+import {
+  lockQuoteRow,
+  withContentRevisionBump,
+} from "@/lib/quote-content-revision";
 import { requireAssignmentManager } from "@/lib/session";
 
 const patchSchema = z.object({
@@ -20,26 +24,35 @@ export async function PATCH(
     const { id, zoneId } = await params;
     const body = patchSchema.parse(await req.json());
 
-    const zone = await prisma.quoteZone.findFirst({
-      where: { id: zoneId, quoteId: id },
-      select: {
-        id: true,
-        quote: { select: { durationDays: true } },
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const locked = await lockQuoteRow(tx, id);
+      if (!locked) return null;
+      const zone = await tx.quoteZone.findFirst({
+        where: { id: zoneId, quoteId: id },
+        select: {
+          id: true,
+          quote: { select: { durationDays: true } },
+        },
+      });
+      if (!zone) return null;
+      const workingDayIndexes = storedWorkingDayIndexes(
+        body.workingDayIndexes,
+        workingDayCount(zone.quote.durationDays),
+      );
+      const row = await tx.quoteZone.update({
+        where: { id: zone.id },
+        data: { workingDayIndexes },
+        select: { id: true, name: true, workingDayIndexes: true },
+      });
+      await tx.quote.update({
+        where: { id },
+        data: withContentRevisionBump({}),
+      });
+      return row;
     });
-    if (!zone) {
+    if (!updated) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
-
-    const workingDayIndexes = storedWorkingDayIndexes(
-      body.workingDayIndexes,
-      workingDayCount(zone.quote.durationDays),
-    );
-    const updated = await prisma.quoteZone.update({
-      where: { id: zone.id },
-      data: { workingDayIndexes },
-      select: { id: true, name: true, workingDayIndexes: true },
-    });
     return NextResponse.json(updated);
   } catch (e) {
     if (e instanceof Response) return e;
