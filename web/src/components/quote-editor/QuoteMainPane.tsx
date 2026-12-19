@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { ClientQuickSearch } from "@/components/ClientQuickSearch";
 import { DateRangePicker } from "@/components/DateRangePicker";
@@ -13,6 +14,10 @@ import { formatIsoRuDate } from "@/lib/dates";
 import { applyAutoMountDemount, quoteTimeOptions } from "@/lib/quote-schedule";
 import { contactOptionLabel } from "./quote-data";
 import { LIFE_OPTS } from "./lifecycle-options";
+import {
+  QuoteClientCreateModal,
+  QuoteVenueCreateModal,
+} from "./QuoteDirectoryCreateModals";
 import type {
   ClientContact,
   Lifecycle,
@@ -48,6 +53,9 @@ export function QuoteMainPane({
   managerCalendarOwners: CatalogOwnerValue[];
   visibleContacts: ClientContact[];
 }) {
+  const [clientCreateOpen, setClientCreateOpen] = useState(false);
+  const [venueCreateOpen, setVenueCreateOpen] = useState(false);
+
   return (
     <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-3 [&_.field]:px-2.5 [&_.field]:py-1.5">
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.15fr)_minmax(22rem,0.85fr)]">
@@ -170,15 +178,15 @@ export function QuoteMainPane({
                   >
                     Сменить
                   </button>
-                ) : (
-                  <Link
-                    href="/venues"
-                    target="_blank"
+                ) : isManager ? (
+                  <button
+                    type="button"
                     className="text-caption text-[var(--accent)] hover:underline"
+                    onClick={() => setVenueCreateOpen(true)}
                   >
                     Добавить
-                  </Link>
-                )}
+                  </button>
+                ) : null}
               </span>
               <VenueQuickSearch
                 compact
@@ -271,8 +279,19 @@ export function QuoteMainPane({
                 onChange={(eventColor) => updateMeta("eventColor", eventColor)}
               />
             </div>
-            <label className="col-span-2 text-caption text-[var(--muted)] sm:col-span-1">
-              Заказчик
+            <div className="col-span-2 text-caption text-[var(--muted)] sm:col-span-1">
+              <span className="flex items-baseline justify-between gap-2">
+                Заказчик
+                {isManager ? (
+                  <button
+                    type="button"
+                    className="text-caption text-[var(--accent)] hover:underline"
+                    onClick={() => setClientCreateOpen(true)}
+                  >
+                    Добавить
+                  </button>
+                ) : null}
+              </span>
               <ClientQuickSearch
                 value={meta.client}
                 disabled={!isManager}
@@ -296,7 +315,7 @@ export function QuoteMainPane({
                   }))
                 }
               />
-            </label>
+            </div>
             <label className="col-span-2 text-caption text-[var(--muted)] sm:col-span-1">
               <span className="flex items-baseline justify-between gap-2">
                 Контактное лицо
@@ -423,6 +442,35 @@ export function QuoteMainPane({
           </label>
         </div>
       </div>
+      {clientCreateOpen ? (
+        <QuoteClientCreateModal
+          open
+          initialName={meta.client}
+          onClose={() => setClientCreateOpen(false)}
+          onCreated={(client) => {
+            patchMeta((prev) => ({
+              ...prev,
+              client: client.companyName,
+              clientId: client.id,
+              contactId: client.contactId,
+            }));
+          }}
+        />
+      ) : null}
+      {venueCreateOpen ? (
+        <QuoteVenueCreateModal
+          open
+          initialName={meta.place}
+          onClose={() => setVenueCreateOpen(false)}
+          onCreated={(venue) => {
+            patchMeta((prev) => ({
+              ...prev,
+              place: venue.name,
+              venueId: venue.id,
+            }));
+          }}
+        />
+      ) : null}
     </section>
   );
 }
