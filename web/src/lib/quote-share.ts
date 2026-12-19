@@ -48,6 +48,13 @@ export function sharePublisherId(raw: unknown): string | null {
   return typeof id === "string" && id.trim() ? id.trim() : null;
 }
 
+/** Выбранный при публикации шаблон. В публичный документ не попадает. */
+export function shareTemplateId(raw: unknown): string | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const id = (raw as { templateId?: unknown }).templateId;
+  return typeof id === "string" && id.trim() ? id.trim() : null;
+}
+
 /** Фильтры, сохранённые вместе со ссылкой. Чужие зоны отбрасываются. */
 export function parseShareFilters(raw: unknown, zoneIds: string[]): ExportFilters {
   const base = standardFilters(zoneIds);

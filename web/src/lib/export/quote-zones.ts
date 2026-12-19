@@ -260,6 +260,7 @@ function withKpGrandTotal(
   header: { title: string; rows: Array<{ label: string; value: string }> },
   payable: number,
   filters: ExportFilters,
+  currency: string,
 ) {
   if (!kpGrandTotalShown(filters)) return header;
   return {
@@ -268,7 +269,7 @@ function withKpGrandTotal(
       ...header.rows,
       {
         label: "Общая сумма",
-        value: `${formatClientTotal(payable, true)} ₽`,
+        value: `${formatClientTotal(payable, true)} ${currency}`,
       },
     ],
   };
@@ -344,6 +345,7 @@ function headerForExport(
   filters: ExportFilters,
   brand: PrintBrand,
   payable: number,
+  currency = "₽",
 ) {
   const header = !filters.print
     ? buildKpHeader(meta)
@@ -366,7 +368,7 @@ function headerForExport(
         },
         filters.print,
       );
-  return withKpGrandTotal(header, payable, filters);
+  return withKpGrandTotal(header, payable, filters, currency);
 }
 
 function zoneColumnCount(filters: ExportFilters) {
@@ -1294,7 +1296,7 @@ export async function exportQuoteZonesPdf(
   };
 
   const drawFullHeader = () => {
-    const header = headerForExport(meta, filters, brand, summary.payable);
+    const header = headerForExport(meta, filters, brand, summary.payable, "руб.");
     const brandBottom = drawBrand(false);
     const leftW = innerW - 52;
     let y = 14;

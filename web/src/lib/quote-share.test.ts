@@ -7,6 +7,7 @@ import {
   readShareFilters,
   shareClearedByLifecycle,
   sharePublisherId,
+  shareTemplateId,
 } from "./quote-share";
 
 assert.equal(shareClearedByLifecycle("COMPLETED"), true);
@@ -47,8 +48,18 @@ const hidden = parseShareFilters(
 );
 assert.equal(hidden.showKpGrandTotal, false);
 assert.equal("publishedByUserId" in hidden, false);
+assert.equal("templateId" in hidden, false);
 assert.equal(sharePublisherId({ publishedByUserId: " mgr-1 " }), "mgr-1");
 assert.equal(sharePublisherId({}), null);
+assert.equal(shareTemplateId({ templateId: " pick " }), "pick");
+assert.equal(shareTemplateId({}), null);
+assert.equal(
+  parseShareFilters(
+    { zoneIds: ["a"], templateId: "pick", showKpGrandTotal: false },
+    ["a"],
+  ).showKpGrandTotal,
+  false,
+);
 
 const fallback = parseShareFilters(null, ["a", "b"]);
 assert.deepEqual(fallback.zoneIds, ["a", "b"]);

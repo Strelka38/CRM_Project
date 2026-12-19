@@ -133,6 +133,77 @@ export function baseTemplateNote(
   return found?.note.trim() || "";
 }
 
+const PRINT_SIG_KEYS = [...PRINT_KEYS].sort();
+
+/** Подпись настроек шаблона. Смена галочек в шаблоне меняет строку. */
+export function templateSettingsSignature(
+  templateId: string,
+  settings: ExportTemplateSettings,
+): string {
+  const print = PRINT_SIG_KEYS.map((key) => (settings.print[key] ? "1" : "0")).join("");
+  return [
+    templateId.trim() || STANDARD_TEMPLATE_ID,
+    settings.includeSummary ? "1" : "0",
+    settings.allTabsOneSheet ? "1" : "0",
+    settings.showEquipmentPrice ? "1" : "0",
+    settings.showConsumablePrice ? "1" : "0",
+    settings.showServicePrice ? "1" : "0",
+    settings.showKpGrandTotal ? "1" : "0",
+    print,
+  ].join(":");
+}
+
+export function signatureForTemplate(
+  templateId: string,
+  templates: readonly { id: string; settings: ExportTemplateSettings }[],
+): string {
+  const id = templateId.trim() || STANDARD_TEMPLATE_ID;
+  if (id === STANDARD_TEMPLATE_ID) {
+    return templateSettingsSignature(id, parseExportTemplateSettings(null));
+  }
+  const found = templates.find((item) => item.id === id);
+  if (!found) return "";
+  return templateSettingsSignature(found.id, found.settings);
+}
+
+/** Примечание выбранного шаблона. Стандартный — текст «Базовый», без чужого дефолта. */
+export function templateNoteForSelection(
+  templates: readonly { id: string; name: string; note: string }[],
+  templateId: string,
+): string {
+  const id = templateId.trim() || STANDARD_TEMPLATE_ID;
+  if (id === STANDARD_TEMPLATE_ID) return baseTemplateNote(templates);
+  return templates.find((item) => item.id === id)?.note.trim() || "";
+}
+
+/**
+ * Примечание для публичной ссылки.
+ * Есть выбранный id — только он. Нет id (старые ссылки) — прежний дефолт.
+ * Удалённый выбранный шаблон не подменяется дефолтным.
+ */
+export function noteForPublishedTemplate(
+  store: {
+    templates: readonly { id: string; name: string; note: string }[];
+    defaultTemplateId: string;
+  },
+  selectedTemplateId: string | null,
+): string {
+  if (selectedTemplateId) {
+    const id = selectedTemplateId.trim();
+    if (!id || id === STANDARD_TEMPLATE_ID) {
+      return templateNoteForSelection(store.templates, STANDARD_TEMPLATE_ID);
+    }
+    const found = store.templates.find((item) => item.id === id);
+    return found ? found.note.trim() : "";
+  }
+  const defaultId = store.defaultTemplateId;
+  const fromDefault =
+    defaultId && defaultId !== STANDARD_TEMPLATE_ID
+      ? store.templates.find((item) => item.id === defaultId)?.note || ""
+      : "";
+  return fromDefault || baseTemplateNote(store.templates);
+}
+
 export function parseExportTemplates(raw: unknown): ExportTemplate[] {
   let data = raw;
   if (typeof raw === "string") {

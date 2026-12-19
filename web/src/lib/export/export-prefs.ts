@@ -1,6 +1,10 @@
 import {
   STANDARD_TEMPLATE_ID,
   parseExportTemplateSettings,
+  resolveExportTemplateId,
+  signatureForTemplate,
+  templateSettingsSignature,
+  type ExportTemplate,
   type ExportTemplateSettings,
 } from "./export-templates";
 import { STANDARD_PRINT_OPTIONS, type QuotePrintOptions } from "./print-options";
@@ -10,6 +14,8 @@ export const QUOTE_EXPORT_PREFS_PREFIX = "export.quote.";
 export type QuoteExportPrefs = ExportTemplateSettings & {
   templateId: string;
   zoneOn: Record<string, boolean>;
+  /** Подпись настроек шаблона на момент записи. Пусто — старые prefs без версии. */
+  templateSig: string;
 };
 
 export function quoteExportPrefsKey(quoteId: string, userId = ""): string {
@@ -37,11 +43,14 @@ export function parseQuoteExportPrefs(raw: unknown): QuoteExportPrefs | null {
     typeof row.templateId === "string" && row.templateId.trim()
       ? row.templateId.trim()
       : STANDARD_TEMPLATE_ID;
+  const templateSig =
+    typeof row.templateSig === "string" ? row.templateSig.trim() : "";
   return {
     templateId,
     ...settings,
     print: { ...settings.print },
     zoneOn: asZoneOn(row.zoneOn),
+    templateSig,
   };
 }
 
@@ -82,6 +91,7 @@ export function writeQuoteExportPrefs(
         showKpGrandTotal: prefs.showKpGrandTotal,
         print: prefs.print,
         zoneOn: prefs.zoneOn,
+        templateSig: prefs.templateSig,
       }),
     );
   } catch {
@@ -121,6 +131,10 @@ export function standardQuoteExportPrefs(
     showKpGrandTotal: true,
     print: { ...STANDARD_PRINT_OPTIONS },
     zoneOn: defaultZoneOn(zones),
+    templateSig: templateSettingsSignature(
+      STANDARD_TEMPLATE_ID,
+      parseExportTemplateSettings(null),
+    ),
   };
 }
 
@@ -128,6 +142,7 @@ export function prefsFromTemplate(
   templateId: string,
   settings: ExportTemplateSettings,
   zoneOn: Record<string, boolean>,
+  templateSig = "",
 ): QuoteExportPrefs {
   return {
     templateId,
@@ -139,5 +154,84 @@ export function prefsFromTemplate(
     showKpGrandTotal: settings.showKpGrandTotal,
     print: { ...settings.print } as QuotePrintOptions,
     zoneOn: { ...zoneOn },
+    templateSig,
   };
+}
+
+function settingsOfTemplate(
+  templateId: string,
+  templates: readonly ExportTemplate[],
+): ExportTemplateSettings {
+  if (templateId === STANDARD_TEMPLATE_ID) return parseExportTemplateSettings(null);
+  return (
+    templates.find((item) => item.id === templateId)?.settings ??
+    parseExportTemplateSettings(null)
+  );
+}
+
+function prefsOfTemplate(
+  templateId: string,
+  templates: readonly ExportTemplate[],
+  zoneOn: Record<string, boolean>,
+): QuoteExportPrefs {
+  const settings = settingsOfTemplate(templateId, templates);
+  return prefsFromTemplate(
+    templateId,
+    settings,
+    zoneOn,
+    signatureForTemplate(templateId, templates) ||
+      templateSettingsSignature(templateId, settings),
+  );
+}
+
+/**
+ * Свести сохранённые prefs с актуальными шаблонами.
+ * Совпадает подпись — оставляем разовые галочки. Шаблон изменился —
+ * берём его настройки и не трогаем выбор листов. Удалённый шаблон
+ * и устаревший last/default не возвращаем.
+ */
+export function reconcileQuoteExportPrefs(input: {
+  stored: QuoteExportPrefs | null;
+  templates: readonly ExportTemplate[];
+  defaultTemplateId: string;
+  lastTemplateId?: string;
+  hasLastTemplate?: boolean;
+  zones: ReadonlyArray<{ id: string; active?: boolean }>;
+}): QuoteExportPrefs {
+  const templates = input.templates;
+  const defaultId = resolveExportTemplateId(input.defaultTemplateId, templates);
+  const zoneOn = input.stored
+    ? mergeZoneOn(input.zones, input.stored.zoneOn)
+    : defaultZoneOn(input.zones);
+
+  if (input.stored) {
+    const wanted = input.stored.templateId;
+    const exists =
+      wanted === STANDARD_TEMPLATE_ID ||
+      templates.some((item) => item.id === wanted);
+    if (!exists) return prefsOfTemplate(defaultId, templates, zoneOn);
+    const currentSig = signatureForTemplate(wanted, templates);
+    if (input.stored.templateSig && input.stored.templateSig === currentSig) {
+      return {
+        ...input.stored,
+        templateId: wanted,
+        print: { ...input.stored.print },
+        zoneOn,
+        templateSig: currentSig,
+      };
+    }
+    return prefsOfTemplate(wanted, templates, zoneOn);
+  }
+
+  let preferred = defaultId;
+  if (input.hasLastTemplate && input.lastTemplateId) {
+    const last = input.lastTemplateId.trim();
+    if (
+      last === STANDARD_TEMPLATE_ID ||
+      templates.some((item) => item.id === last)
+    ) {
+      preferred = last;
+    }
+  }
+  return prefsOfTemplate(preferred, templates, zoneOn);
 }

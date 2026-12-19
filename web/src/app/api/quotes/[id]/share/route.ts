@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { getAccessibleQuote } from "@/lib/quote-access";
 import type { RolePermissionOverrides } from "@/lib/roles";
+import { resolveExportTemplateId } from "@/lib/export/export-templates";
 import { loadPersonalExportStore } from "@/lib/export/export-templates-personal";
 import {
   newShareToken,
@@ -92,10 +93,25 @@ export async function POST(
       );
     }
 
-    await loadPersonalExportStore(session.user.id);
+    const store = await loadPersonalExportStore(session.user.id);
+    const requestedTemplateId =
+      body &&
+      typeof body === "object" &&
+      "templateId" in body &&
+      typeof body.templateId === "string"
+        ? body.templateId
+        : null;
     const storedFilters = {
       ...filters,
       publishedByUserId: session.user.id,
+      ...(requestedTemplateId
+        ? {
+            templateId: resolveExportTemplateId(
+              requestedTemplateId,
+              store.templates,
+            ),
+          }
+        : {}),
     };
     const existing = await prisma.quoteShare.findUnique({
       where: { quoteId: id },

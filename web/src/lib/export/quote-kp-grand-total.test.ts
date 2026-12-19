@@ -233,12 +233,17 @@ async function main() {
   const pdfPlain = compact(await pdfText(pdf.blob));
   assert.match(pdfPlain, /Общая сумма/);
   assert.match(pdfPlain, /1.?350/);
+  assert.match(pdfPlain, /руб\./);
+  assert.equal(pdfPlain.includes("₽"), false);
   assert.equal(pdfPlain.includes("Скрытый склад"), false);
 
   const pdfPrint = await exportQuoteZonesPdf(meta, zones, blocks, withPrint, {
     download: false,
   });
-  assert.match(compact(await pdfText(pdfPrint.blob)), /Общая сумма/);
+  const pdfPrintText = compact(await pdfText(pdfPrint.blob));
+  assert.match(pdfPrintText, /Общая сумма/);
+  assert.match(pdfPrintText, /руб\./);
+  assert.equal(pdfPrintText.includes("₽"), false);
 
   const pdfOff = await exportQuoteZonesPdf(meta, zones, blocks, hidden, {
     download: false,

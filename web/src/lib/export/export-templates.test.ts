@@ -3,6 +3,7 @@ import { STANDARD_PRINT_OPTIONS } from "./print-options";
 import {
   parseExportTemplateSettings,
   baseTemplateNote,
+  noteForPublishedTemplate,
   parseExportTemplates,
   parsePersonalExportStore,
   personalExportTemplatesKey,
@@ -13,7 +14,10 @@ import {
   readLastExportTemplateId,
   writeLastExportTemplateId,
   STANDARD_TEMPLATE_ID,
+  signatureForTemplate,
   templateNameError,
+  templateNoteForSelection,
+  templateSettingsSignature,
 } from "./export-templates";
 
 const parsed = parseExportTemplates(
@@ -156,5 +160,32 @@ writeLastExportTemplateId("tpl-b", "mgr-b");
 assert.equal(readLastExportTemplateId("mgr-a"), "tpl-a");
 assert.equal(readLastExportTemplateId("mgr-b"), "tpl-b");
 assert.equal(readLastExportTemplateId("mgr-c"), STANDARD_TEMPLATE_ID);
+
+const sigA = templateSettingsSignature("tpl", parseExportTemplateSettings(null));
+const sigB = templateSettingsSignature(
+  "tpl",
+  parseExportTemplateSettings({ showKpGrandTotal: false }),
+);
+assert.notEqual(sigA, sigB);
+assert.equal(
+  signatureForTemplate("standard", []),
+  templateSettingsSignature("standard", parseExportTemplateSettings(null)),
+);
+assert.equal(signatureForTemplate("missing", []), "");
+
+const noteStore = {
+  templates: [
+    { id: "base", name: "Базовый", note: "Базовое" },
+    { id: "pick", name: "Выбранный", note: "Выбранное" },
+    { id: "def", name: "Дефолт", note: "Дефолтное" },
+  ],
+  defaultTemplateId: "def",
+};
+assert.equal(templateNoteForSelection(noteStore.templates, "pick"), "Выбранное");
+assert.equal(templateNoteForSelection(noteStore.templates, "standard"), "Базовое");
+assert.equal(noteForPublishedTemplate(noteStore, "pick"), "Выбранное");
+assert.equal(noteForPublishedTemplate(noteStore, "standard"), "Базовое");
+assert.equal(noteForPublishedTemplate(noteStore, "gone"), "");
+assert.equal(noteForPublishedTemplate(noteStore, null), "Дефолтное");
 
 console.log("export-templates.test.ts ok");

@@ -2,10 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { resolveEstimateDisclaimer } from "@/lib/commercial-terms";
 import { prisma } from "@/lib/db";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
-import {
-  STANDARD_TEMPLATE_ID,
-  baseTemplateNote,
-} from "@/lib/export/export-templates";
+import { noteForPublishedTemplate } from "@/lib/export/export-templates";
 import {
   readLegacySharedExportStore,
   readPersonalExportStoreIfPresent,
@@ -23,6 +20,7 @@ import {
   parseShareFilters,
   shareClearedByLifecycle,
   sharePublisherId,
+  shareTemplateId,
 } from "@/lib/quote-share";
 
 const shareInclude = {
@@ -50,12 +48,7 @@ async function templateNoteForShare(filtersRaw: unknown): Promise<string> {
     ? await readPersonalExportStoreIfPresent(publisherId)
     : null;
   const store = personal ?? (await readLegacySharedExportStore());
-  const defaultId = store.defaultTemplateId;
-  const fromDefault =
-    defaultId && defaultId !== STANDARD_TEMPLATE_ID
-      ? store.templates.find((item) => item.id === defaultId)?.note || ""
-      : "";
-  return fromDefault || baseTemplateNote(store.templates);
+  return noteForPublishedTemplate(store, shareTemplateId(filtersRaw));
 }
 
 /** Данные ссылки для того же PDF, что кнопка «Скачать». */
