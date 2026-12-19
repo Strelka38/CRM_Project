@@ -835,6 +835,7 @@ async function importQuoteCalcLineOverrides(
         amountShowMaster: num(rec.amountShowMaster, 0),
         amountDiakom: num(rec.amountDiakom, 0),
         amountNeEvent: num(rec.amountNeEvent, 0),
+        amountSub: num(rec.amountSub, 0),
         costOverride: optNum(rec.costOverride),
         toSub: bool(rec.toSub, false),
         montageAmount: num(rec.montageAmount, 0),

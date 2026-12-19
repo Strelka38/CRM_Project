@@ -36,6 +36,7 @@ type OverrideLike = {
   amountShowMaster: number;
   amountDiakom: number;
   amountNeEvent: number;
+  amountSub?: number | null;
   costOverride?: number | null;
   toSub?: boolean | null;
 };
@@ -87,6 +88,7 @@ export function buildCalcLines(
         ownersCustom: ov.ownersCustom,
         owners: ov.owners as CatalogOwnerValue[],
         amounts: amountsFromOverride(ov),
+        amountSub: Math.max(0, Number(ov.amountSub) || 0),
         costOverride:
           ov.costOverride == null ? null : Number(ov.costOverride),
         toSub: Boolean(ov.toSub),
@@ -99,6 +101,7 @@ export function buildCalcLines(
       override = {
         ...defaultLineOverride(catalogOwners, 0),
         toSub: false,
+        amountSub: 0,
         subAllocations: lineAlloc.map((row) => ({
           subcontractorId: row.subcontractorId,
           amount: Math.max(0, Number(row.amount) || 0),
@@ -142,6 +145,7 @@ export function defaultLineOverride(
     ownersCustom: false,
     owners,
     amounts,
+    amountSub: 0,
     costOverride: null,
     toSub: false,
     subAllocations: [],

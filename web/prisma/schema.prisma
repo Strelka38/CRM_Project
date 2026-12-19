@@ -896,9 +896,11 @@ model QuoteCalcLineOverride {
   amountShowMaster Float    @default(0)
   amountDiakom     Float    @default(0)
   amountNeEvent    Float    @default(0)
+  /// Сумма Суб. в режиме «Суммы». Ноль допустим. В «Долях» не используется.
+  amountSub        Float    @default(0)
   /// Себестоимость строки в калькуляции (абсолют). Null = каталог / дефолт (услуга 0).
   costOverride     Float?
-  /// Позиция отмечена как субподряд: расход распределяется по справочнику.
+  /// Позиция отмечена как субподряд: Суб. — ещё один получатель строки.
   toSub            Boolean  @default(false)
   /// Монтажные по факту калькуляции (отдельно от суммы позиции)
   montageAmount    Float    @default(0)
