@@ -5,6 +5,8 @@ import {
   buildSaveBody,
   draftFromPayload,
   expensePayload,
+  mergeDraftAfterSave,
+  sharesForSave,
   staffPeopleFromUsers,
 } from "./payload";
 import type {
@@ -118,6 +120,16 @@ assert.deepEqual(Object.keys(buildSaveBody({ assignments: [assignment] }, curren
   "assignmentPay",
 ]);
 assert.deepEqual(Object.keys(buildSaveBody({ lines: [lineRow] }, current)), ["lineOverrides"]);
+assert.deepEqual(
+  Object.keys(buildSaveBody({ lines: [lineRow], expenses: [expense] }, current)).sort(),
+  ["expenses", "lineOverrides"],
+);
+assert.deepEqual(sharesForSave(true, shares), { sharesCustom: true, shares });
+assert.deepEqual(sharesForSave(false, shares), { sharesCustom: false, shares: [] });
+assert.deepEqual(Object.keys(buildSaveBody(sharesForSave(true, shares), current)).sort(), [
+  "shares",
+  "sharesCustom",
+]);
 assert.deepEqual(buildSaveBody({ sharesCustom: true }, current), {
   sharesCustom: true,
   shares,
@@ -134,8 +146,44 @@ assert.deepEqual(buildSaveBody({ lines: [lineRow] }, current).lineOverrides, [
     owners: ["SHOW_MASTER"],
     amounts: emptyAmounts(),
     costOverride: 1500,
+    toSub: false,
+    subAllocations: [],
   },
 ]);
+
+assert.deepEqual(
+  buildSaveBody(
+    {
+      lines: [
+        {
+          ...lineRow,
+          toSub: true,
+          subAllocations: [
+            { subcontractorId: "s1", amount: 700 },
+            { subcontractorId: "", amount: 50 },
+            { subcontractorId: "s2", amount: -3 },
+          ],
+        },
+      ],
+    },
+    current,
+  ).lineOverrides,
+  [
+    {
+      blockId: "b1",
+      mode: "SHARE",
+      ownersCustom: true,
+      owners: ["SHOW_MASTER"],
+      amounts: emptyAmounts(),
+      costOverride: 1500,
+      toSub: true,
+      subAllocations: [
+        { subcontractorId: "s1", amount: 700 },
+        { subcontractorId: "s2", amount: 0 },
+      ],
+    },
+  ],
+);
 
 // Полное сохранение: авто-доли не отправляются
 {
@@ -238,6 +286,8 @@ assert.deepEqual(draftFromPayload(payload()).shares, [
   assert.equal(draft.expenses[0].sortOrder, 0);
   assert.equal(draft.lines[0].costTotal, 1800);
   assert.equal(draft.lines[0].costOverride, 1500);
+  assert.equal(draft.lines[0].toSub, false);
+  assert.deepEqual(draft.lines[0].subAllocations, []);
   assert.deepEqual(draft.lines[0].owners, ["SHOW_MASTER", "NE_EVENT"]);
   assert.deepEqual(draft.lines[0].amounts, emptyAmounts());
   assert.equal(draft.assignments[0].rateOverride, null);
@@ -246,6 +296,37 @@ assert.deepEqual(draftFromPayload(payload()).shares, [
   assert.equal(draft.assignments[0].rentalComment, "");
   assert.equal(draft.assignments[0].isFreelancer, false);
   assert.deepEqual(draft.estimateBlocks, []);
+}
+
+{
+  const incoming = draftFromPayload(
+    payload({
+      sharesCustom: true,
+      shares,
+      expenses: [{ ...expense, name: "Сервер", amount: 10 }],
+      lineDetails: [{ ...lineRow, name: "Серверная строка" }],
+      assignments: [{ ...assignment, bonus: 50 }],
+    }),
+  );
+  const local = {
+    sharesCustom: false,
+    shares: [{ company: "SHOW_MASTER" as const, percent: 40 }],
+    expenses: [{ ...expense, name: "Черновик расхода", amount: 77 }],
+    lines: [{ ...lineRow, toSub: true, subAllocations: [{ subcontractorId: "s1", amount: 3456 }] }],
+    assignments: [{ ...assignment, bonus: 12 }],
+  };
+  const afterStaff = mergeDraftAfterSave(local, incoming, { assignments: local.assignments });
+  assert.equal(afterStaff.assignments[0].bonus, 50);
+  assert.equal(afterStaff.expenses[0].name, "Черновик расхода");
+  assert.equal(afterStaff.lines[0].subAllocations?.[0].amount, 3456);
+  assert.equal(afterStaff.shares[0].percent, 40);
+  const afterExpenses = mergeDraftAfterSave(local, incoming, {
+    lines: local.lines,
+    expenses: local.expenses,
+  });
+  assert.equal(afterExpenses.lines[0].name, "Серверная строка");
+  assert.equal(afterExpenses.expenses[0].name, "Сервер");
+  assert.equal(afterExpenses.assignments[0].bonus, 12);
 }
 
 assert.deepEqual(

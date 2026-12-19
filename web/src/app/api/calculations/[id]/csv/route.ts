@@ -27,7 +27,13 @@ import { blocksInActiveZones, calculationSheetBlock } from "@/lib/quote-calc";
 import { blockItemKind } from "@/lib/quote-defaults";
 import { zoneDurationDays } from "@/lib/quote-assignment-days";
 import { amountsFromOverride } from "@/lib/quote-calculation";
+import {
+  csvLinePurchase,
+  groupAllocationsByBlock,
+  nextCostOverrideAfterCsvImport,
+} from "@/lib/calc-subcontract";
 import { assertCalculationInScope } from "@/lib/finance-grant";
+import { withQuoteSchema } from "@/lib/ensure-schema";
 import { requireCalculationsAccess } from "@/lib/session";
 
 function kindParam(req: NextRequest): "lines" | "staff" | "stats" {
@@ -63,6 +69,7 @@ async function loadQuote(id: string) {
         },
       },
       calcLineOverrides: true,
+      calcLineSubAllocations: true,
       extraExpenses: { orderBy: { sortOrder: "asc" } },
       assignments: {
         include: {
@@ -95,7 +102,7 @@ export async function GET(
     const { firmScope } = await requireCalculationsAccess();
     const { id } = await params;
     await assertCalculationInScope(id, firmScope);
-    const quote = await loadQuote(id);
+    const quote = await withQuoteSchema(() => loadQuote(id));
     if (!quote) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
@@ -160,6 +167,7 @@ export async function GET(
     const overrideByBlock = new Map(
       quote.calcLineOverrides.map((o) => [o.blockId, o]),
     );
+    const allocByBlock = groupAllocationsByBlock(quote.calcLineSubAllocations);
     const lines: CalcLineCsvSource[] = blocksInActiveZones(
       quote.zones,
       quote.blocks,
@@ -186,6 +194,11 @@ export async function GET(
                 stored.costOverride == null ? null : Number(stored.costOverride),
             }
           : defaultLineOverride(catalogOwners, lineTotal);
+        const purchase = csvLinePurchase({
+          costOverride: effective.costOverride ?? null,
+          toSub: stored?.toSub,
+          allocations: allocByBlock.get(b.id),
+        });
         return {
           id: b.id,
           zoneName: zone?.name ?? "",
@@ -196,8 +209,8 @@ export async function GET(
           dayMode: b.dayMode,
           dayCoef: c.dayCoef,
           lineTotal,
-          costOverride: effective.costOverride ?? null,
-          costTotal: 0,
+          costOverride: purchase.costOverride,
+          costTotal: purchase.costTotal,
           owners: effective.ownersCustom ? effective.owners : catalogOwners,
           mode: effective.mode,
           amounts: effective.amounts,
@@ -236,7 +249,7 @@ export async function POST(
     const uploaded = await readUploadedCsv(req);
     if ("error" in uploaded) return uploaded.error;
 
-    const existing = await prisma.quote.findUnique({
+    const existing = await withQuoteSchema(() => prisma.quote.findUnique({
       where: { id },
       include: {
         zones: true,
@@ -255,9 +268,10 @@ export async function POST(
           },
         },
         calcLineOverrides: true,
+        calcLineSubAllocations: true,
         assignments: true,
       },
-    });
+    }));
     if (!existing) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
@@ -298,7 +312,11 @@ export async function POST(
     const { rows, errors } = parseCalcLineCsv(uploaded.text);
     const activeBlocks = blocksInActiveZones(existing.zones, existing.blocks);
     const activeBlockIds = new Set(activeBlocks.map((b) => b.id));
-    const lines = buildCalcLines(activeBlocks, existing.calcLineOverrides);
+    const lines = buildCalcLines(
+      activeBlocks,
+      existing.calcLineOverrides,
+      existing.calcLineSubAllocations,
+    );
     const nextByBlock = new Map<
       string,
       {
@@ -308,6 +326,7 @@ export async function POST(
         owners: CatalogOwnerValue[];
         amounts: ReturnType<typeof amountsFromOverride>;
         costOverride: number | null;
+        toSub: boolean;
       }
     >(
       existing.calcLineOverrides.map((o) => [
@@ -320,6 +339,7 @@ export async function POST(
           amounts: amountsFromOverride(o),
           costOverride:
             o.costOverride == null ? null : Number(o.costOverride),
+          toSub: Boolean(o.toSub),
         },
       ]),
     );
@@ -362,12 +382,15 @@ export async function POST(
             owners: d.owners,
             amounts: d.amounts,
             costOverride: d.costOverride ?? null,
+            toSub: false,
           };
         })();
-      if (row.hasCost) {
-        base.costOverride =
-          row.costOverride == null ? null : Math.max(0, row.costOverride);
-      }
+      base.costOverride = nextCostOverrideAfterCsvImport({
+        toSub: base.toSub,
+        hasCost: row.hasCost,
+        imported: row.costOverride,
+        stored: base.costOverride,
+      });
       if (row.hasOwners) {
         base.owners = row.owners;
         base.ownersCustom = true;
@@ -402,6 +425,7 @@ export async function POST(
             amountNeEvent: o.amounts.NE_EVENT,
             costOverride:
               o.costOverride == null ? null : Math.max(0, o.costOverride),
+            toSub: o.toSub,
           })),
         });
       }

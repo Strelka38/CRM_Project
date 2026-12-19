@@ -25,6 +25,7 @@ type Handlers = {
     value: number,
   ) => void;
   onSetLineCost: (id: string, value: number | null) => void;
+  onSetLineSub: (id: string, toSub: boolean) => void;
   onResetLine: (id: string) => void;
 };
 
@@ -33,12 +34,15 @@ function splitCaption(line: CalcEstimateLine): string {
     const names = CATALOG_OWNERS.filter((owner) =>
       line.owners.includes(owner.value),
     ).map((owner) => owner.short);
-    return names.length > 0 ? `Доли · ${names.join(" · ")}` : "Доли не заданы";
+    const base =
+      names.length > 0 ? `Доли · ${names.join(" · ")}` : "Доли не заданы";
+    return line.toSub ? `${base} · Суб.` : base;
   }
   const parts = CATALOG_OWNERS.map(
     (owner) => `${owner.short} ${formatMoney(line.amounts[owner.value] || 0)}`,
   );
-  return `Суммы · ${parts.join(" · ")}`;
+  const base = `Суммы · ${parts.join(" · ")}`;
+  return line.toSub ? `${base} · Суб.` : base;
 }
 
 function revealFocused(scroller: HTMLElement) {
@@ -68,6 +72,7 @@ export function CalcEstimateCards({
   onSetLineOwners,
   onSetLineAmount,
   onSetLineCost,
+  onSetLineSub,
   onResetLine,
 }: {
   rows: CalcEstimateRow[];
@@ -100,6 +105,7 @@ export function CalcEstimateCards({
     onSetLineOwners,
     onSetLineAmount,
     onSetLineCost,
+    onSetLineSub,
     onResetLine,
   };
 

@@ -126,6 +126,23 @@ export function withLineReset(rows: LineRow[], id: string): LineRow[] {
   );
 }
 
+/** Суб. не трогает владельцев и обычный закуп. */
+export function withLineSub(
+  rows: LineRow[],
+  id: string,
+  toSub: boolean,
+): LineRow[] {
+  return rows.map((l) => (l.id === id ? { ...l, toSub } : l));
+}
+
+export function withLineAllocations(
+  rows: LineRow[],
+  id: string,
+  subAllocations: NonNullable<LineRow["subAllocations"]>,
+): LineRow[] {
+  return rows.map((l) => (l.id === id ? { ...l, subAllocations } : l));
+}
+
 function rebased(
   a: AssignmentRow,
   rateOverride: number | null,

@@ -30,20 +30,96 @@ function CompanyRentability({
   );
 }
 
+function CompanyExpenseDetails({
+  breakdown,
+}: {
+  breakdown: CompanyBreakdownRow | undefined;
+}) {
+  return (
+    <div className="mt-3 space-y-1 text-sm">
+      <p>
+        Закуп:{" "}
+        <span className="tabular-nums">
+          {formatMoney(breakdown?.cogs ?? 0)}
+        </span>
+      </p>
+      <p>
+        Расходы:{" "}
+        <span className="tabular-nums">
+          {formatMoney(
+            Math.max(
+              0,
+              (breakdown?.expenses ?? 0) - (breakdown?.freelanceCost ?? 0),
+            ),
+          )}
+        </span>
+      </p>
+      <p>
+        Расходы на фрилансеров:{" "}
+        <span className="tabular-nums">
+          {formatMoney(breakdown?.freelanceCost ?? 0)}
+        </span>
+      </p>
+      <p>
+        ЗП:{" "}
+        <span className="tabular-nums">
+          {formatMoney(breakdown?.laborCost ?? 0)}
+        </span>
+      </p>
+      <p>
+        Монтажные:{" "}
+        <span className="tabular-nums">
+          {formatMoney(breakdown?.montageCost ?? 0)}
+        </span>
+      </p>
+      <p>
+        Агентские 5%:{" "}
+        <span className="tabular-nums">
+          {formatMoney(breakdown?.agency ?? 0)}
+        </span>
+        {breakdown?.agencyCost ? (
+          <span className="ml-1 text-caption text-[var(--muted)]">
+            (−{formatMoney(breakdown.agencyCost)} с фирмы)
+          </span>
+        ) : breakdown?.agencyToManagerOnly ? (
+          <span className="ml-1 text-caption text-[var(--muted)]">
+            (только ЗП менеджера)
+          </span>
+        ) : null}
+      </p>
+    </div>
+  );
+}
+
 function CompanyCard({
   company,
   share,
   breakdown,
   sharesCustom,
+  variant,
   onShareChange,
 }: {
   company: (typeof CATALOG_OWNERS)[number];
   share: ShareRow | undefined;
   breakdown: CompanyBreakdownRow | undefined;
   sharesCustom: boolean;
+  variant: "income" | "expenses";
   onShareChange: (company: CatalogOwnerValue, percent: number) => void;
 }) {
   const c = company;
+  if (variant === "expenses") {
+    return (
+      <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] p-3">
+        <p className="font-medium">
+          {c.short}{" "}
+          <span className="text-xs font-normal text-[var(--muted)]">
+            {c.label}
+          </span>
+        </p>
+        <CompanyExpenseDetails breakdown={breakdown} />
+      </div>
+    );
+  }
   return (
     <div className="rounded-lg border border-[var(--line)] bg-[var(--panel-muted)] p-3">
       <div className="flex items-baseline justify-between gap-2">
@@ -86,56 +162,6 @@ function CompanyCard({
             {formatMoney(breakdown?.revenue ?? 0)}
           </span>
         </p>
-        <p>
-          Закуп:{" "}
-          <span className="tabular-nums">
-            {formatMoney(breakdown?.cogs ?? 0)}
-          </span>
-        </p>
-        <p>
-          Расходы:{" "}
-          <span className="tabular-nums">
-            {formatMoney(
-              Math.max(
-                0,
-                (breakdown?.expenses ?? 0) - (breakdown?.freelanceCost ?? 0),
-              ),
-            )}
-          </span>
-        </p>
-        <p>
-          Расходы на фрилансеров:{" "}
-          <span className="tabular-nums">
-            {formatMoney(breakdown?.freelanceCost ?? 0)}
-          </span>
-        </p>
-        <p>
-          ЗП:{" "}
-          <span className="tabular-nums">
-            {formatMoney(breakdown?.laborCost ?? 0)}
-          </span>
-        </p>
-        <p>
-          Монтажные:{" "}
-          <span className="tabular-nums">
-            {formatMoney(breakdown?.montageCost ?? 0)}
-          </span>
-        </p>
-        <p>
-          Агентские 5%:{" "}
-          <span className="tabular-nums">
-            {formatMoney(breakdown?.agency ?? 0)}
-          </span>
-          {breakdown?.agencyCost ? (
-            <span className="ml-1 text-caption text-[var(--muted)]">
-              (−{formatMoney(breakdown.agencyCost)} с фирмы)
-            </span>
-          ) : breakdown?.agencyToManagerOnly ? (
-            <span className="ml-1 text-caption text-[var(--muted)]">
-              (только ЗП менеджера)
-            </span>
-          ) : null}
-        </p>
         <p className="font-medium">
           Нетто:{" "}
           <span className="tabular-nums text-[var(--accent-deep)]">
@@ -147,13 +173,14 @@ function CompanyCard({
   );
 }
 
-/** Сводка по фирмам: выручка-маржа, расходы, нетто; ручные доли. */
+/** Сводка по фирмам: на доходах доли, выручка, нетто и рентабельность; на расходах — расходные детали. */
 export function CalcCompanyShares({
   shares,
   sharesCustom,
   shareSum,
   breakdown,
   saving,
+  variant = "income",
   onEnableCustom,
   onResetAuto,
   onSave,
@@ -164,50 +191,56 @@ export function CalcCompanyShares({
   shareSum: number;
   breakdown: CompanyBreakdownRow[];
   saving: boolean;
+  variant?: "income" | "expenses";
   onEnableCustom: () => void;
   onResetAuto: () => void;
   onSave: () => void;
   onShareChange: (company: CatalogOwnerValue, percent: number) => void;
 }) {
+  const expenses = variant === "expenses";
   return (
     <section className="mb-6 space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-medium">Доли компаний (сводка)</h2>
+          <h2 className="text-lg font-medium">
+            {expenses ? "Расходы фирм" : "Доли компаний (сводка)"}
+          </h2>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Считается из строк выше. Можно задать общие доли вручную — они
-            перераспределят только долевые строки; натуральные суммы не
-            трогаются.
+            {expenses
+              ? "Закуп, доп. расходы, фриланс, ЗП, монтажные и агентские по фирмам."
+              : "Доли считаются из строк сметы. Можно задать общие доли вручную — они перераспределят только долевые строки; натуральные суммы не трогаются."}
           </p>
         </div>
-        <div className="flex items-center gap-1">
-          {!sharesCustom ? (
-            <DirectoryIconButton
-              title="Редактировать доли"
-              onClick={onEnableCustom}
-              className="text-[var(--ink)]"
-            >
-              <IconEdit />
-            </DirectoryIconButton>
-          ) : (
-            <>
+        {expenses ? null : (
+          <div className="flex items-center gap-1">
+            {!sharesCustom ? (
               <DirectoryIconButton
-                title="Сбросить на авто"
-                onClick={onResetAuto}
-              >
-                <IconReset />
-              </DirectoryIconButton>
-              <DirectoryIconButton
-                title="Сохранить доли"
-                disabled={saving || shareSum <= 0}
-                onClick={onSave}
+                title="Редактировать доли"
+                onClick={onEnableCustom}
                 className="text-[var(--ink)]"
               >
-                <IconSave />
+                <IconEdit />
               </DirectoryIconButton>
-            </>
-          )}
-        </div>
+            ) : (
+              <>
+                <DirectoryIconButton
+                  title="Сбросить на авто"
+                  onClick={onResetAuto}
+                >
+                  <IconReset />
+                </DirectoryIconButton>
+                <DirectoryIconButton
+                  title="Сохранить доли"
+                  disabled={saving || shareSum <= 0}
+                  onClick={onSave}
+                  className="text-[var(--ink)]"
+                >
+                  <IconSave />
+                </DirectoryIconButton>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       <Card className="p-4">
@@ -219,11 +252,12 @@ export function CalcCompanyShares({
               share={shares.find((s) => s.company === c.value)}
               breakdown={breakdown.find((b) => b.company === c.value)}
               sharesCustom={sharesCustom}
+              variant={variant}
               onShareChange={onShareChange}
             />
           ))}
         </div>
-        {sharesCustom && (
+        {!expenses && sharesCustom && (
           <p
             className={`mt-3 text-xs ${
               Math.abs(shareSum - 100) < 0.05

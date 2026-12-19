@@ -14,6 +14,7 @@ import {
   isQuotePack,
   parseQuotePack,
   resolveImportedStaff,
+  reuseBackupSubcontractors,
 } from "./quote-backup";
 
 const v3 = {
@@ -31,6 +32,8 @@ assert.equal(parsed.tables.quotes.length, 0);
 assert.equal(parsed.tables.quoteBlocks.length, 0);
 assert.equal(parsed.tables.quoteAssignments.length, 0);
 assert.equal(parsed.tables.quoteSnapshots.length, 1);
+assert.equal(parsed.tables.subcontractors.length, 0);
+assert.equal(parsed.tables.quoteCalcLineSubAllocations.length, 0);
 
 const counts = countBackupTables(parsed.tables);
 assert.equal(counts.quotes, 0);
@@ -69,6 +72,10 @@ assert.equal(parsedPack.tables.quotes.length, 1);
 assert.equal(parsedPack.tables.quoteBlocks.length, 2);
 assert.equal(parsedPack.tables.quoteAssignments.length, 1);
 assert.equal(parsedPack.tables.quoteZones.length, 0);
+assert.equal(parsedPack.tables.subcontractors.length, 0);
+assert.equal(parsedPack.tables.quoteCalcLineSubAllocations.length, 0);
+assert.equal(reuseBackupSubcontractors(new Map([["s1", "live"]])), true);
+assert.equal(reuseBackupSubcontractors(undefined), false);
 
 let threw = false;
 try {

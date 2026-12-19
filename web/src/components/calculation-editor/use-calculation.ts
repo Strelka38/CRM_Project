@@ -17,8 +17,14 @@ import {
   revisionAfterSave,
 } from "@/lib/calculation-revision";
 import { createSerialQueue } from "@/lib/quote-content-revision";
+import { incompleteSubAllocationMessage } from "@/lib/calc-subcontract";
 import { fetchCalculation, patchCalculation } from "./api";
-import { buildSaveBody, draftFromPayload } from "./payload";
+import {
+  buildSaveBody,
+  draftFromPayload,
+  isFullCalculationPatch,
+  mergeDraftAfterSave,
+} from "./payload";
 import type {
   AssignmentRow,
   CalculationPatch,
@@ -61,6 +67,16 @@ export function useCalculation(quoteId: string) {
   const conflictRef = useRef(false);
   const savesInFlight = useRef(0);
   const saveQueueRef = useRef(createSerialQueue());
+  const draftRef = useRef({
+    sharesCustom,
+    shares,
+    expenses,
+    lines,
+    assignments,
+  });
+  useEffect(() => {
+    draftRef.current = { sharesCustom, shares, expenses, lines, assignments };
+  }, [sharesCustom, shares, expenses, lines, assignments]);
 
   const setShares = useCallback<Dispatch<SetStateAction<ShareRow[]>>>((value) => {
     editEpochRef.current += 1;
@@ -86,16 +102,24 @@ export function useCalculation(quoteId: string) {
     [],
   );
 
-  const apply = useCallback((json: CalculationPayload) => {
+  const apply = useCallback((json: CalculationPayload, patch?: CalculationPatch) => {
     revisionRef.current = readCalculationRevision(json.baseCalculationRevision) ?? 0;
-    const draft = draftFromPayload(json);
+    const incoming = draftFromPayload(json);
+    const merged = mergeDraftAfterSave(draftRef.current, incoming, patch);
     setData(json);
-    setSharesCustomState(draft.sharesCustom);
-    setSharesState(draft.shares);
-    setExpensesState(draft.expenses);
-    setLinesState(draft.lines);
-    setAssignmentsState(draft.assignments);
-    setEstimateBlocks(draft.estimateBlocks);
+    setSharesCustomState(merged.sharesCustom);
+    setSharesState(merged.shares);
+    setExpensesState(merged.expenses);
+    setLinesState(merged.lines);
+    setAssignmentsState(merged.assignments);
+    setEstimateBlocks(incoming.estimateBlocks);
+    draftRef.current = {
+      sharesCustom: merged.sharesCustom,
+      shares: merged.shares,
+      expenses: merged.expenses,
+      lines: merged.lines,
+      assignments: merged.assignments,
+    };
   }, []);
 
   useEffect(() => {
@@ -155,6 +179,14 @@ export function useCalculation(quoteId: string) {
 
   async function save(next?: CalculationPatch) {
     if (conflictRef.current) return;
+    const linesForSave = next?.lines ?? (isFullCalculationPatch(next) ? lines : null);
+    if (linesForSave) {
+      const incomplete = incompleteSubAllocationMessage(linesForSave);
+      if (incomplete) {
+        setError(incomplete);
+        return;
+      }
+    }
     const appliedAtSend = appliedGeneration.current;
     const requestedAtSend = loadGeneration.current;
     const epochAtSend = editEpochRef.current;
@@ -202,7 +234,7 @@ export function useCalculation(quoteId: string) {
         }
         revisionRef.current = revisionAfterSave(base, plan);
         if (plan.kind === "apply" && isCalculationPayload(responseBody)) {
-          apply(responseBody);
+          apply(responseBody, next);
           revisionRef.current = plan.calculationRevision;
           setSavedAt(new Date().toLocaleTimeString("ru-RU"));
           return;

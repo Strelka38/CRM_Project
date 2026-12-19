@@ -57,6 +57,7 @@ export type PermissionId =
   | "section.legalEntities"
   | "section.venues"
   | "section.freelancers"
+  | "section.subcontractors"
   | "section.users"
   | "fn.users.assignStaff"
   | "fn.users.assignManagers"
@@ -375,6 +376,13 @@ export const PERMISSION_TREE: PermissionNode[] = [
         defaultRoles: OPS,
       },
       {
+        id: "section.subcontractors",
+        label: "Субподрядчики",
+        kind: "section",
+        href: "/subcontractors",
+        defaultRoles: OPS,
+      },
+      {
         id: "section.users",
         label: "Пользователи",
         kind: "section",
@@ -628,6 +636,7 @@ const DATABASE_SECTION_IDS: PermissionId[] = [
   "section.legalEntities",
   "section.venues",
   "section.freelancers",
+  "section.subcontractors",
   "section.users",
   "section.rates",
 ];

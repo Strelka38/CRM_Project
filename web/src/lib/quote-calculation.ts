@@ -5,7 +5,7 @@ import {
   normalizeOwners,
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
-import { resolveLineEconomics } from "@/lib/calc-line-cost";
+import { resolveLineCostWithSub, type SubAllocation } from "@/lib/calc-subcontract";
 import { DEFAULT_CASHLESS_PERCENT } from "@/lib/pricing";
 import { sheetPricedBlock, type QuoteBlockInput } from "@/lib/quote-calc";
 import {
@@ -41,6 +41,9 @@ export type LineCalcOverride = {
   amounts: LineAmountSplit;
   /** Абсолютная себестоимость строки; null = из каталога / дефолт (услуга 0, лицензия passthrough). */
   costOverride?: number | null;
+  /** Позиция субподряда: расход можно разложить по справочнику. */
+  toSub?: boolean;
+  subAllocations?: SubAllocation[];
 };
 
 export type LineOwnerInput = {
@@ -202,13 +205,15 @@ export function computeQuoteCalculation(input: {
     const { block } = line;
     // Скидка режет клиентскую сумму; закуп (override / каталог) не дисконтируется.
     const client = lineTotal * scale;
-    const eco = resolveLineEconomics({
+    const eco = resolveLineCostWithSub({
       clientTotal: client,
       qty: block.qty,
       itemKind: block.itemKind,
       name: block.name || block.title,
       catalogUnitCost: line.unitCost,
       costOverride: line.override?.costOverride,
+      toSub: line.override?.toSub,
+      allocations: line.override?.subAllocations,
     });
     cogsRawTotal += eco.cost;
 

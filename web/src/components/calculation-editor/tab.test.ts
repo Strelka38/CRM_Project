@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { isCalcTab, navTab } from "./tab";
 
 assert.equal(isCalcTab("staff"), true);
+assert.equal(isCalcTab("expenses"), true);
 assert.equal(isCalcTab("docs"), false);
 assert.equal(isCalcTab(undefined), false);
 

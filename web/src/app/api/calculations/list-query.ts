@@ -121,6 +121,14 @@ export const calculationListSelect = {
       amountDiakom: true,
       amountNeEvent: true,
       costOverride: true,
+      toSub: true,
+    },
+  },
+  calcLineSubAllocations: {
+    select: {
+      blockId: true,
+      subcontractorId: true,
+      amount: true,
     },
   },
   assignments: {
@@ -188,7 +196,11 @@ export function calculationListTotals(
 export function mapCalculationListQuote(q: CalculationListQuote) {
   const activeBlocks = blocksInActiveZones(q.zones, q.blocks);
   const activeAssignments = blocksInActiveZones(q.zones, q.assignments);
-  const lines = buildCalcLines(activeBlocks, q.calcLineOverrides);
+  const lines = buildCalcLines(
+    activeBlocks,
+    q.calcLineOverrides,
+    q.calcLineSubAllocations,
+  );
   const freelancerExpenses = buildFreelancerExpenseInputs(activeAssignments);
   const baseCalc = computeQuoteCalculation({
     cashless: false,

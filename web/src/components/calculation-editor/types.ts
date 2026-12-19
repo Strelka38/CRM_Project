@@ -1,5 +1,6 @@
 import type { CatalogOwnerValue, CATALOG_OWNERS } from "@/lib/catalog-owner";
 import type { FirmMoney } from "@/lib/calc-labor";
+import type { SubAllocation } from "@/lib/calc-subcontract";
 import type { LineAmountSplit } from "@/lib/quote-calculation";
 
 export type ShareRow = { company: CatalogOwnerValue; percent: number };
@@ -32,6 +33,9 @@ export type LineRow = {
   margin: number;
   costSource?: string;
   costOverride: number | null;
+  regularCostTotal?: number;
+  toSub?: boolean;
+  subAllocations?: SubAllocation[];
   catalogOwners: CatalogOwnerValue[];
   owners: CatalogOwnerValue[];
   ownersCustom: boolean;
@@ -208,5 +212,14 @@ export type CalculationPatch = {
 };
 
 export type StaffPerson = { id: string; name: string; email: string };
+
+export type SubcontractorOption = {
+  id: string;
+  name: string;
+  contact?: string;
+  phone?: string;
+  comment?: string;
+  active: boolean;
+};
 
 export type CalcCsvKind = "lines" | "staff" | "stats";

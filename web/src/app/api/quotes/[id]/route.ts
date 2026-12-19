@@ -460,6 +460,12 @@ export async function PATCH(
                 ? { quoteId: id }
                 : { quoteId: id, blockId: { notIn: keepBlockIds } },
           });
+          await tx.quoteCalcLineSubAllocation.deleteMany({
+            where:
+              keepBlockIds.length === 0
+                ? { quoteId: id }
+                : { quoteId: id, blockId: { notIn: keepBlockIds } },
+          });
         }
 
       }

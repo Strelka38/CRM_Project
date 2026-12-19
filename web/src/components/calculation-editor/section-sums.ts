@@ -12,6 +12,9 @@ export type SectionSumLine = {
   lineTotal: number;
   costTotal: number;
   costOverride: number | null;
+  regularCostTotal?: number;
+  toSub?: boolean;
+  subAllocations?: Array<{ subcontractorId: string; amount: number }>;
 };
 
 /** Клиент и закуп позиций раздела — до следующего раздела. */

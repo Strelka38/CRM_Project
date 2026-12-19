@@ -632,6 +632,8 @@ test("list select keeps formula columns and leaves the brief behind", () => {
   assert.equal(calculationListSelect.blocks.select.catalogItem.select.costPrice, true);
   assert.equal(calculationListSelect.blocks.select.catalogItem.select.formsMontageTotal, true);
   assert.equal(calculationListSelect.calcLineOverrides.select.costOverride, true);
+  assert.equal(calculationListSelect.calcLineOverrides.select.toSub, true);
+  assert.equal(calculationListSelect.calcLineSubAllocations.select.amount, true);
   assert.equal(calculationListSelect.calcLineOverrides.select.amountNeEvent, true);
   assert.equal("montageAmount" in calculationListSelect.calcLineOverrides.select, false);
   assert.equal(calculationListSelect.assignments.select.payMode, true);

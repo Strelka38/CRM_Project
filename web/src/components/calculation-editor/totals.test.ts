@@ -106,6 +106,77 @@ assert.equal(lineAmountGap(3000, 3000), 0);
 assert.equal(lineCost(line()), 1800);
 assert.equal(lineCost(line({ costOverride: 0 })), 0);
 assert.equal(lineCost(line({ costOverride: 2000 })), 2000);
+assert.equal(
+  lineCost(
+    line({
+      toSub: true,
+      costOverride: 1800,
+      regularCostTotal: 1800,
+      subAllocations: [],
+    }),
+  ),
+  1800,
+);
+assert.equal(
+  lineCost(
+    line({
+      toSub: true,
+      costOverride: 1800,
+      subAllocations: [
+        { subcontractorId: "s1", amount: 700 },
+        { subcontractorId: "s2", amount: 400 },
+      ],
+    }),
+  ),
+  1100,
+);
+assert.equal(
+  lineCost(
+    line({
+      toSub: false,
+      costOverride: 1800,
+      subAllocations: [{ subcontractorId: "s1", amount: 700 }],
+    }),
+  ),
+  1800,
+);
+// После сохранения Суб. costTotal держит 3456; снятие флага возвращает обычный закуп
+assert.equal(
+  lineCost(
+    line({
+      toSub: false,
+      costOverride: null,
+      costTotal: 3456,
+      regularCostTotal: 0,
+      subAllocations: [{ subcontractorId: "s1", amount: 3456 }],
+    }),
+  ),
+  0,
+);
+assert.equal(
+  lineCost(
+    line({
+      toSub: true,
+      costOverride: null,
+      costTotal: 0,
+      regularCostTotal: 0,
+      subAllocations: [{ subcontractorId: "", amount: 3456 }],
+    }),
+  ),
+  0,
+);
+assert.equal(
+  lineCost(
+    line({
+      toSub: true,
+      costOverride: null,
+      costTotal: 3456,
+      regularCostTotal: 0,
+      subAllocations: [{ subcontractorId: "s1", amount: 3456 }],
+    }),
+  ),
+  3456,
+);
 assert.equal(linesCogsTotal([line(), line({ id: "l2", costTotal: -50 })]), 1800);
 
 // ЗП штата — без фриланса и монтажников; монтажники целиком в монтажные

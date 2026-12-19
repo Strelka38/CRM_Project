@@ -1,11 +1,12 @@
 "use client";
 
-export type CalcTabId = "estimate" | "staff" | "stats";
+export type CalcTabId = "estimate" | "staff" | "stats" | "expenses";
 
 const TABS: Array<{ id: CalcTabId; label: string }> = [
   { id: "estimate", label: "Смета" },
   { id: "staff", label: "Сотрудники" },
   { id: "stats", label: "Доходы" },
+  { id: "expenses", label: "Расходы" },
 ];
 
 export function CalcTabs({

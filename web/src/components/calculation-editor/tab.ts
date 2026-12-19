@@ -3,7 +3,12 @@ import type { CalcTabId } from "@/components/CalcTabs";
 export const STAFF_ANCHOR = "event-staff";
 
 export function isCalcTab(value: unknown): value is CalcTabId {
-  return value === "estimate" || value === "staff" || value === "stats";
+  return (
+    value === "estimate" ||
+    value === "staff" ||
+    value === "stats" ||
+    value === "expenses"
+  );
 }
 
 /**

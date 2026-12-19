@@ -42,6 +42,9 @@ export type CalcEstimateLine = {
   costTotal: number;
   costSource?: string;
   costOverride: number | null;
+  regularCostTotal?: number;
+  toSub?: boolean;
+  subAllocations?: Array<{ subcontractorId: string; amount: number }>;
   catalogOwners: CatalogOwnerValue[];
   owners: CatalogOwnerValue[];
   ownersCustom: boolean;
@@ -92,6 +95,7 @@ type Props = {
     value: number,
   ) => void;
   onSetLineCost: (id: string, value: number | null) => void;
+  onSetLineSub: (id: string, toSub: boolean) => void;
   onResetLine: (id: string) => void;
 };
 
@@ -108,6 +112,7 @@ export function CalcEstimateTable({
   onSetLineOwners,
   onSetLineAmount,
   onSetLineCost,
+  onSetLineSub,
   onResetLine,
 }: Props) {
   const lineById = new Map(lines.map((l) => [l.id, l]));
@@ -117,6 +122,7 @@ export function CalcEstimateTable({
     onSetLineOwners,
     onSetLineAmount,
     onSetLineCost,
+    onSetLineSub,
     onResetLine,
   };
 
@@ -158,7 +164,7 @@ export function CalcEstimateTable({
           {...lineHandlers}
         />
         <TableColumns tableId="calc.estimate" className="calc-estimate-table data-table-shell">
-          <table className="data-table data-table--editable quote-estimate-table w-full min-w-[1020px] table-fixed text-xs">
+          <table className="data-table data-table--editable quote-estimate-table w-full min-w-[1100px] table-fixed text-xs">
             <colgroup>
               <col />
               <col className="w-14" />
@@ -166,7 +172,7 @@ export function CalcEstimateTable({
               <col className="w-24" />
               <col className="w-14" />
               <col className="w-24" />
-              <col className="w-56" />
+              <col className="w-80" />
               <col className="w-24" />
               <col className="w-24" />
             </colgroup>

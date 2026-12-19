@@ -2,7 +2,8 @@ import { CalculationEditor } from "@/components/CalculationEditor";
 import type { CalcTabId } from "@/components/CalcTabs";
 
 function initialCalcTab(tab: string | undefined): CalcTabId {
-  if (tab === "staff" || tab === "stats" || tab === "estimate") return tab;
+  if (tab === "staff" || tab === "stats" || tab === "estimate" || tab === "expenses")
+    return tab;
   return "estimate";
 }
 

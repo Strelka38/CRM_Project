@@ -28,6 +28,7 @@ import {
   canSeeAssignmentPay,
   requireWorkloadStats,
 } from "@/lib/session";
+import { withQuoteSchema } from "@/lib/ensure-schema";
 
 function shiftBucket(quote: {
   lifecycle: string;
@@ -62,7 +63,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const [quotes, users, assignments] = await Promise.all([
+    const [quotes, users, assignments] = await withQuoteSchema(() => Promise.all([
       prisma.quote.findMany({
         where: {
           ...dateFilter,
@@ -109,6 +110,7 @@ export async function GET(req: NextRequest) {
           },
           calcShares: true,
           calcLineOverrides: true,
+          calcLineSubAllocations: true,
           extraExpenses: { orderBy: { sortOrder: "asc" } },
         },
       }),
@@ -155,7 +157,7 @@ export async function GET(req: NextRequest) {
         },
         orderBy: { quote: { eventDate: "desc" } },
       }),
-    ]);
+    ]));
 
     const companyAgg = new Map<
       CatalogOwnerValue,
@@ -229,6 +231,7 @@ export async function GET(req: NextRequest) {
       const lines = buildCalcLines(
         blocksInActiveZones(q.zones, q.blocks),
         q.calcLineOverrides,
+        q.calcLineSubAllocations,
       );
       const companyCalc = computeQuoteCalculation({
         cashless: q.cashless,

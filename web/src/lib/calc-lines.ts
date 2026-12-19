@@ -37,6 +37,13 @@ type OverrideLike = {
   amountDiakom: number;
   amountNeEvent: number;
   costOverride?: number | null;
+  toSub?: boolean | null;
+};
+
+export type AllocationLike = {
+  blockId: string;
+  subcontractorId: string;
+  amount: number;
 };
 
 export function ownersOnBudgetLine(
@@ -60,11 +67,19 @@ export function catalogOwnersForBlock(b: BlockLike): CatalogOwnerValue[] {
 export function buildCalcLines(
   blocks: BlockLike[],
   overrides: OverrideLike[] = [],
+  allocations: AllocationLike[] = [],
 ): LineOwnerInput[] {
   const byBlock = new Map(overrides.map((o) => [o.blockId, o]));
+  const allocByBlock = new Map<string, AllocationLike[]>();
+  for (const row of allocations) {
+    const list = allocByBlock.get(row.blockId) ?? [];
+    list.push(row);
+    allocByBlock.set(row.blockId, list);
+  }
   return blocks.map((b) => {
     const catalogOwners = catalogOwnersForBlock(b);
     const ov = b.id ? byBlock.get(b.id) : undefined;
+    const lineAlloc = b.id ? allocByBlock.get(b.id) ?? [] : [];
     let override: LineCalcOverride | null = null;
     if (ov) {
       override = {
@@ -74,6 +89,20 @@ export function buildCalcLines(
         amounts: amountsFromOverride(ov),
         costOverride:
           ov.costOverride == null ? null : Number(ov.costOverride),
+        toSub: Boolean(ov.toSub),
+        subAllocations: lineAlloc.map((row) => ({
+          subcontractorId: row.subcontractorId,
+          amount: Math.max(0, Number(row.amount) || 0),
+        })),
+      };
+    } else if (lineAlloc.length > 0) {
+      override = {
+        ...defaultLineOverride(catalogOwners, 0),
+        toSub: false,
+        subAllocations: lineAlloc.map((row) => ({
+          subcontractorId: row.subcontractorId,
+          amount: Math.max(0, Number(row.amount) || 0),
+        })),
       };
     }
     const unitCost =
@@ -114,5 +143,7 @@ export function defaultLineOverride(
     owners,
     amounts,
     costOverride: null,
+    toSub: false,
+    subAllocations: [],
   };
 }

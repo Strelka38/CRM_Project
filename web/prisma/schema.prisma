@@ -842,6 +842,7 @@ model Quote {
   extraExpenses      QuoteExtraExpense[]
   ownerTimesheets    QuoteOwnerTimesheet[]
   calcLineOverrides  QuoteCalcLineOverride[]
+  calcLineSubAllocations QuoteCalcLineSubAllocation[]
   snapshots          QuoteSnapshot[]
   auditEvents        QuoteAuditEvent[]
   specRevisions      SpecRevision[]
@@ -897,6 +898,8 @@ model QuoteCalcLineOverride {
   amountNeEvent    Float    @default(0)
   /// Себестоимость строки в калькуляции (абсолют). Null = каталог / дефолт (услуга 0).
   costOverride     Float?
+  /// Позиция отмечена как субподряд: расход распределяется по справочнику.
+  toSub            Boolean  @default(false)
   /// Монтажные по факту калькуляции (отдельно от суммы позиции)
   montageAmount    Float    @default(0)
   createdAt    DateTime     @default(now())
@@ -905,6 +908,40 @@ model QuoteCalcLineOverride {
   @@unique([quoteId, blockId])
   @@index([quoteId])
   @@index([blockId])
+}
+
+/// Справочник субподрядчиков. Архив вместо удаления, если есть распределения.
+model Subcontractor {
+  id        String   @id @default(cuid())
+  name      String
+  contact   String   @default("")
+  phone     String   @default("")
+  comment   String   @default("")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  allocations QuoteCalcLineSubAllocation[]
+
+  @@index([name])
+  @@index([active])
+}
+
+/// Фактический расход позиции, разложенный по субподрядчикам.
+model QuoteCalcLineSubAllocation {
+  id              String        @id @default(cuid())
+  quoteId         String
+  quote           Quote         @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  blockId         String
+  subcontractorId String
+  subcontractor   Subcontractor @relation(fields: [subcontractorId], references: [id], onDelete: Restrict)
+  amount          Float         @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([quoteId, blockId, subcontractorId])
+  @@index([quoteId])
+  @@index([blockId])
+  @@index([subcontractorId])
 }
 
 /// Доп. расходы проекта (транспорт, питание и т.п.)

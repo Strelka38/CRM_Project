@@ -48,8 +48,16 @@ export type QuoteImportContext = {
   specialtyIds: IdMap;
   venueIds: IdMap;
   clientIds: IdMap;
+  subcontractorIds?: IdMap;
   writes: { created: number; updated: number };
 };
+
+/** Полный бэкап уже импортировал справочник — повторно не считаем и не пишем. */
+export function reuseBackupSubcontractors(
+  existingMap: IdMap | undefined,
+): existingMap is IdMap {
+  return existingMap != null;
+}
 
 const BLOCK_TYPES: BlockType[] = ["SECTION", "ITEM", "NOTE", "KIT_HEADER"];
 const DAY_MODES: DayMode[] = ["HALF_EXTRA", "FULL_DAYS", "FIXED1", "FIXED2"];
@@ -335,7 +343,9 @@ export function emptyQuotePackTables(): QuotePackTables {
     quoteBlocks: [],
     quoteAssignments: [],
     quoteCalcShares: [],
+    subcontractors: [],
     quoteCalcLineOverrides: [],
+    quoteCalcLineSubAllocations: [],
     quoteExtraExpenses: [],
     specOverrides: [],
     specExtras: [],
@@ -393,7 +403,9 @@ export async function collectQuoteTables(): Promise<QuotePackTables> {
     quoteBlocks,
     quoteAssignments,
     quoteCalcShares,
+    subcontractors,
     quoteCalcLineOverrides,
+    quoteCalcLineSubAllocations,
     quoteExtraExpenses,
     specOverrides,
     specExtras,
@@ -422,7 +434,9 @@ export async function collectQuoteTables(): Promise<QuotePackTables> {
       },
     }),
     prisma.quoteCalcShare.findMany(),
+    prisma.subcontractor.findMany({ orderBy: { name: "asc" } }),
     prisma.quoteCalcLineOverride.findMany(),
+    prisma.quoteCalcLineSubAllocation.findMany(),
     prisma.quoteExtraExpense.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.specOverride.findMany(),
     prisma.specExtraBlock.findMany({ orderBy: { sortOrder: "asc" } }),
@@ -450,7 +464,9 @@ export async function collectQuoteTables(): Promise<QuotePackTables> {
       quoteBlocks,
       quoteAssignments: quoteAssignmentsNamed,
       quoteCalcShares,
+      subcontractors,
       quoteCalcLineOverrides,
+      quoteCalcLineSubAllocations,
       quoteExtraExpenses,
       specOverrides,
       specExtras,
@@ -480,6 +496,7 @@ async function clearQuoteBody(
   await tx.quoteBlock.deleteMany({ where: { quoteId } });
   await tx.quoteCalcShare.deleteMany({ where: { quoteId } });
   await tx.quoteCalcLineOverride.deleteMany({ where: { quoteId } });
+  await tx.quoteCalcLineSubAllocation.deleteMany({ where: { quoteId } });
   await tx.quoteExtraExpense.deleteMany({ where: { quoteId } });
   await tx.specOverride.deleteMany({ where: { quoteId } });
   await tx.specExtraBlock.deleteMany({ where: { quoteId } });
@@ -819,11 +836,96 @@ async function importQuoteCalcLineOverrides(
         amountDiakom: num(rec.amountDiakom, 0),
         amountNeEvent: num(rec.amountNeEvent, 0),
         costOverride: optNum(rec.costOverride),
+        toSub: bool(rec.toSub, false),
         montageAmount: num(rec.montageAmount, 0),
         createdAt: asDate(rec.createdAt),
       },
     });
     counts.quoteCalcLineOverrides += 1;
+  }
+}
+
+async function importPackSubcontractors(
+  tx: Prisma.TransactionClient,
+  raw: unknown[],
+  existingMap: IdMap | undefined,
+  counts: DatabaseBackupCounts,
+  warnings: string[],
+): Promise<IdMap> {
+  const map: IdMap = existingMap ? new Map(existingMap) : new Map();
+  for (const rec of rowsOf(raw)) {
+    const id = requireId(rec);
+    const name = str(rec.name).trim();
+    if (!id || !name) {
+      warnings.push("Пропущен субподрядчик без id или названия");
+      continue;
+    }
+    if (map.has(id)) {
+      continue;
+    }
+    const data = {
+      name,
+      contact: str(rec.contact),
+      phone: str(rec.phone),
+      comment: str(rec.comment),
+      active: bool(rec.active, true),
+    };
+    const byId = await tx.subcontractor.findUnique({ where: { id } });
+    const byName = byId
+      ? null
+      : await tx.subcontractor.findFirst({
+          where: { name: { equals: name, mode: "insensitive" } },
+        });
+    const target = byId ?? byName;
+    if (target) {
+      map.set(id, target.id);
+      await tx.subcontractor.update({ where: { id: target.id }, data });
+    } else {
+      await tx.subcontractor.create({
+        data: { id, ...data, createdAt: asDate(rec.createdAt) },
+      });
+      map.set(id, id);
+    }
+    counts.subcontractors += 1;
+  }
+  return map;
+}
+
+async function importQuoteCalcLineSubAllocations(
+  tx: Prisma.TransactionClient,
+  raw: unknown[],
+  quoteIds: IdMap,
+  subcontractorIds: IdMap,
+  counts: DatabaseBackupCounts,
+  warnings: string[],
+) {
+  for (const rec of rowsOf(raw)) {
+    const id = requireId(rec);
+    const quoteId = mapped(quoteIds, str(rec.quoteId));
+    const blockId = str(rec.blockId).trim();
+    const dumpSubId = str(rec.subcontractorId).trim();
+    const subcontractorId =
+      mapped(subcontractorIds, dumpSubId) ??
+      (dumpSubId
+        ? (await tx.subcontractor.findUnique({ where: { id: dumpSubId } }))?.id ??
+          null
+        : null);
+    if (!id || !quoteId || !blockId || !subcontractorId) {
+      warnings.push("Пропущено распределение расхода субподряда");
+      continue;
+    }
+    const amount = Math.max(0, num(rec.amount, 0));
+    await tx.quoteCalcLineSubAllocation.create({
+      data: {
+        id,
+        quoteId,
+        blockId,
+        subcontractorId,
+        amount,
+        createdAt: asDate(rec.createdAt),
+      },
+    });
+    counts.quoteCalcLineSubAllocations += 1;
   }
 }
 
@@ -1046,10 +1148,27 @@ export async function applyQuoteTables(
     counts,
     warnings,
   );
+  const packSubcontractorIds = reuseBackupSubcontractors(ctx.subcontractorIds)
+    ? ctx.subcontractorIds
+    : await importPackSubcontractors(
+        tx,
+        rowsOf(tables.subcontractors),
+        undefined,
+        counts,
+        warnings,
+      );
   await importQuoteCalcLineOverrides(
     tx,
     rowsOf(tables.quoteCalcLineOverrides),
     quoteIds,
+    counts,
+    warnings,
+  );
+  await importQuoteCalcLineSubAllocations(
+    tx,
+    rowsOf(tables.quoteCalcLineSubAllocations),
+    quoteIds,
+    packSubcontractorIds,
     counts,
     warnings,
   );

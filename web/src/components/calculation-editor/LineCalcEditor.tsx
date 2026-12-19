@@ -20,6 +20,7 @@ type Handlers = {
     value: number,
   ) => void;
   onSetLineCost: (id: string, value: number | null) => void;
+  onSetLineSub: (id: string, toSub: boolean) => void;
   onResetLine: (id: string) => void;
 };
 
@@ -48,13 +49,18 @@ function LineSplitControls({
   onSetLineMode,
   onSetLineOwners,
   onSetLineAmount,
+  onSetLineSub,
   onResetLine,
 }: {
   line: CalcEstimateLine;
   sheet: boolean;
 } & Pick<
   Handlers,
-  "onSetLineMode" | "onSetLineOwners" | "onSetLineAmount" | "onResetLine"
+  | "onSetLineMode"
+  | "onSetLineOwners"
+  | "onSetLineAmount"
+  | "onSetLineSub"
+  | "onResetLine"
 >) {
   const { amountSum, amountDiff } = lineFacts(line);
   const showReset = line.ownersCustom || line.mode === "AMOUNT";
@@ -63,7 +69,7 @@ function LineSplitControls({
     <div
       className={cn(
         "flex min-w-0 gap-1",
-        sheet ? "flex-col items-stretch gap-3" : "flex-wrap items-center",
+        sheet ? "flex-col items-stretch gap-3" : "flex-nowrap items-center",
       )}
     >
       <div
@@ -132,6 +138,21 @@ function LineSplitControls({
           </p>
         </div>
       )}
+      <button
+        type="button"
+        aria-pressed={Boolean(line.toSub)}
+        title="Субподряд: расход позиции на вкладке «Расходы»"
+        className={cn(
+          "shrink-0 rounded border font-medium uppercase tracking-wide",
+          sheet ? "tap-target px-1.5 text-sm" : "px-1 py-0.5 text-caption",
+          line.toSub
+            ? "border-[var(--solid)] bg-[var(--solid)] text-[var(--on-solid)]"
+            : "border-[var(--line)] bg-[var(--panel)] text-[var(--ink)] hover:bg-[var(--header-hover)]",
+        )}
+        onClick={() => onSetLineSub(line.id, !line.toSub)}
+      >
+        Суб.
+      </button>
       {showReset ? (
         <button
           type="button"
@@ -158,12 +179,23 @@ function LineCostControl({
   onSetLineCost: Handlers["onSetLineCost"];
 }) {
   const { cost, passthrough } = lineFacts(line);
+  const locked = Boolean(
+    line.toSub &&
+      (line.subAllocations ?? []).some((row) => String(row.subcontractorId || "").trim()),
+  );
   return (
     <>
       <DraftNumberInput
         aria-label="Закуп"
         min={0}
-        title={passthrough ? "Без закупа вся сумма в расход" : undefined}
+        disabled={locked}
+        title={
+          locked
+            ? "Закуп = сумма расхода на вкладке «Расходы»"
+            : passthrough
+              ? "Без закупа вся сумма в расход"
+              : undefined
+        }
         className={
           sheet ? "mt-1 w-full text-right" : "w-full min-w-0 py-0.5 text-right"
         }

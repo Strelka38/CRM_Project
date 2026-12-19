@@ -70,6 +70,7 @@ const settlement = computeQuoteSettlement({
     },
   ],
   calcLineOverrides: [],
+  calcLineSubAllocations: [],
   extraExpenses: [
     {
       name: "Расход NE",

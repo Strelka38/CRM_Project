@@ -1,4 +1,8 @@
 import { staffAssignmentTotal } from "@/lib/calc-labor";
+import {
+  assignedAllocationSum,
+  hasAssignedAllocations,
+} from "@/lib/calc-subcontract";
 import type { LineAmountSplit } from "@/lib/quote-calculation";
 import { rentabilityRatio } from "@/lib/rentability";
 import type {
@@ -12,9 +16,15 @@ import type {
 
 const nonNegative = (value: unknown) => Math.max(0, Number(value) || 0);
 
-/** Закуп строки: свой override или из каталога. */
-export function lineCost(l: Pick<LineRow, "costOverride" | "costTotal">): number {
-  return l.costOverride != null ? l.costOverride : l.costTotal;
+/** Закуп строки: распределение Суб., свой override или обычный закуп без флага. */
+export function lineCost(
+  l: Pick<LineRow, "costOverride" | "costTotal" | "toSub" | "subAllocations" | "regularCostTotal">,
+): number {
+  if (l.toSub && hasAssignedAllocations(l.subAllocations)) {
+    return assignedAllocationSum(l.subAllocations);
+  }
+  if (l.costOverride != null) return l.costOverride;
+  return l.regularCostTotal ?? l.costTotal;
 }
 
 /** Сумма рублей, уже разложенная по фирмам. */

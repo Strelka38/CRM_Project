@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { CatalogOwnerValue } from "@/lib/catalog-owner";
 import { exportCalculationExcel } from "@/lib/export/calc-excel";
 import { CalcEstimateTable } from "@/components/CalcEstimateTable";
@@ -18,6 +18,7 @@ import { CalcExtraExpenses } from "@/components/calculation-editor/CalcExtraExpe
 import { CalcFreelancers } from "@/components/calculation-editor/CalcFreelancers";
 import { CalcStaffStatsTable } from "@/components/calculation-editor/CalcStaffStatsTable";
 import { CalcStaffTab } from "@/components/calculation-editor/CalcStaffTab";
+import { CalcSubcontractLines } from "@/components/calculation-editor/CalcSubcontractLines";
 import { CalcSummaryStats } from "@/components/calculation-editor/CalcSummaryStats";
 import { buildExcelPayload } from "@/components/calculation-editor/excel";
 import { IconBack, IconExcel } from "@/components/calculation-editor/icons";
@@ -36,15 +37,21 @@ import {
   withLineCost,
   withLineMode,
   withLineOwners,
+  withLineAllocations,
   withLineReset,
+  withLineSub,
   withShare,
 } from "@/components/calculation-editor/rows";
+import { sharesForSave } from "@/components/calculation-editor/payload";
 import {
   displayTotals,
   linesCogsTotal,
   localStaffTotals,
 } from "@/components/calculation-editor/totals";
-import type { ExpenseRow } from "@/components/calculation-editor/types";
+import type {
+  ExpenseRow,
+  SubcontractorOption,
+} from "@/components/calculation-editor/types";
 import { useCalcCsv } from "@/components/calculation-editor/use-calc-csv";
 import { useCalcTab } from "@/components/calculation-editor/use-calc-tab";
 import { useCalculation } from "@/components/calculation-editor/use-calculation";
@@ -89,7 +96,22 @@ export function CalculationEditor({
   const [refreshNote, setRefreshNote] = useState("");
   const [exporting, setExporting] = useState(false);
   const [openReportId, setOpenReportId] = useState<string | null>(null);
+  const [subcontractors, setSubcontractors] = useState<SubcontractorOption[]>(
+    [],
+  );
   const back = useReturnTo({ href: "/calculations", label: "К списку" });
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/subcontractors?active=0").then(async (res) => {
+      if (!res.ok || cancelled) return;
+      const rows = (await res.json()) as SubcontractorOption[];
+      if (!cancelled && Array.isArray(rows)) setSubcontractors(rows);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const shareSum = useMemo(
     () => shares.reduce((s, x) => s + (Number(x.percent) || 0), 0),
@@ -147,6 +169,10 @@ export function CalculationEditor({
     staff: staffTotals,
     linesCogs,
   });
+
+  function saveExpenses() {
+    void save({ lines, expenses });
+  }
 
   async function refreshFromQuote() {
     setRefreshing(true);
@@ -287,6 +313,9 @@ export function CalculationEditor({
             onSetLineCost={(id, value) =>
               setLines((prev) => withLineCost(prev, id, value))
             }
+            onSetLineSub={(id, toSub) =>
+              setLines((prev) => withLineSub(prev, id, toSub))
+            }
             onResetLine={(id) => setLines((prev) => withLineReset(prev, id))}
           />
         </div>
@@ -332,6 +361,22 @@ export function CalculationEditor({
 
       {tab === "stats" ? (
         <div className="space-y-6 pt-4">
+          <CalcCompanyShares
+            shares={shares}
+            sharesCustom={sharesCustom}
+            shareSum={shareSum}
+            breakdown={calc.breakdown}
+            saving={savesLocked}
+            onEnableCustom={enableCustomShares}
+            onResetAuto={resetAutoShares}
+            onSave={() => void save(sharesForSave(sharesCustom, shares))}
+            onShareChange={updateShare}
+          />
+        </div>
+      ) : null}
+
+      {tab === "expenses" ? (
+        <div className="space-y-6 pt-4">
           <div className="flex items-center justify-end">
             <DirectoryCsvMenu
               busy={csvBusy}
@@ -342,13 +387,33 @@ export function CalculationEditor({
             <p className="-mt-4 text-xs text-[var(--muted)]">{csvMessage}</p>
           ) : null}
 
-          {agencyInfo ? (
-            <CalcAgencyCard agency={agencyInfo} managerName={data.owner.name} />
-          ) : null}
-
-          <CalcStaffStatsTable assignments={assignments} staffTotals={staffTotals} />
+          <CalcSubcontractLines
+            lines={lines}
+            subcontractors={subcontractors}
+            saving={savesLocked}
+            onChangeAllocations={(id, allocations) =>
+              setLines((prev) => withLineAllocations(prev, id, allocations))
+            }
+            onAddSubcontractor={async (input) => {
+              const res = await fetch("/api/subcontractors", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(input),
+              });
+              if (!res.ok) return null;
+              const created = (await res.json()) as SubcontractorOption;
+              setSubcontractors((prev) =>
+                [...prev, created].sort((a, b) =>
+                  a.name.localeCompare(b.name, "ru"),
+                ),
+              );
+              return created;
+            }}
+            onSave={saveExpenses}
+          />
 
           <CalcCompanyShares
+            variant="expenses"
             shares={shares}
             sharesCustom={sharesCustom}
             shareSum={shareSum}
@@ -356,9 +421,15 @@ export function CalculationEditor({
             saving={savesLocked}
             onEnableCustom={enableCustomShares}
             onResetAuto={resetAutoShares}
-            onSave={() => void save()}
+            onSave={() => void save(sharesForSave(sharesCustom, shares))}
             onShareChange={updateShare}
           />
+
+          {agencyInfo ? (
+            <CalcAgencyCard agency={agencyInfo} managerName={data.owner.name} />
+          ) : null}
+
+          <CalcStaffStatsTable assignments={assignments} staffTotals={staffTotals} />
 
           <CalcFreelancers items={data.autoExpenses ?? []} />
 
@@ -373,7 +444,7 @@ export function CalculationEditor({
             onRemove={(idx) =>
               setExpenses((prev) => prev.filter((_, i) => i !== idx))
             }
-            onSave={() => void save()}
+            onSave={saveExpenses}
           />
         </div>
       ) : null}

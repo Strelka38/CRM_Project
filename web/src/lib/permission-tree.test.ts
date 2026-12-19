@@ -66,6 +66,7 @@ assert.equal(
     "section.legalEntities": { BRIGADIER: false },
     "section.venues": { BRIGADIER: false },
     "section.freelancers": { BRIGADIER: false },
+    "section.subcontractors": { BRIGADIER: false },
     "section.users": { BRIGADIER: false },
     "section.rates": { BRIGADIER: false },
   }),
@@ -84,6 +85,21 @@ assert.equal(
 assert.equal(navPathBlocked("/calculations", "BRIGADIER", grantedCalc), false);
 assert.equal(navPathBlocked("/calculations", "EMPLOYEE", {}), true);
 assert.equal(navPathBlocked("/calculations", "MANAGER", {}), false);
+assert.equal(sectionNodeForPath("/subcontractors")?.id, "section.subcontractors");
+assert.equal(navPathBlocked("/subcontractors", "EMPLOYEE", {}), true);
+assert.equal(navPathBlocked("/subcontractors", "MANAGER", {}), false);
+assert.equal(
+  navPathBlocked("/subcontractors", "MANAGER", {
+    "section.subcontractors": { MANAGER: false },
+  }),
+  true,
+);
+assert.equal(
+  navPathBlocked("/calculations", "MANAGER", {
+    "section.subcontractors": { MANAGER: false },
+  }),
+  false,
+);
 
 assert.equal(sectionNodeForPath("/quotes")?.id, "section.quotes");
 assert.equal(sectionNodeForPath("/quotes/abc"), null);

@@ -153,6 +153,22 @@ export async function requireEventAttachmentEditor() {
   );
 }
 
+/** Справочник субподрядчиков: раздел базы по политике навигации. */
+export async function requireSubcontractorDirectoryAccess() {
+  return requireSection("section.subcontractors");
+}
+
+/** Выбор в калькуляции: раздел базы или доступ к калькуляциям. */
+export async function requireSubcontractorPickerAccess() {
+  try {
+    return await requireSubcontractorDirectoryAccess();
+  } catch (error) {
+    if (!(error instanceof Response) || error.status !== 403) throw error;
+    const { session } = await requireCalculationsAccess();
+    return session;
+  }
+}
+
 /** Database section APIs: manager or brigadier. */
 export async function requireDatabaseAccess() {
   const session = await requireSession();

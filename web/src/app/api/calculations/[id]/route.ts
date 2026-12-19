@@ -10,6 +10,12 @@ import {
 } from "@/lib/calc-labor";
 import { buildCalcLines, defaultLineOverride, ownersOnBudgetLine } from "@/lib/calc-lines";
 import { resolveLineEconomics } from "@/lib/calc-line-cost";
+import {
+  assertKnownSubcontractors,
+  parseSubAllocations,
+  previouslyAssignedOnBlock,
+  resolveLineCostWithSub,
+} from "@/lib/calc-subcontract";
 import { calculationSheetBlock, blocksInActiveZones } from "@/lib/quote-calc";
 import { blockItemKind } from "@/lib/quote-defaults";
 import {
@@ -44,6 +50,15 @@ const lineOverrideSchema = z.object({
   owners: z.array(companyEnum),
   amounts: amountsZod,
   costOverride: z.number().min(0).nullable().optional(),
+  toSub: z.boolean().optional(),
+  subAllocations: z
+    .array(
+      z.object({
+        subcontractorId: z.string().min(1),
+        amount: z.number().min(0),
+      }),
+    )
+    .optional(),
 });
 
 const patchSchema = z.object({
@@ -130,6 +145,7 @@ async function loadQuote(id: string) {
       calcShares: { orderBy: { company: "asc" } },
       extraExpenses: { orderBy: { sortOrder: "asc" } },
       calcLineOverrides: true,
+      calcLineSubAllocations: true,
       assignments: {
         include: {
           specialty: { select: { id: true, name: true } },
@@ -157,7 +173,11 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
   const activeBlocks = blocksInActiveZones(quote.zones, quote.blocks);
   // Слоты без зоны — на всё мероприятие. Слот только выключенной зоны не считаем.
   const activeAssignments = blocksInActiveZones(quote.zones, quote.assignments);
-  const lines = buildCalcLines(activeBlocks, quote.calcLineOverrides);
+  const lines = buildCalcLines(
+    activeBlocks,
+    quote.calcLineOverrides,
+    quote.calcLineSubAllocations,
+  );
   const freelancerExpenses = buildFreelancerExpenseInputs(activeAssignments);
   const extraMapped = quote.extraExpenses.map((e) => ({
     ...e,
@@ -234,13 +254,23 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
       const owners = effective.ownersCustom
         ? effective.owners
         : catalogOwners;
-      const eco = resolveLineEconomics({
+      const regular = resolveLineEconomics({
         clientTotal: lineTotal,
         qty: block.qty,
         itemKind: block.itemKind,
         name: block.name || block.title || kitName,
         catalogUnitCost: line.unitCost,
         costOverride: effective.costOverride,
+      });
+      const eco = resolveLineCostWithSub({
+        clientTotal: lineTotal,
+        qty: block.qty,
+        itemKind: block.itemKind,
+        name: block.name || block.title || kitName,
+        catalogUnitCost: line.unitCost,
+        costOverride: effective.costOverride,
+        toSub: stored?.toSub ?? effective.toSub,
+        allocations: effective.subAllocations,
       });
 
       return {
@@ -255,6 +285,12 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
         costSource: eco.costSource,
         costOverride:
           stored?.costOverride == null ? null : Number(stored.costOverride),
+        regularCostTotal: Math.round(regular.cost),
+        toSub: Boolean(stored?.toSub),
+        subAllocations: (effective.subAllocations ?? []).map((row) => ({
+          subcontractorId: row.subcontractorId,
+          amount: Math.max(0, Number(row.amount) || 0),
+        })),
         catalogOwners,
         owners,
         ownersCustom: effective.ownersCustom,
@@ -274,6 +310,9 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
     margin: number;
     costSource: string;
     costOverride: number | null;
+    regularCostTotal: number;
+    toSub: boolean;
+    subAllocations: Array<{ subcontractorId: string; amount: number }>;
     catalogOwners: CatalogOwnerValue[];
     owners: CatalogOwnerValue[];
     ownersCustom: boolean;
@@ -486,32 +525,82 @@ export async function PATCH(
     await assertCalculationInScope(id, firmScope);
     const body = patchSchema.parse(await req.json());
 
-    const existing = await prisma.quote.findUnique({
-      where: { id },
-      include: {
-        zones: true,
-        blocks: {
-          include: {
-            catalogItem: { select: { owners: true, costPrice: true, itemKind: true } },
-            kit: {
-              select: {
-                components: {
-                  select: { catalogItem: { select: { owners: true } } },
+    const existing = await withQuoteSchema(() =>
+      prisma.quote.findUnique({
+        where: { id },
+        include: {
+          zones: true,
+          blocks: {
+            include: {
+              catalogItem: { select: { owners: true, costPrice: true, itemKind: true } },
+              kit: {
+                select: {
+                  components: {
+                    select: { catalogItem: { select: { owners: true } } },
+                  },
                 },
               },
             },
           },
+          calcShares: true,
+          calcLineOverrides: true,
+          calcLineSubAllocations: true,
         },
-        calcShares: true,
-        calcLineOverrides: true,
-      },
-    });
+      }),
+    );
     if (!existing) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
     const activeBlocks = blocksInActiveZones(existing.zones, existing.blocks);
     const activeBlockIds = new Set(activeBlocks.map((b) => b.id));
+
+    if (body.lineOverrides) {
+      const incomingIds = new Set<string>();
+      for (const row of body.lineOverrides) {
+        if (!activeBlockIds.has(row.blockId)) continue;
+        if (row.subAllocations) {
+          const parsed = parseSubAllocations(row.subAllocations);
+          if (!parsed.ok) {
+            return NextResponse.json({ error: parsed.error }, { status: 400 });
+          }
+          for (const alloc of parsed.allocations) {
+            incomingIds.add(alloc.subcontractorId);
+          }
+        }
+      }
+      if (incomingIds.size > 0) {
+        const found = await withQuoteSchema(() =>
+          prisma.subcontractor.findMany({
+            where: { id: { in: [...incomingIds] } },
+            select: { id: true, active: true },
+          }),
+        );
+        const knownIds = new Set(found.map((row) => row.id));
+        const activeIds = new Set(
+          found.filter((row) => row.active).map((row) => row.id),
+        );
+        for (const row of body.lineOverrides) {
+          if (!row.subAllocations) continue;
+          const parsed = parseSubAllocations(row.subAllocations);
+          if (!parsed.ok) {
+            return NextResponse.json({ error: parsed.error }, { status: 400 });
+          }
+          const err = assertKnownSubcontractors(
+            parsed.allocations,
+            knownIds,
+            previouslyAssignedOnBlock(
+              existing.calcLineSubAllocations,
+              row.blockId,
+            ),
+            activeIds,
+          );
+          if (err) {
+            return NextResponse.json({ error: err }, { status: 400 });
+          }
+        }
+      }
+    }
 
     // Ревизия калькуляции и замена долей, расходов, overrides и оплаты смен —
     // одна транзакция. Несовпадение базы — 409, дочерние строки не пишутся.
@@ -547,6 +636,7 @@ export async function PATCH(
           const lines = buildCalcLines(
             activeBlocks,
             existing.calcLineOverrides,
+            existing.calcLineSubAllocations,
           );
           const auto = computeQuoteCalculation({
             cashless: false,
@@ -625,6 +715,9 @@ export async function PATCH(
         const valid = body.lineOverrides.filter((o) =>
           activeBlockIds.has(o.blockId),
         );
+        const storedByBlock = new Map(
+          existing.calcLineOverrides.map((o) => [o.blockId, o]),
+        );
         const preserved = existing.calcLineOverrides.filter(
           (o) => !activeBlockIds.has(o.blockId),
         );
@@ -639,23 +732,51 @@ export async function PATCH(
           amountDiakom: o.amountDiakom,
           amountNeEvent: o.amountNeEvent,
           costOverride: o.costOverride,
+          toSub: o.toSub,
         }));
-        const incoming = valid.map((o) => ({
-          quoteId: id,
-          blockId: o.blockId,
-          mode: o.mode,
-          ownersCustom: o.ownersCustom,
-          owners: o.owners,
-          amountShowMaster: o.amounts.SHOW_MASTER,
-          amountDiakom: o.amounts.DIAKOM,
-          amountNeEvent: o.amounts.NE_EVENT,
-          costOverride:
-            o.costOverride == null ? null : Math.max(0, o.costOverride),
-        }));
+        const incoming = valid.map((o) => {
+          const stored = storedByBlock.get(o.blockId);
+          return {
+            quoteId: id,
+            blockId: o.blockId,
+            mode: o.mode,
+            ownersCustom: o.ownersCustom,
+            owners: o.owners,
+            amountShowMaster: o.amounts.SHOW_MASTER,
+            amountDiakom: o.amounts.DIAKOM,
+            amountNeEvent: o.amounts.NE_EVENT,
+            costOverride:
+              o.costOverride == null ? null : Math.max(0, o.costOverride),
+            toSub: o.toSub ?? stored?.toSub ?? false,
+          };
+        });
         if (kept.length + incoming.length > 0) {
           await tx.quoteCalcLineOverride.createMany({
             data: [...kept, ...incoming],
           });
+        }
+
+        const replaceAllocBlocks = valid
+          .filter((o) => o.subAllocations !== undefined)
+          .map((o) => o.blockId);
+        if (replaceAllocBlocks.length > 0) {
+          await tx.quoteCalcLineSubAllocation.deleteMany({
+            where: { quoteId: id, blockId: { in: replaceAllocBlocks } },
+          });
+          const allocRows = valid.flatMap((o) => {
+            if (o.subAllocations === undefined) return [];
+            const parsed = parseSubAllocations(o.subAllocations);
+            if (!parsed.ok) return [];
+            return parsed.allocations.map((alloc) => ({
+              quoteId: id,
+              blockId: o.blockId,
+              subcontractorId: alloc.subcontractorId,
+              amount: alloc.amount,
+            }));
+          });
+          if (allocRows.length > 0) {
+            await tx.quoteCalcLineSubAllocation.createMany({ data: allocRows });
+          }
         }
       }
 
@@ -705,7 +826,7 @@ export async function PATCH(
       );
     }
 
-    const quote = await loadQuote(id);
+    const quote = await withQuoteSchema(() => loadQuote(id));
     return NextResponse.json(serialize(quote!));
   } catch (e) {
     if (e instanceof Response) return e;

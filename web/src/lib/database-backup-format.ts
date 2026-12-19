@@ -1,5 +1,5 @@
 export const DATABASE_BACKUP_KIND = "baikal-crm-database";
-export const DATABASE_BACKUP_VERSION = 5;
+export const DATABASE_BACKUP_VERSION = 6;
 
 export const QUOTE_PACK_KIND = "baikal-crm-quotes";
 export const QUOTE_PACK_VERSION = 1;
@@ -10,7 +10,9 @@ export const QUOTE_PACK_TABLES = [
   "quoteBlocks",
   "quoteAssignments",
   "quoteCalcShares",
+  "subcontractors",
   "quoteCalcLineOverrides",
+  "quoteCalcLineSubAllocations",
   "quoteExtraExpenses",
   "specOverrides",
   "specExtras",
@@ -35,6 +37,7 @@ export type DatabaseBackupTables = {
   clientLegalEntities: unknown[];
   freelancers: unknown[];
   freelancerSpecialties: unknown[];
+  subcontractors: unknown[];
   venues: unknown[];
   venuePhotos: unknown[];
   vehicles: unknown[];
@@ -49,6 +52,7 @@ export type DatabaseBackupTables = {
   quoteAssignments: unknown[];
   quoteCalcShares: unknown[];
   quoteCalcLineOverrides: unknown[];
+  quoteCalcLineSubAllocations: unknown[];
   quoteExtraExpenses: unknown[];
   specOverrides: unknown[];
   specExtras: unknown[];
@@ -92,6 +96,7 @@ export function emptyBackupCounts(): DatabaseBackupCounts {
     clientLegalEntities: 0,
     freelancers: 0,
     freelancerSpecialties: 0,
+    subcontractors: 0,
     venues: 0,
     venuePhotos: 0,
     vehicles: 0,
@@ -106,6 +111,7 @@ export function emptyBackupCounts(): DatabaseBackupCounts {
     quoteAssignments: 0,
     quoteCalcShares: 0,
     quoteCalcLineOverrides: 0,
+    quoteCalcLineSubAllocations: 0,
     quoteExtraExpenses: 0,
     specOverrides: 0,
     specExtras: 0,

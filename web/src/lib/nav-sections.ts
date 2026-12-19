@@ -98,6 +98,12 @@ export const NAV_SECTIONS: NavSection[] = [
     access: "database",
   },
   {
+    href: "/subcontractors",
+    label: "Субподрядчики",
+    group: "database",
+    access: "database",
+  },
+  {
     href: "/users",
     label: "Пользователи",
     group: "database",

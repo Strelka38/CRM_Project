@@ -286,6 +286,7 @@ export function parseDatabaseBackup(raw: unknown): DatabaseBackupFile {
       clientLegalEntities: rowsOf(tables.clientLegalEntities),
       freelancers: rowsOf(tables.freelancers),
       freelancerSpecialties: rowsOf(tables.freelancerSpecialties),
+      subcontractors: rowsOf(tables.subcontractors),
       venues: rowsOf(tables.venues),
       venuePhotos: rowsOf(tables.venuePhotos),
       vehicles: rowsOf(tables.vehicles),
@@ -300,6 +301,7 @@ export function parseDatabaseBackup(raw: unknown): DatabaseBackupFile {
       quoteAssignments: rowsOf(tables.quoteAssignments),
       quoteCalcShares: rowsOf(tables.quoteCalcShares),
       quoteCalcLineOverrides: rowsOf(tables.quoteCalcLineOverrides),
+      quoteCalcLineSubAllocations: rowsOf(tables.quoteCalcLineSubAllocations),
       quoteExtraExpenses: rowsOf(tables.quoteExtraExpenses),
       specOverrides: rowsOf(tables.specOverrides),
       specExtras: rowsOf(tables.specExtras),
@@ -392,6 +394,9 @@ export async function applyDatabaseBackup(
   const freelancerIds = await withBackupTx((tx) =>
     importFreelancers(tx, backup.tables.freelancers, counts, warnings),
   );
+  const subcontractorIds = await withBackupTx((tx) =>
+    importSubcontractors(tx, backup.tables.subcontractors, counts, warnings),
+  );
   await withBackupTx((tx) =>
     importFreelancerSpecialties(
       tx,
@@ -465,6 +470,7 @@ export async function applyDatabaseBackup(
         specialtyIds,
         venueIds,
         clientIds,
+        subcontractorIds,
         writes: { created: 0, updated: 0 },
       },
       counts,
@@ -1035,6 +1041,52 @@ async function importClientLegalEntities(
     });
     counts.clientLegalEntities += 1;
   }
+}
+
+async function importSubcontractors(
+  tx: Prisma.TransactionClient,
+  raw: unknown[],
+  counts: DatabaseBackupCounts,
+  warnings: string[],
+): Promise<IdMap> {
+  const map: IdMap = new Map();
+  const seenName = new Map<string, string>();
+  for (const rec of rowsOf(raw)) {
+    const id = requireId(rec);
+    const name = str(rec.name).trim().replace(/\s+/g, " ");
+    if (!id || !name) {
+      warnings.push("Пропущен субподрядчик без id или названия");
+      continue;
+    }
+    const data = {
+      name,
+      contact: str(rec.contact),
+      phone: str(rec.phone),
+      comment: str(rec.comment),
+      active: bool(rec.active, true),
+    };
+    const nameKey = name.toLowerCase();
+    const byId = await tx.subcontractor.findUnique({ where: { id } });
+    const byName = byId
+      ? null
+      : await tx.subcontractor.findFirst({
+          where: { name: { equals: name, mode: "insensitive" } },
+        });
+    const targetId = seenName.get(nameKey) ?? byName?.id ?? byId?.id ?? null;
+    if (targetId) {
+      map.set(id, targetId);
+      seenName.set(nameKey, targetId);
+      await tx.subcontractor.update({ where: { id: targetId }, data });
+    } else {
+      await tx.subcontractor.create({
+        data: { id, ...data, createdAt: asDate(rec.createdAt) },
+      });
+      map.set(id, id);
+      seenName.set(nameKey, id);
+    }
+    counts.subcontractors += 1;
+  }
+  return map;
 }
 
 async function importFreelancers(

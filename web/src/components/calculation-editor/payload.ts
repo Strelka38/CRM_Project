@@ -7,6 +7,7 @@ import type {
   CalculationPayload,
   ExpenseRow,
   LineRow,
+  ShareRow,
   StaffPerson,
 } from "./types";
 
@@ -48,6 +49,13 @@ export function lineOverridesPayload(rows: LineRow[]) {
     owners: l.owners,
     amounts: l.amounts,
     costOverride: l.costOverride,
+    toSub: Boolean(l.toSub),
+    subAllocations: (l.subAllocations ?? [])
+      .filter((row) => row.subcontractorId)
+      .map((row) => ({
+        subcontractorId: row.subcontractorId,
+        amount: Math.max(0, Number(row.amount) || 0),
+      })),
   }));
 }
 
@@ -74,7 +82,6 @@ export function buildSaveBody(
   }
 
   // Полное сохранение (кнопки без next.*) — все блоки.
-  // Субподряд собирается на сервере из выбранного на строке.
   if (
     next?.sharesCustom === undefined &&
     next?.shares === undefined &&
@@ -119,6 +126,13 @@ export function draftFromPayload(json: CalculationPayload): CalculationDraft {
       costTotal: Number(l.costTotal) || 0,
       margin: Number(l.margin) || 0,
       costOverride: l.costOverride == null ? null : Number(l.costOverride),
+      regularCostTotal:
+        l.regularCostTotal == null ? undefined : Number(l.regularCostTotal) || 0,
+      toSub: Boolean(l.toSub),
+      subAllocations: (l.subAllocations ?? []).map((row) => ({
+        subcontractorId: String(row.subcontractorId || ""),
+        amount: Math.max(0, Number(row.amount) || 0),
+      })),
       owners: normalizeOwners(l.owners),
       catalogOwners: normalizeOwners(l.catalogOwners),
       amounts: {
@@ -151,6 +165,53 @@ export function draftFromPayload(json: CalculationPayload): CalculationDraft {
     })),
     estimateBlocks: json.estimateBlocks ?? [],
   };
+}
+
+export function isFullCalculationPatch(next: CalculationPatch | undefined): boolean {
+  return (
+    next == null ||
+    (next.sharesCustom === undefined &&
+      next.shares === undefined &&
+      next.expenses === undefined &&
+      next.lines === undefined &&
+      next.assignments === undefined)
+  );
+}
+
+/** После частичного PATCH оставляем несохранённые срезы экрана. */
+export function mergeDraftAfterSave(
+  current: Omit<CalculationDraft, "estimateBlocks">,
+  incoming: CalculationDraft,
+  patch: CalculationPatch | undefined,
+): Omit<CalculationDraft, "estimateBlocks"> {
+  if (isFullCalculationPatch(patch)) {
+    return {
+      sharesCustom: incoming.sharesCustom,
+      shares: incoming.shares,
+      expenses: incoming.expenses,
+      lines: incoming.lines,
+      assignments: incoming.assignments,
+    };
+  }
+  const savedShares =
+    patch?.sharesCustom !== undefined || patch?.shares !== undefined;
+  return {
+    sharesCustom: savedShares ? incoming.sharesCustom : current.sharesCustom,
+    shares: savedShares ? incoming.shares : current.shares,
+    expenses: patch?.expenses !== undefined ? incoming.expenses : current.expenses,
+    lines: patch?.lines !== undefined ? incoming.lines : current.lines,
+    assignments:
+      patch?.assignments !== undefined ? incoming.assignments : current.assignments,
+  };
+}
+
+export function sharesForSave(
+  sharesCustom: boolean,
+  shares: ShareRow[],
+): CalculationPatch {
+  return sharesCustom
+    ? { sharesCustom: true, shares }
+    : { sharesCustom: false, shares: [] };
 }
 
 type ApiUser = {

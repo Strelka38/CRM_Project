@@ -58,6 +58,7 @@ export const quoteSettlementInclude = {
   calcShares: true,
   extraExpenses: { orderBy: { sortOrder: "asc" as const } },
   calcLineOverrides: true,
+  calcLineSubAllocations: true,
   assignments: {
     include: {
       user: {
@@ -88,6 +89,7 @@ type SettlementQuote = {
   };
   blocks: Parameters<typeof buildCalcLines>[0];
   calcLineOverrides: Parameters<typeof buildCalcLines>[1];
+  calcLineSubAllocations?: Parameters<typeof buildCalcLines>[2];
   extraExpenses: Array<{
     name: string;
     amount: number;
@@ -127,7 +129,11 @@ export function computeQuoteSettlement(quote: SettlementQuote): {
   const assignments = quote.zones
     ? blocksInActiveZones(quote.zones, quote.assignments)
     : quote.assignments;
-  const lines = buildCalcLines(blocks, quote.calcLineOverrides);
+  const lines = buildCalcLines(
+    blocks,
+    quote.calcLineOverrides,
+    quote.calcLineSubAllocations ?? [],
+  );
   const freelancerExpenses = buildFreelancerExpenseInputs(assignments);
   const baseCalc = computeQuoteCalculation({
     // Как карточка калькуляции: маржа от наличной цены, без безналичной наценки.
