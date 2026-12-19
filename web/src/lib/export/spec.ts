@@ -43,6 +43,8 @@ export type SpecExportLine = {
   kitName: string | null;
   isKitHeader?: boolean;
   hidden?: boolean;
+  /** false — лист сметы выключен. Нет поля — старые данные, строка остаётся. */
+  zoneActive?: boolean;
   ownerLabel?: string | null;
 };
 
@@ -60,8 +62,12 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+export function specLinesForExport(lines: SpecExportLine[]) {
+  return lines.filter((line) => !line.hidden && line.zoneActive !== false);
+}
+
 function visibleLines(lines: SpecExportLine[]) {
-  return lines.filter((l) => !l.hidden);
+  return specLinesForExport(lines);
 }
 
 function lineLabel(line: SpecExportLine) {

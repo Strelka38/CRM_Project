@@ -128,7 +128,7 @@ export function SpecPdfPreview({
           client: String(data.client ?? ""),
         };
         const lines = (Array.isArray(data.lines) ? data.lines : []).filter(
-          (line) => !line.hidden,
+          (line) => !line.hidden && line.zoneActive !== false,
         );
         const zones = Array.isArray(data.zones)
           ? data.zones.map((zone) => ({

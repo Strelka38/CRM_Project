@@ -5,6 +5,7 @@ import { formatMoney, safeFilename, todayLabel } from "../format";
 import {
   calcByZones,
   costKindOf,
+  isZoneActive,
   type CalcBlock,
   type QuoteBlockInput,
   type ZoneInput,
@@ -241,6 +242,17 @@ function filterBlocks(blocks: QuoteBlockInput[], filters: ExportFilters) {
   });
 }
 
+/** Выключенный лист не попадает в экспорт, даже если его id остался в фильтрах. */
+export function zonesForExport(
+  zones: ZoneInput[],
+  zoneIds: readonly string[],
+): ZoneInput[] {
+  const wanted = new Set(zoneIds);
+  return zones
+    .filter((zone) => isZoneActive(zone) && wanted.has(zone.id))
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
 function showPriceFor(block: QuoteBlockInput, filters: ExportFilters) {
   const kind = costKindOf(block);
   if (kind === "service") return filters.showServicePrice;
@@ -281,10 +293,9 @@ function prepare(
   blocks: QuoteBlockInput[],
   filters: ExportFilters,
 ) {
-  const filtered = filterBlocks(blocks, filters);
-  const selectedZones = zones
-    .filter((z) => filters.zoneIds.includes(z.id))
-    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const selectedZones = zonesForExport(zones, filters.zoneIds);
+  const activeIds = selectedZones.map((zone) => zone.id);
+  const filtered = filterBlocks(blocks, { ...filters, zoneIds: activeIds });
   const summary = calcByZones(
     selectedZones,
     filtered,
@@ -1200,7 +1211,13 @@ export async function exportQuoteZonesPdf(
   const logo = brand.logo;
   const showSummary = summaryWanted(filters, summary.zones.length);
   const showName = quoteSheetShowsIdentity(summary.zones.length);
-  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const doc = new jsPDF({
+    orientation: "portrait",
+    unit: "mm",
+    format: "a4",
+    compress: true,
+    putOnlyUsedFonts: true,
+  });
   const font = registerPdfFont(doc, fonts);
   const margin = 12;
   const pageH = doc.internal.pageSize.getHeight();
@@ -1218,7 +1235,16 @@ export async function exportQuoteZonesPdf(
     const y = compact ? 3 : 8;
     if (logo) {
       try {
-        doc.addImage(logo, "PNG", x - fitted.w, y, fitted.w, fitted.h);
+        doc.addImage(
+          logo,
+          "PNG",
+          x - fitted.w,
+          y,
+          fitted.w,
+          fitted.h,
+          "kp-logo",
+          "SLOW",
+        );
       } catch {
         /* ignore */
       }

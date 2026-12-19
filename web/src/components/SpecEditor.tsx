@@ -1277,7 +1277,7 @@ export function SpecEditor({
   }
 
   function exportLines(): SpecLine[] {
-    return allRows.filter((l) => !l.hidden);
+    return allRows.filter((l) => !l.hidden && l.zoneActive !== false);
   }
 
   async function onExport(kind: "excel" | "pdf") {
