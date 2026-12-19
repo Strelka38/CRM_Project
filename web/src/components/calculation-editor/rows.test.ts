@@ -12,10 +12,11 @@ import {
   withAssignmentNote,
   withAssignmentRate,
   withLineAmount,
-  withLineCost,
+  withLineAmountSub,
   withLineMode,
   withLineOwners,
   withLineReset,
+  withLineSub,
   withShare,
 } from "./rows";
 import type { AssignmentRow, LineRow } from "./types";
@@ -73,20 +74,31 @@ assert.deepEqual(seedAmounts(["DIAKOM", "NE_EVENT"], 100.6), {
 assert.deepEqual(seedAmounts([], 1000), emptyAmounts());
 assert.deepEqual(seedAmounts(["DIAKOM"], 0), emptyAmounts());
 
-// Свой закуп: маржа = клиент − закуп, не ниже нуля; null — снова каталог
+// Суб. в суммах: начальная разбивка, ручные суммы не затираются, ноль валиден
 {
-  const rows = [line(), line({ id: "l2" })];
-  const own = withLineCost(rows, "l1", 2000);
-  assert.equal(own[0].costOverride, 2000);
-  assert.equal(own[0].margin, 1000);
-  assert.equal(own[1], rows[1]);
-  assert.equal(withLineCost(rows, "l1", 5000)[0].margin, 0);
-  const negative = withLineCost(rows, "l1", -5)[0];
-  assert.equal(negative.costOverride, 0);
-  assert.equal(negative.margin, 3000);
-  const reset = withLineCost(own, "l1", null)[0];
-  assert.equal(reset.costOverride, null);
-  assert.equal(reset.margin, 1200);
+  const [seeded] = withLineMode(
+    [line({ lineTotal: 7500, owners: ["SHOW_MASTER"], catalogOwners: ["SHOW_MASTER"] })],
+    "l1",
+    "AMOUNT",
+  );
+  const [withSub] = withLineSub([seeded], "l1", true);
+  assert.equal(withSub.toSub, true);
+  assert.equal(withSub.amounts.SHOW_MASTER, 3750);
+  assert.equal(withSub.amountSub, 3750);
+  const [manual] = withLineAmountSub(
+    [{ ...withSub, amounts: { SHOW_MASTER: 5000, DIAKOM: 0, NE_EVENT: 0 }, amountSub: 1000 }],
+    "l1",
+    0,
+  );
+  assert.equal(manual.amountSub, 0);
+  const [kept] = withLineSub(
+    [{ ...withSub, amounts: { SHOW_MASTER: 5000, DIAKOM: 0, NE_EVENT: 0 }, amountSub: 1000 }],
+    "l1",
+    false,
+  );
+  assert.equal(kept.toSub, false);
+  assert.equal(kept.amounts.SHOW_MASTER, 5000);
+  assert.equal(kept.amountSub, 0);
 }
 
 // «Суммы» без своих фирм — раскладка по фирмам каталога
@@ -121,14 +133,15 @@ assert.deepEqual(seedAmounts(["DIAKOM"], 0), emptyAmounts());
 
 {
   const [row] = withLineReset(
-    [line({ mode: "AMOUNT", owners: ["NE_EVENT"], ownersCustom: true, costOverride: 10 })],
+    [line({ mode: "AMOUNT", owners: ["NE_EVENT"], ownersCustom: true, amountSub: 10, toSub: true })],
     "l1",
   );
   assert.equal(row.mode, "SHARE");
   assert.equal(row.ownersCustom, false);
   assert.deepEqual(row.owners, ["DIAKOM", "SHOW_MASTER"]);
-  assert.equal(row.costOverride, null);
-  assert.deepEqual(row.amounts, { SHOW_MASTER: 1500, DIAKOM: 1500, NE_EVENT: 0 });
+  assert.equal(row.amountSub, 0);
+  assert.equal(row.toSub, true);
+  assert.deepEqual(row.amounts, { SHOW_MASTER: 1000, DIAKOM: 1000, NE_EVENT: 0 });
 }
 
 // База на мероприятие: pay = база + премия; пусто — ставка специальности

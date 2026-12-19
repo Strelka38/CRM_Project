@@ -7,15 +7,7 @@ import { formatMoney, formatNumber } from "@/lib/format";
 import { type CatalogOwnerValue } from "@/lib/catalog-owner";
 import { dayModeLabel } from "@/lib/calc-csv";
 import type { LineAmountSplit } from "@/lib/quote-calculation";
-import {
-  DirectoryCsvMenu,
-  DirectoryIconButton,
-} from "@/components/DirectoryToolbar";
-import {
-  ICON_SIZE,
-  IconDeviceFloppy,
-} from "@/components/ui/icons";
-import { Button } from "@/components/ui";
+import { DirectoryCsvMenu } from "@/components/DirectoryToolbar";
 import { TableColumns } from "@/components/ui";
 import { cn } from "@/lib/cn";
 
@@ -44,6 +36,8 @@ export type CalcEstimateLine = {
   costOverride: number | null;
   regularCostTotal?: number;
   toSub?: boolean;
+  amountSub?: number;
+  subIncome?: number;
   subAllocations?: Array<{ subcontractorId: string; amount: number }>;
   catalogOwners: CatalogOwnerValue[];
   owners: CatalogOwnerValue[];
@@ -81,10 +75,8 @@ export function buildCalcEstimateRows(
 type Props = {
   blocks: CalcEstimateBlock[];
   lines: CalcEstimateLine[];
-  saving: boolean;
   csvBusy?: boolean;
   csvMessage?: string;
-  onSave: () => void;
   onExportCsv: () => void;
   onImportCsv: () => void;
   onSetLineMode: (id: string, mode: "SHARE" | "AMOUNT") => void;
@@ -94,7 +86,7 @@ type Props = {
     company: CatalogOwnerValue,
     value: number,
   ) => void;
-  onSetLineCost: (id: string, value: number | null) => void;
+  onSetLineAmountSub: (id: string, value: number) => void;
   onSetLineSub: (id: string, toSub: boolean) => void;
   onResetLine: (id: string) => void;
 };
@@ -102,16 +94,14 @@ type Props = {
 export function CalcEstimateTable({
   blocks,
   lines,
-  saving,
   csvBusy,
   csvMessage,
-  onSave,
   onExportCsv,
   onImportCsv,
   onSetLineMode,
   onSetLineOwners,
   onSetLineAmount,
-  onSetLineCost,
+  onSetLineAmountSub,
   onSetLineSub,
   onResetLine,
 }: Props) {
@@ -121,7 +111,7 @@ export function CalcEstimateTable({
     onSetLineMode,
     onSetLineOwners,
     onSetLineAmount,
-    onSetLineCost,
+    onSetLineAmountSub,
     onSetLineSub,
     onResetLine,
   };
@@ -130,17 +120,9 @@ export function CalcEstimateTable({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <p className="ui-label">
-          Смета · закуп и владельцы справа
+          Смета · владельцы и доход справа
         </p>
         <div className="ml-auto flex items-center gap-1">
-          <DirectoryIconButton
-            title="Сохранить строки"
-            disabled={saving || lines.length === 0}
-            onClick={onSave}
-            className="text-[var(--ink)]"
-          >
-            <IconDeviceFloppy size={ICON_SIZE.lg} />
-          </DirectoryIconButton>
           <DirectoryCsvMenu
             busy={csvBusy}
             onExport={onExportCsv}
@@ -174,7 +156,6 @@ export function CalcEstimateTable({
               <col className="w-24" />
               <col className="w-80" />
               <col className="w-24" />
-              <col className="w-24" />
             </colgroup>
             <thead>
               <tr>
@@ -185,8 +166,7 @@ export function CalcEstimateTable({
                 <th data-col="coef" data-label="Коэф" className="px-1.5 py-1.5">Коэф</th>
                 <th data-col="sum" data-label="Сумма" className="px-1.5 py-1.5 text-right">Сумма</th>
                 <th data-col="owners" data-label="Владельцы" className="calc-split px-1.5 py-1.5 text-left">Владельцы</th>
-                <th data-col="client" data-label="Клиенту" className="px-1.5 py-1.5 text-right">Клиенту</th>
-                <th data-col="cost" data-label="Закуп" className="px-1.5 py-1.5 text-right">Закуп</th>
+                <th data-col="income" data-label="Доход" className="px-1.5 py-1.5 text-right">Доход</th>
               </tr>
             </thead>
             <tbody>
@@ -207,7 +187,7 @@ export function CalcEstimateTable({
                         {row.name}
                         {row.active ? "" : " (выкл.)"}
                       </td>
-                      <td className="calc-split" colSpan={3} />
+                      <td className="calc-split" colSpan={2} />
                     </tr>
                   );
                 }
@@ -245,22 +225,19 @@ export function CalcEstimateTable({
                         {sums ? formatMoney(sums.client) : ""}
                       </td>
                       {line ? (
-                        <LineCalcCells line={line} {...lineHandlers} />
+                        <LineCalcCells
+                          line={line}
+                          disabled={!block.zoneActive}
+                          {...lineHandlers}
+                        />
                       ) : (
                         <>
                           <td data-col="owners" className="calc-split" />
                           <td
-                            data-col="client"
+                            data-col="income"
                             className="px-1.5 py-1 text-right font-semibold tabular-nums whitespace-nowrap"
                           >
                             {sums ? formatMoney(sums.client) : ""}
-                          </td>
-                          <td data-col="cost" className="px-1.5 py-1 text-right">
-                            {sums ? (
-                              <div className="box-border w-full border border-transparent px-[0.35rem] py-0.5 text-right font-semibold tabular-nums whitespace-nowrap">
-                                {formatNumber(Math.round(sums.cost))}
-                              </div>
-                            ) : null}
                           </td>
                         </>
                       )}
@@ -305,17 +282,18 @@ export function CalcEstimateTable({
                       {formatMoney(block.lineTotal)}
                     </td>
                     {line ? (
-                      <LineCalcCells line={line} {...lineHandlers} />
+                      <LineCalcCells
+                        line={line}
+                        disabled={!block.zoneActive}
+                        {...lineHandlers}
+                      />
                     ) : (
                       <>
                         <td data-col="owners" className="calc-split px-1.5 py-1 text-[var(--muted)]">
                           —
                         </td>
-                        <td data-col="client" className="px-1.5 py-1 text-right tabular-nums whitespace-nowrap text-[var(--muted)]">
+                        <td data-col="income" className="px-1.5 py-1 text-right tabular-nums whitespace-nowrap text-[var(--muted)]">
                           {formatMoney(block.lineTotal)}
-                        </td>
-                        <td data-col="cost" className="px-1.5 py-1 text-right text-[var(--muted)]">
-                          —
                         </td>
                       </>
                     )}
@@ -327,17 +305,6 @@ export function CalcEstimateTable({
         </TableColumns>
         </>
       )}
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          size="sm"
-          disabled={saving || lines.length === 0}
-          onClick={onSave}
-        >
-          <IconDeviceFloppy size={ICON_SIZE.lg} />
-          Сохранить строки
-        </Button>
-      </div>
     </div>
   );
 }

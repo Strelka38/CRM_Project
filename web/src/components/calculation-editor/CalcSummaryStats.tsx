@@ -48,10 +48,17 @@ export function CalcSummaryStats({
   totals: DisplayTotals;
 }) {
   return (
-    <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-9">
+    <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-10">
       <Stat label="Сумма КП" value={formatMoney(payable)} />
-      <Stat label="Выручка (маржа)" value={formatMoney(totals.margin)} />
-      <Stat label="Закуп" value={formatMoney(totals.cogs)} />
+      <Stat label="Доход" value={formatMoney(totals.margin)} />
+      <Stat label="Субподряд" value={formatMoney(totals.cogs)} />
+      <Stat label="Доход Суб." value={formatMoney(totals.subIncome)} />
+      <Stat
+        label="Разница Суб."
+        value={formatMoney(totals.subRemainder)}
+        accent={totals.subRemainder >= 0}
+        danger={totals.subRemainder < 0}
+      />
       <Stat
         label="Доп. расходы"
         value={formatMoney(totals.extraOnly + totals.freelance)}
@@ -69,7 +76,7 @@ export function CalcSummaryStats({
         label="Рентабельность"
         value={formatRentability(totals.rentability)}
         valueClassName={rentabilityClass(totals.rentability)}
-        title="Выручка ÷ закуп, доп. расходы, ЗП, монтажные и агентские"
+        title="Доход ÷ субподряд, доп. расходы, ЗП, монтажные и агентские"
       />
     </div>
   );

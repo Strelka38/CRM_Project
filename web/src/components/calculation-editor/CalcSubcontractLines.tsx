@@ -7,21 +7,18 @@ import {
   assignedAllocationSum,
   totalsBySubcontractor,
 } from "@/lib/calc-subcontract";
-import { lineCost } from "./totals";
+import { lineCost, lineSubIncome } from "./totals";
 import type { LineRow, SubcontractorOption } from "./types";
 
 export function CalcSubcontractLines({
   lines,
   subcontractors,
-  saving,
   canAddToDirectory = false,
   onChangeAllocations,
   onAddSubcontractor,
-  onSave,
 }: {
   lines: LineRow[];
   subcontractors: SubcontractorOption[];
-  saving: boolean;
   canAddToDirectory?: boolean;
   onChangeAllocations: (
     id: string,
@@ -33,7 +30,6 @@ export function CalcSubcontractLines({
     phone: string;
     comment: string;
   }) => Promise<SubcontractorOption | null>;
-  onSave: () => void;
 }) {
   const subLines = lines.filter((line) => line.toSub);
   const byId = useMemo(
@@ -41,7 +37,9 @@ export function CalcSubcontractLines({
     [subcontractors],
   );
   const totals = totalsBySubcontractor(subLines);
-  const grand = subLines.reduce((sum, line) => sum + lineCost(line), 0);
+  const income = subLines.reduce((sum, line) => sum + lineSubIncome(line), 0);
+  const expense = subLines.reduce((sum, line) => sum + lineCost(line), 0);
+  const remainder = income - expense;
   const [newName, setNewName] = useState("");
   const [newContact, setNewContact] = useState("");
   const [newPhone, setNewPhone] = useState("");
@@ -82,12 +80,13 @@ export function CalcSubcontractLines({
         <div>
           <h2 className="text-lg font-medium">Субподряд</h2>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Расход позиции, не цена клиенту. Пока распределение пустое,
-            остаётся прежний закуп.
+            Доход — рассчитанная доля позиции. Расход — суммы подрядчикам.
+            Разница остаётся в общем результате отдельно от фирм.
           </p>
         </div>
         <p className="text-sm tabular-nums text-[var(--muted)]">
-          Закуп Суб. {formatMoney(grand)}
+          Доход {formatMoney(income)} · Расход {formatMoney(expense)} · Разница{" "}
+          {formatMoney(remainder)}
         </p>
       </div>
 
@@ -102,14 +101,16 @@ export function CalcSubcontractLines({
               const allocations = line.subAllocations ?? [];
               const assigned = allocations.filter((row) => row.subcontractorId);
               const sum = assignedAllocationSum(allocations);
+              const lineIncome = lineSubIncome(line);
+              const lineExpense = lineCost(line);
               return (
                 <li key={line.id} className="space-y-2 px-3 py-2.5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <p className="min-w-0 font-medium">{line.name}</p>
                     <p className="text-caption tabular-nums text-[var(--muted)]">
-                      клиенту {formatMoney(line.lineTotal)} · расход{" "}
-                      {formatMoney(lineCost(line))}
-                      {assigned.length === 0 ? " · прежний закуп" : ""}
+                      Доход {formatMoney(lineIncome)} · Расход{" "}
+                      {formatMoney(lineExpense)} · Разница{" "}
+                      {formatMoney(lineIncome - lineExpense)}
                     </p>
                   </div>
                   {allocations.map((row, idx) => (
@@ -213,43 +214,39 @@ export function CalcSubcontractLines({
           </div>
         ) : null}
 
-        <div className="space-y-2 border-t border-[var(--line)] px-3 py-2.5">
-          {canAddToDirectory ? (
-            <>
-              <p className="text-caption text-[var(--muted)]">Добавить в базу</p>
-              <div className="grid gap-1 md:grid-cols-4">
-                <input
-                  className="field py-1 text-sm"
-                  placeholder="Название"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                />
-                <input
-                  className="field py-1 text-sm"
-                  placeholder="Контакт"
-                  value={newContact}
-                  onChange={(e) => setNewContact(e.target.value)}
-                />
-                <input
-                  className="field py-1 text-sm"
-                  placeholder="Телефон"
-                  value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
-                />
-                <input
-                  className="field py-1 text-sm"
-                  placeholder="Комментарий"
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                />
-              </div>
-              {addError ? (
-                <p className="text-caption text-[var(--danger)]">{addError}</p>
-              ) : null}
-            </>
-          ) : null}
-          <div className="flex justify-end gap-2">
-            {canAddToDirectory ? (
+        {canAddToDirectory ? (
+          <div className="space-y-2 border-t border-[var(--line)] px-3 py-2.5">
+            <p className="text-caption text-[var(--muted)]">Добавить в базу</p>
+            <div className="grid gap-1 md:grid-cols-4">
+              <input
+                className="field py-1 text-sm"
+                placeholder="Название"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+              />
+              <input
+                className="field py-1 text-sm"
+                placeholder="Контакт"
+                value={newContact}
+                onChange={(e) => setNewContact(e.target.value)}
+              />
+              <input
+                className="field py-1 text-sm"
+                placeholder="Телефон"
+                value={newPhone}
+                onChange={(e) => setNewPhone(e.target.value)}
+              />
+              <input
+                className="field py-1 text-sm"
+                placeholder="Комментарий"
+                value={newComment}
+                onChange={(e) => setNewComment(e.target.value)}
+              />
+            </div>
+            {addError ? (
+              <p className="text-caption text-[var(--danger)]">{addError}</p>
+            ) : null}
+            <div className="flex justify-end gap-2">
               <Button
                 type="button"
                 size="sm"
@@ -258,12 +255,9 @@ export function CalcSubcontractLines({
               >
                 В базу
               </Button>
-            ) : null}
-            <Button type="button" size="sm" disabled={saving} onClick={onSave}>
-              Сохранить расходы
-            </Button>
+            </div>
           </div>
-        </div>
+        ) : null}
       </Card>
     </section>
   );

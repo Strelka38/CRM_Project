@@ -3,6 +3,7 @@ import {
   normalizeOwners,
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
+import { seedRecipientAmounts } from "@/lib/calc-line-split";
 import { emptyAmounts, type LineAmountSplit } from "@/lib/quote-calculation";
 import type {
   AssignmentRow,
@@ -17,18 +18,25 @@ import { payCoefValue } from "@/lib/payroll";
 export function seedAmounts(
   owners: CatalogOwnerValue[],
   lineTotal: number,
+  toSub = false,
 ): LineAmountSplit {
-  const amounts = emptyAmounts();
-  const list = normalizeOwners(owners);
-  if (list.length === 0 || lineTotal <= 0) return amounts;
-  const base = Math.floor(lineTotal / list.length);
-  let left = Math.round(lineTotal);
-  list.forEach((c, i) => {
-    const v = i === list.length - 1 ? left : base;
-    amounts[c] = v;
-    left -= v;
-  });
-  return amounts;
+  return seedRecipientAmounts(owners, lineTotal, toSub).amounts;
+}
+
+export function seedLineSplit(
+  owners: CatalogOwnerValue[],
+  lineTotal: number,
+  toSub: boolean,
+): { amounts: LineAmountSplit; amountSub: number } {
+  return seedRecipientAmounts(owners, lineTotal, toSub);
+}
+
+function sameAmounts(a: LineAmountSplit, b: LineAmountSplit): boolean {
+  return (
+    a.SHOW_MASTER === b.SHOW_MASTER &&
+    a.DIAKOM === b.DIAKOM &&
+    a.NE_EVENT === b.NE_EVENT
+  );
 }
 
 export function withLineOwners(
@@ -44,7 +52,13 @@ export function withLineOwners(
       owners: nextOwners,
       ownersCustom: true,
       amounts:
-        l.mode === "AMOUNT" ? seedAmounts(nextOwners, l.lineTotal) : l.amounts,
+        l.mode === "AMOUNT"
+          ? seedLineSplit(nextOwners, l.lineTotal, Boolean(l.toSub)).amounts
+          : l.amounts,
+      amountSub:
+        l.mode === "AMOUNT"
+          ? seedLineSplit(nextOwners, l.lineTotal, Boolean(l.toSub)).amountSub
+          : l.amountSub,
     };
   });
 }
@@ -57,14 +71,17 @@ export function withLineMode(
   return rows.map((l) => {
     if (l.id !== id) return l;
     if (mode === "AMOUNT") {
+      const seeded = seedLineSplit(
+        l.owners.length ? l.owners : l.catalogOwners,
+        l.lineTotal,
+        Boolean(l.toSub),
+      );
       return {
         ...l,
         mode,
         ownersCustom: l.ownersCustom || l.owners.length > 0,
-        amounts: seedAmounts(
-          l.owners.length ? l.owners : l.catalogOwners,
-          l.lineTotal,
-        ),
+        amounts: seeded.amounts,
+        amountSub: seeded.amountSub,
       };
     }
     return { ...l, mode };
@@ -91,21 +108,18 @@ export function withLineAmount(
   );
 }
 
-/** Свой закуп строки; null — закуп из каталога. Маржа не уходит в минус. */
-export function withLineCost(
+export function withLineAmountSub(
   rows: LineRow[],
   id: string,
-  value: number | null,
+  value: number,
 ): LineRow[] {
   return rows.map((l) =>
     l.id === id
       ? {
           ...l,
-          costOverride: value == null ? null : Math.max(0, value),
-          margin: Math.max(
-            0,
-            l.lineTotal - (value == null ? l.costTotal : Math.max(0, value)),
-          ),
+          mode: "AMOUNT",
+          toSub: true,
+          amountSub: Math.max(0, Number(value) || 0),
         }
       : l,
   );
@@ -119,20 +133,33 @@ export function withLineReset(rows: LineRow[], id: string): LineRow[] {
           mode: "SHARE",
           ownersCustom: false,
           owners: l.catalogOwners,
-          amounts: seedAmounts(l.catalogOwners, l.lineTotal),
-          costOverride: null,
+          amounts: seedAmounts(l.catalogOwners, l.lineTotal, Boolean(l.toSub)),
+          amountSub: 0,
         }
       : l,
   );
 }
 
-/** Суб. не трогает владельцев и обычный закуп. */
+/** Суб. — ещё один получатель. Ручные суммы не затираем. */
 export function withLineSub(
   rows: LineRow[],
   id: string,
   toSub: boolean,
 ): LineRow[] {
-  return rows.map((l) => (l.id === id ? { ...l, toSub } : l));
+  return rows.map((l) => {
+    if (l.id !== id) return l;
+    if (l.mode !== "AMOUNT") return { ...l, toSub };
+    const owners = l.owners.length ? l.owners : l.catalogOwners;
+    const previous = seedLineSplit(owners, l.lineTotal, Boolean(l.toSub));
+    const manual =
+      !sameAmounts(l.amounts, previous.amounts) ||
+      Math.max(0, Number(l.amountSub) || 0) !== previous.amountSub;
+    if (manual) {
+      return { ...l, toSub, amountSub: toSub ? Math.max(0, Number(l.amountSub) || 0) : 0 };
+    }
+    const seeded = seedLineSplit(owners, l.lineTotal, toSub);
+    return { ...l, toSub, amounts: seeded.amounts, amountSub: seeded.amountSub };
+  });
 }
 
 export function withLineAllocations(

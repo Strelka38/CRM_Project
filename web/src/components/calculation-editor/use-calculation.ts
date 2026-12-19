@@ -16,13 +16,19 @@ import {
   readCalculationRevision,
   revisionAfterSave,
 } from "@/lib/calculation-revision";
+import {
+  CALC_AUTOSAVE_MS,
+  calcAnyDirty,
+  calcDirtyPatch,
+  calcSliceUnchanged,
+  emptyCalcDirty,
+  type CalcAutosaveSlice,
+} from "@/lib/calculation-autosave";
 import { createSerialQueue } from "@/lib/quote-content-revision";
-import { incompleteSubAllocationMessage } from "@/lib/calc-subcontract";
 import { fetchCalculation, patchCalculation } from "./api";
 import {
   buildSaveBody,
   draftFromPayload,
-  isFullCalculationPatch,
   mergeDraftAfterSave,
 } from "./payload";
 import type {
@@ -35,6 +41,8 @@ import type {
   ShareRow,
 } from "./types";
 
+type Slice = CalcAutosaveSlice;
+
 function isCalculationPayload(value: unknown): value is CalculationPayload {
   if (!value || typeof value !== "object") return false;
   const record = value as { id?: unknown; calculation?: unknown };
@@ -45,7 +53,7 @@ function isCalculationPayload(value: unknown): value is CalculationPayload {
   );
 }
 
-/** Ответ API калькуляции и его редактируемые срезы; загрузка и сохранение. */
+/** Ответ API калькуляции и его редактируемые срезы; загрузка и автосохранение. */
 export function useCalculation(quoteId: string) {
   const [data, setData] = useState<CalculationPayload | null>(null);
   const [shares, setSharesState] = useState<ShareRow[]>([]);
@@ -59,14 +67,23 @@ export function useCalculation(quoteId: string) {
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [conflictDetail, setConflictDetail] = useState("");
+  const [dirty, setDirty] = useState(false);
 
   const revisionRef = useRef(0);
-  const editEpochRef = useRef(0);
   const loadGeneration = useRef(0);
   const appliedGeneration = useRef(0);
   const conflictRef = useRef(false);
   const savesInFlight = useRef(0);
   const saveQueueRef = useRef(createSerialQueue());
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadedRef = useRef(false);
+  const dirtyRef = useRef(emptyCalcDirty());
+  const sliceEpochRef = useRef<Record<Slice, number>>({
+    shares: 0,
+    expenses: 0,
+    lines: 0,
+    assignments: 0,
+  });
   const draftRef = useRef({
     sharesCustom,
     shares,
@@ -78,28 +95,55 @@ export function useCalculation(quoteId: string) {
     draftRef.current = { sharesCustom, shares, expenses, lines, assignments };
   }, [sharesCustom, shares, expenses, lines, assignments]);
 
+  const markDirty = useCallback((slice: Slice) => {
+    if (!loadedRef.current) return;
+    dirtyRef.current[slice] = true;
+    sliceEpochRef.current[slice] += 1;
+    setDirty(true);
+  }, []);
+
   const setShares = useCallback<Dispatch<SetStateAction<ShareRow[]>>>((value) => {
-    editEpochRef.current += 1;
-    setSharesState(value);
-  }, []);
+    markDirty("shares");
+    setSharesState((prev) => {
+      const next = typeof value === "function" ? value(prev) : value;
+      draftRef.current = { ...draftRef.current, shares: next };
+      return next;
+    });
+  }, [markDirty]);
   const setSharesCustom = useCallback<Dispatch<SetStateAction<boolean>>>((value) => {
-    editEpochRef.current += 1;
-    setSharesCustomState(value);
-  }, []);
+    markDirty("shares");
+    setSharesCustomState((prev) => {
+      const next = typeof value === "function" ? value(prev) : value;
+      draftRef.current = { ...draftRef.current, sharesCustom: next };
+      return next;
+    });
+  }, [markDirty]);
   const setExpenses = useCallback<Dispatch<SetStateAction<ExpenseRow[]>>>((value) => {
-    editEpochRef.current += 1;
-    setExpensesState(value);
-  }, []);
+    markDirty("expenses");
+    setExpensesState((prev) => {
+      const next = typeof value === "function" ? value(prev) : value;
+      draftRef.current = { ...draftRef.current, expenses: next };
+      return next;
+    });
+  }, [markDirty]);
   const setLines = useCallback<Dispatch<SetStateAction<LineRow[]>>>((value) => {
-    editEpochRef.current += 1;
-    setLinesState(value);
-  }, []);
+    markDirty("lines");
+    setLinesState((prev) => {
+      const next = typeof value === "function" ? value(prev) : value;
+      draftRef.current = { ...draftRef.current, lines: next };
+      return next;
+    });
+  }, [markDirty]);
   const setAssignments = useCallback<Dispatch<SetStateAction<AssignmentRow[]>>>(
     (value) => {
-      editEpochRef.current += 1;
-      setAssignmentsState(value);
+      markDirty("assignments");
+      setAssignmentsState((prev) => {
+        const next = typeof value === "function" ? value(prev) : value;
+        draftRef.current = { ...draftRef.current, assignments: next };
+        return next;
+      });
     },
-    [],
+    [markDirty],
   );
 
   const apply = useCallback((json: CalculationPayload, patch?: CalculationPatch) => {
@@ -125,11 +169,14 @@ export function useCalculation(quoteId: string) {
   useEffect(() => {
     const generation = ++loadGeneration.current;
     let cancelled = false;
+    loadedRef.current = false;
     void fetchCalculation(quoteId).then((json) => {
       if (cancelled || loadGeneration.current !== generation) return;
       conflictRef.current = false;
       setConflict(false);
       setConflictDetail("");
+      dirtyRef.current = emptyCalcDirty();
+      setDirty(false);
       if (!json) {
         setError("Не удалось загрузить");
         return;
@@ -137,6 +184,7 @@ export function useCalculation(quoteId: string) {
       setError("");
       apply(json);
       appliedGeneration.current = generation;
+      loadedRef.current = true;
     });
     return () => {
       cancelled = true;
@@ -153,46 +201,15 @@ export function useCalculation(quoteId: string) {
     });
   }
 
-  async function reload() {
-    const generation = ++loadGeneration.current;
-    return saveQueueRef.current.enqueue(async () => {
-      if (loadGeneration.current !== generation) return false;
-      const json = await fetchCalculation(quoteId);
-      if (loadGeneration.current !== generation) return false;
-      if (!json) {
-        setError(
-          conflictRef.current
-            ? "Не удалось загрузить калькуляцию с сервера"
-            : "Не удалось загрузить",
-        );
-        return false;
-      }
-      conflictRef.current = false;
-      setConflict(false);
-      setConflictDetail("");
-      setError("");
-      apply(json);
-      appliedGeneration.current = generation;
-      return true;
-    });
-  }
-
-  async function save(next?: CalculationPatch) {
-    if (conflictRef.current) return;
-    const linesForSave = next?.lines ?? (isFullCalculationPatch(next) ? lines : null);
-    if (linesForSave) {
-      const incomplete = incompleteSubAllocationMessage(linesForSave);
-      if (incomplete) {
-        setError(incomplete);
-        return;
-      }
-    }
+  const savePatch = useCallback(async (next: CalculationPatch) => {
+    if (conflictRef.current) return false;
     const appliedAtSend = appliedGeneration.current;
     const requestedAtSend = loadGeneration.current;
-    const epochAtSend = editEpochRef.current;
-    const current = { sharesCustom, shares, expenses, lines, assignments };
+    const epochsAtSend = { ...sliceEpochRef.current };
+    const current = draftRef.current;
     savesInFlight.current += 1;
     setSaving(true);
+    let ok = false;
     try {
       await saveQueueRef.current.enqueue(async () => {
         if (!screenIsCurrent(appliedAtSend, requestedAtSend)) return;
@@ -217,8 +234,8 @@ export function useCalculation(quoteId: string) {
           status,
           body: responseBody,
           base,
-          epochAtSend,
-          epochNow: editEpochRef.current,
+          epochAtSend: 0,
+          epochNow: 0,
           conflictMessage: CALCULATION_CONFLICT_ERROR,
           fallbackError: "Не удалось сохранить",
         });
@@ -233,22 +250,126 @@ export function useCalculation(quoteId: string) {
           return;
         }
         revisionRef.current = revisionAfterSave(base, plan);
-        if (plan.kind === "apply" && isCalculationPayload(responseBody)) {
-          apply(responseBody, next);
-          revisionRef.current = plan.calculationRevision;
-          setSavedAt(new Date().toLocaleTimeString("ru-RU"));
-          return;
+        const applyPatch: CalculationPatch = {};
+        if (
+          (next.sharesCustom !== undefined || next.shares !== undefined) &&
+          calcSliceUnchanged(epochsAtSend.shares, sliceEpochRef.current.shares)
+        ) {
+          applyPatch.sharesCustom = next.sharesCustom;
+          applyPatch.shares = next.shares;
+          dirtyRef.current.shares = false;
         }
-        setData((currentData) =>
-          currentData
-            ? { ...currentData, baseCalculationRevision: plan.calculationRevision }
-            : currentData,
-        );
+        if (
+          next.expenses !== undefined &&
+          calcSliceUnchanged(epochsAtSend.expenses, sliceEpochRef.current.expenses)
+        ) {
+          applyPatch.expenses = next.expenses;
+          dirtyRef.current.expenses = false;
+        }
+        if (
+          next.lines !== undefined &&
+          calcSliceUnchanged(epochsAtSend.lines, sliceEpochRef.current.lines)
+        ) {
+          applyPatch.lines = next.lines;
+          dirtyRef.current.lines = false;
+        }
+        if (
+          next.assignments !== undefined &&
+          calcSliceUnchanged(
+            epochsAtSend.assignments,
+            sliceEpochRef.current.assignments,
+          )
+        ) {
+          applyPatch.assignments = next.assignments;
+          dirtyRef.current.assignments = false;
+        }
+        if (isCalculationPayload(responseBody)) {
+          apply(responseBody, applyPatch);
+          revisionRef.current = plan.calculationRevision;
+        } else {
+          setData((currentData) =>
+            currentData
+              ? { ...currentData, baseCalculationRevision: plan.calculationRevision }
+              : currentData,
+          );
+        }
+        const stillDirty = calcAnyDirty(dirtyRef.current);
+        setDirty(stillDirty);
+        if (!stillDirty) setSavedAt(new Date().toLocaleTimeString("ru-RU"));
+        ok = true;
       });
     } finally {
       savesInFlight.current -= 1;
       if (savesInFlight.current === 0) setSaving(false);
     }
+    return ok;
+  }, [apply, quoteId]);
+
+  const saveDirty = useCallback(async () => {
+    const patch = calcDirtyPatch(dirtyRef.current, draftRef.current);
+    if (!patch) return true;
+    return savePatch(patch);
+  }, [savePatch]);
+
+  useEffect(() => {
+    if (!loadedRef.current || conflict || !dirty) return;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    const timer = setTimeout(() => {
+      if (timerRef.current === timer) timerRef.current = null;
+      void saveDirty();
+    }, CALC_AUTOSAVE_MS);
+    timerRef.current = timer;
+    return () => {
+      clearTimeout(timer);
+      if (timerRef.current === timer) timerRef.current = null;
+    };
+  }, [dirty, conflict, shares, sharesCustom, expenses, lines, assignments, saveDirty]);
+
+  async function reload() {
+    const generation = ++loadGeneration.current;
+    return saveQueueRef.current.enqueue(async () => {
+      if (loadGeneration.current !== generation) return false;
+      const json = await fetchCalculation(quoteId);
+      if (loadGeneration.current !== generation) return false;
+      if (!json) {
+        setError(
+          conflictRef.current
+            ? "Не удалось загрузить калькуляцию с сервера"
+            : "Не удалось загрузить",
+        );
+        return false;
+      }
+      conflictRef.current = false;
+      setConflict(false);
+      setConflictDetail("");
+      setError("");
+      dirtyRef.current = emptyCalcDirty();
+      setDirty(false);
+      apply(json);
+      appliedGeneration.current = generation;
+      loadedRef.current = true;
+      return true;
+    });
+  }
+
+  async function flush() {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await saveQueueRef.current.idle();
+      if (conflictRef.current) return false;
+      if (!calcAnyDirty(dirtyRef.current)) return true;
+      const ok = await saveDirty();
+      if (!ok) return false;
+    }
+    return !calcAnyDirty(dirtyRef.current);
+  }
+
+  async function retry() {
+    setError("");
+    return flush();
   }
 
   return {
@@ -269,7 +390,10 @@ export function useCalculation(quoteId: string) {
     savedAt,
     conflict,
     conflictDetail,
+    dirty,
     reload,
-    save,
+    flush,
+    retry,
+    save: savePatch,
   };
 }

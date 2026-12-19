@@ -7,8 +7,12 @@ import type { CalcCsvKind } from "./types";
 
 type ImportKind = Exclude<CalcCsvKind, "stats">;
 
-/** CSV строк сметы, сотрудников и сводки. После импорта — перезагрузка калькуляции. */
-export function useCalcCsv(quoteId: string, reload: () => Promise<unknown>) {
+/** CSV строк сметы, сотрудников и сводки. Перед импортом и экспортом — сброс черновика. */
+export function useCalcCsv(
+  quoteId: string,
+  reload: () => Promise<unknown>,
+  flush?: () => Promise<boolean>,
+) {
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvMessage, setCsvMessage] = useState("");
   const csvFileRef = useRef<HTMLInputElement>(null);
@@ -18,6 +22,10 @@ export function useCalcCsv(quoteId: string, reload: () => Promise<unknown>) {
     setCsvBusy(true);
     setCsvMessage("");
     try {
+      if (flush && !(await flush())) {
+        setCsvMessage("Сначала сохраните правки");
+        return;
+      }
       const msg = await downloadCsvExport(calcCsvUrl(quoteId, kind));
       setCsvMessage(msg);
     } catch (e) {
@@ -36,6 +44,10 @@ export function useCalcCsv(quoteId: string, reload: () => Promise<unknown>) {
     setCsvBusy(true);
     setCsvMessage("");
     try {
+      if (flush && !(await flush())) {
+        setCsvMessage("Сначала сохраните правки");
+        return;
+      }
       const msg = await uploadCsvImport(
         calcCsvUrl(quoteId, csvKindRef.current),
         file,

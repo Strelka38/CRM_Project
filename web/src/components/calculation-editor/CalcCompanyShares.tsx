@@ -5,7 +5,7 @@ import {
   rentabilityClass,
   rentabilityRatio,
 } from "@/lib/rentability";
-import { DirectoryIconButton, IconEdit, IconSave } from "@/components/DirectoryToolbar";
+import { DirectoryIconButton, IconEdit } from "@/components/DirectoryToolbar";
 import { Card, DraftNumberInput } from "@/components/ui";
 import { IconReset } from "./icons";
 import { companyExpenses } from "./totals";
@@ -23,7 +23,7 @@ function CompanyRentability({
   return (
     <span
       className={`text-sm font-medium tabular-nums ${rentabilityClass(ratio)}`}
-      title="Выручка ÷ закуп, расходы, фриланс, ЗП, монтажные и агентские"
+      title="Доход ÷ расходы, фриланс, ЗП, монтажные и агентские"
     >
       {formatRentability(ratio)}
     </span>
@@ -37,12 +37,6 @@ function CompanyExpenseDetails({
 }) {
   return (
     <div className="mt-3 space-y-1 text-sm">
-      <p>
-        Закуп:{" "}
-        <span className="tabular-nums">
-          {formatMoney(breakdown?.cogs ?? 0)}
-        </span>
-      </p>
       <p>
         Расходы:{" "}
         <span className="tabular-nums">
@@ -157,7 +151,7 @@ function CompanyCard({
       )}
       <div className="mt-3 space-y-1 text-sm">
         <p>
-          Выручка (маржа):{" "}
+          Доход:{" "}
           <span className="tabular-nums">
             {formatMoney(breakdown?.revenue ?? 0)}
           </span>
@@ -179,22 +173,18 @@ export function CalcCompanyShares({
   sharesCustom,
   shareSum,
   breakdown,
-  saving,
   variant = "income",
   onEnableCustom,
   onResetAuto,
-  onSave,
   onShareChange,
 }: {
   shares: ShareRow[];
   sharesCustom: boolean;
   shareSum: number;
   breakdown: CompanyBreakdownRow[];
-  saving: boolean;
   variant?: "income" | "expenses";
   onEnableCustom: () => void;
   onResetAuto: () => void;
-  onSave: () => void;
   onShareChange: (company: CatalogOwnerValue, percent: number) => void;
 }) {
   const expenses = variant === "expenses";
@@ -207,8 +197,8 @@ export function CalcCompanyShares({
           </h2>
           <p className="mt-1 text-sm text-[var(--muted)]">
             {expenses
-              ? "Закуп, доп. расходы, фриланс, ЗП, монтажные и агентские по фирмам."
-              : "Доли считаются из строк сметы. Можно задать общие доли вручную — они перераспределят только долевые строки; натуральные суммы не трогаются."}
+              ? "Доп. расходы, фриланс, ЗП, монтажные и агентские по фирмам. Субподряд сюда не входит."
+              : "Доли считаются из строк сметы. Можно задать общие доли вручную — они перераспределят только долевые строки фирм; натуральные суммы и доля Суб. не трогаются."}
           </p>
         </div>
         {expenses ? null : (
@@ -222,22 +212,12 @@ export function CalcCompanyShares({
                 <IconEdit />
               </DirectoryIconButton>
             ) : (
-              <>
-                <DirectoryIconButton
-                  title="Сбросить на авто"
-                  onClick={onResetAuto}
-                >
-                  <IconReset />
-                </DirectoryIconButton>
-                <DirectoryIconButton
-                  title="Сохранить доли"
-                  disabled={saving || shareSum <= 0}
-                  onClick={onSave}
-                  className="text-[var(--ink)]"
-                >
-                  <IconSave />
-                </DirectoryIconButton>
-              </>
+              <DirectoryIconButton
+                title="Сбросить на авто"
+                onClick={onResetAuto}
+              >
+                <IconReset />
+              </DirectoryIconButton>
             )}
           </div>
         )}

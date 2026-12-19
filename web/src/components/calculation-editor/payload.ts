@@ -48,7 +48,7 @@ export function lineOverridesPayload(rows: LineRow[]) {
     ownersCustom: l.ownersCustom,
     owners: l.owners,
     amounts: l.amounts,
-    costOverride: l.costOverride,
+    amountSub: Math.max(0, Number(l.amountSub) || 0),
     toSub: Boolean(l.toSub),
     subAllocations: (l.subAllocations ?? [])
       .filter((row) => row.subcontractorId)
@@ -129,6 +129,8 @@ export function draftFromPayload(json: CalculationPayload): CalculationDraft {
       regularCostTotal:
         l.regularCostTotal == null ? undefined : Number(l.regularCostTotal) || 0,
       toSub: Boolean(l.toSub),
+      amountSub: Math.max(0, Number(l.amountSub) || 0),
+      subIncome: Math.max(0, Number(l.subIncome) || 0),
       subAllocations: (l.subAllocations ?? []).map((row) => ({
         subcontractorId: String(row.subcontractorId || ""),
         amount: Math.max(0, Number(row.amount) || 0),
@@ -168,14 +170,24 @@ export function draftFromPayload(json: CalculationPayload): CalculationDraft {
 }
 
 export function isFullCalculationPatch(next: CalculationPatch | undefined): boolean {
-  return (
-    next == null ||
-    (next.sharesCustom === undefined &&
-      next.shares === undefined &&
-      next.expenses === undefined &&
-      next.lines === undefined &&
-      next.assignments === undefined)
-  );
+  return next == null;
+}
+
+/** Неполные распределения остаются в черновике: сервер их не хранит. */
+export function mergeLineDrafts(current: LineRow[], incoming: LineRow[]): LineRow[] {
+  const localById = new Map(current.map((line) => [line.id, line]));
+  return incoming.map((line) => {
+    const local = localById.get(line.id);
+    if (!local) return line;
+    const incomplete = (local.subAllocations ?? []).filter(
+      (row) => !String(row.subcontractorId || "").trim(),
+    );
+    if (incomplete.length === 0) return line;
+    return {
+      ...line,
+      subAllocations: [...(line.subAllocations ?? []), ...incomplete],
+    };
+  });
 }
 
 /** После частичного PATCH оставляем несохранённые срезы экрана. */
@@ -189,7 +201,7 @@ export function mergeDraftAfterSave(
       sharesCustom: incoming.sharesCustom,
       shares: incoming.shares,
       expenses: incoming.expenses,
-      lines: incoming.lines,
+      lines: mergeLineDrafts(current.lines, incoming.lines),
       assignments: incoming.assignments,
     };
   }
@@ -199,7 +211,10 @@ export function mergeDraftAfterSave(
     sharesCustom: savedShares ? incoming.sharesCustom : current.sharesCustom,
     shares: savedShares ? incoming.shares : current.shares,
     expenses: patch?.expenses !== undefined ? incoming.expenses : current.expenses,
-    lines: patch?.lines !== undefined ? incoming.lines : current.lines,
+    lines:
+      patch?.lines !== undefined
+        ? mergeLineDrafts(current.lines, incoming.lines)
+        : current.lines,
     assignments:
       patch?.assignments !== undefined ? incoming.assignments : current.assignments,
   };

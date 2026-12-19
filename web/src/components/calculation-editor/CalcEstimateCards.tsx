@@ -14,7 +14,7 @@ import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/format";
 import { sectionSums } from "./section-sums";
 import { LineCalcSheetFields, LineCalcSheetSummary } from "./LineCalcEditor";
-import { lineAmountGap, lineAmountSum, lineCost } from "./totals";
+import { lineAmountGap, lineAmountSum, lineIncome } from "./totals";
 
 type Handlers = {
   onSetLineMode: (id: string, mode: "SHARE" | "AMOUNT") => void;
@@ -24,7 +24,7 @@ type Handlers = {
     company: CatalogOwnerValue,
     value: number,
   ) => void;
-  onSetLineCost: (id: string, value: number | null) => void;
+  onSetLineAmountSub: (id: string, value: number) => void;
   onSetLineSub: (id: string, toSub: boolean) => void;
   onResetLine: (id: string) => void;
 };
@@ -41,8 +41,8 @@ function splitCaption(line: CalcEstimateLine): string {
   const parts = CATALOG_OWNERS.map(
     (owner) => `${owner.short} ${formatMoney(line.amounts[owner.value] || 0)}`,
   );
-  const base = `Суммы · ${parts.join(" · ")}`;
-  return line.toSub ? `${base} · Суб.` : base;
+  if (line.toSub) parts.push(`Суб. ${formatMoney(line.amountSub || 0)}`);
+  return `Суммы · ${parts.join(" · ")}`;
 }
 
 function revealFocused(scroller: HTMLElement) {
@@ -71,7 +71,7 @@ export function CalcEstimateCards({
   onSetLineMode,
   onSetLineOwners,
   onSetLineAmount,
-  onSetLineCost,
+  onSetLineAmountSub,
   onSetLineSub,
   onResetLine,
 }: {
@@ -104,7 +104,7 @@ export function CalcEstimateCards({
     onSetLineMode,
     onSetLineOwners,
     onSetLineAmount,
-    onSetLineCost,
+    onSetLineAmountSub,
     onSetLineSub,
     onResetLine,
   };
@@ -149,7 +149,7 @@ export function CalcEstimateCards({
               <div className="shrink-0 text-right tabular-nums">
                 <p className="font-semibold">{formatMoney(sums.client)}</p>
                 <p className="text-caption text-[var(--muted)]">
-                  закуп {formatMoney(sums.cost)}
+                  доход {formatMoney(sums.income)}
                 </p>
               </div>
               {line ? (
@@ -168,9 +168,12 @@ export function CalcEstimateCards({
 
         const title = block.name || block.title || "Позиция";
         const amountDiff = line
-          ? lineAmountGap(line.lineTotal, lineAmountSum(line.amounts))
+          ? lineAmountGap(
+              line.lineTotal,
+              lineAmountSum(line.amounts, line.toSub ? line.amountSub ?? 0 : 0),
+            )
           : 0;
-        const cost = line ? lineCost(line) : null;
+        const income = line ? lineIncome(line) : null;
         const body = (
           <>
             <span className="min-w-0 flex-1">
@@ -185,9 +188,6 @@ export function CalcEstimateCards({
               {line ? (
                 <span className="mt-0.5 block text-caption text-[var(--muted)]">
                   {splitCaption(line)}
-                  {line.costSource === "passthrough" && line.costOverride == null
-                    ? " · весь в расход"
-                    : ""}
                 </span>
               ) : (
                 <span className="mt-0.5 block text-caption text-[var(--muted)]">
@@ -196,8 +196,9 @@ export function CalcEstimateCards({
               )}
               {line && line.mode === "AMOUNT" && amountDiff !== 0 ? (
                 <span className="mt-0.5 block text-caption text-warning">
-                  {formatMoney(lineAmountSum(line.amounts))} из{" "}
-                  {formatMoney(line.lineTotal)}
+                  {formatMoney(
+                    lineAmountSum(line.amounts, line.toSub ? line.amountSub ?? 0 : 0),
+                  )} из {formatMoney(line.lineTotal)}
                 </span>
               ) : null}
             </span>
@@ -206,7 +207,7 @@ export function CalcEstimateCards({
                 {formatMoney(line?.lineTotal ?? block.lineTotal)}
               </span>
               <span className="block text-caption text-[var(--muted)]">
-                {cost == null ? "закуп —" : `закуп ${formatMoney(cost)}`}
+                {income == null ? "доход —" : `доход ${formatMoney(income)}`}
               </span>
             </span>
           </>
@@ -279,13 +280,14 @@ export function CalcEstimateCards({
               onFocusCapture={onSheetFocus}
               className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3"
             >
-              <LineCalcSheetFields line={openLine} {...handlers} />
+              <LineCalcSheetFields
+                line={openLine}
+                disabled={!openBlock.zoneActive}
+                {...handlers}
+              />
             </div>
             <div className="space-y-3 border-t border-[var(--line)] px-4 py-3">
-              <LineCalcSheetSummary
-                line={openLine}
-                onSetLineCost={onSetLineCost}
-              />
+              <LineCalcSheetSummary line={openLine} />
               <Button type="button" className="w-full" onClick={() => setOpenId(null)}>
                 Готово
               </Button>

@@ -35,6 +35,8 @@ export type LineRow = {
   costOverride: number | null;
   regularCostTotal?: number;
   toSub?: boolean;
+  amountSub?: number;
+  subIncome?: number;
   subAllocations?: SubAllocation[];
   catalogOwners: CatalogOwnerValue[];
   owners: CatalogOwnerValue[];
@@ -138,6 +140,9 @@ export type CalculationTotals = {
   expensesTotal: number;
   cogsTotal?: number;
   marginTotal?: number;
+  subIncomeTotal?: number;
+  subExpenseTotal?: number;
+  subRemainder?: number;
   laborTotal?: number;
   montageTotal?: number;
   montageBudget?: number;

@@ -7,10 +7,9 @@ import {
   DirectoryAddButton,
   DirectoryIconButton,
   IconPlusDoc,
-  IconSave,
   IconTrash,
 } from "@/components/DirectoryToolbar";
-import { Button, Card, DraftNumberInput, TableColumns } from "@/components/ui";
+import { Card, DraftNumberInput, TableColumns } from "@/components/ui";
 import {
   expenseAmountSum,
   expenseToAmountMode,
@@ -192,19 +191,15 @@ function ExpenseRowView({
 export function CalcExtraExpenses({
   expenses,
   staffPeople,
-  saving,
   onAdd,
   onUpdate,
   onRemove,
-  onSave,
 }: {
   expenses: ExpenseRow[];
   staffPeople: StaffPerson[];
-  saving: boolean;
   onAdd: () => void;
   onUpdate: UpdateExpense;
   onRemove: (idx: number) => void;
-  onSave: () => void;
 }) {
   return (
     <section className="mb-6 space-y-3">
@@ -255,17 +250,6 @@ export function CalcExtraExpenses({
             </table>
           </TableColumns>
         )}
-        <div className="flex justify-end border-t border-[var(--line)] px-4 py-3">
-          <Button
-            type="button"
-            size="sm"
-            disabled={saving}
-            onClick={onSave}
-          >
-            <IconSave />
-            Сохранить расходы
-          </Button>
-        </div>
       </Card>
     </section>
   );

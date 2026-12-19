@@ -2,13 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { emptyAmounts } from "@/lib/quote-calculation";
 import {
-  csvLinePurchase,
   incompleteSubAllocationMessage,
+  lineSubExpense,
   nextCostOverrideAfterCsvImport,
   previouslyAssignedOnBlock,
-  resolveLineCostWithSub,
 } from "@/lib/calc-subcontract";
-import { lineCost } from "@/components/calculation-editor/totals";
+import { lineCost, lineSubIncome } from "@/components/calculation-editor/totals";
 import {
   buildSaveBody,
   mergeDraftAfterSave,
@@ -23,10 +22,11 @@ function line(over: Partial<LineRow> = {}): LineRow {
     type: "ITEM",
     lineTotal: 5000,
     costTotal: 3456,
-    margin: 1544,
+    margin: 2500,
     costOverride: null,
     regularCostTotal: 0,
     toSub: true,
+    amountSub: 2500,
     subAllocations: [{ subcontractorId: "s1", amount: 3456 }],
     catalogOwners: ["SHOW_MASTER"],
     owners: ["SHOW_MASTER"],
@@ -40,6 +40,7 @@ function line(over: Partial<LineRow> = {}): LineRow {
 
 const saved = line();
 assert.equal(lineCost(saved), 3456);
+assert.equal(lineSubIncome(saved), 2500);
 assert.equal(lineCost({ ...saved, toSub: false }), 0);
 
 assert.equal(
@@ -57,33 +58,15 @@ assert.equal(
   "Укажите субподрядчика для введённой суммы расхода",
 );
 
-const eco = resolveLineCostWithSub({
-  clientTotal: 5000,
-  qty: 1,
-  itemKind: "SERVICE",
-  costOverride: null,
-  toSub: true,
-  allocations: [{ subcontractorId: "s1", amount: 3456 }],
-});
-assert.equal(eco.cost, 3456);
-
-assert.deepEqual(
-  csvLinePurchase({
-    costOverride: null,
+assert.equal(
+  lineSubExpense({
     toSub: true,
     allocations: [{ subcontractorId: "s1", amount: 3456 }],
   }),
-  { costOverride: 3456, costTotal: 3456 },
+  3456,
 );
-assert.equal(
-  nextCostOverrideAfterCsvImport({
-    toSub: true,
-    hasCost: true,
-    imported: 3456,
-    stored: null,
-  }),
-  null,
-);
+assert.equal(nextCostOverrideAfterCsvImport({ stored: null }), null);
+assert.equal(nextCostOverrideAfterCsvImport({ stored: 1800 }), 1800);
 
 const current = {
   sharesCustom: false,
@@ -98,6 +81,11 @@ assert.deepEqual(Object.keys(buildSaveBody({ assignments: [] }, current)), [
 assert.deepEqual(
   Object.keys(buildSaveBody({ lines: [saved], expenses: [] }, current)).sort(),
   ["expenses", "lineOverrides"],
+);
+assert.equal(
+  (buildSaveBody({ lines: [saved] }, current).lineOverrides as Array<{ amountSub: number }>)[0]
+    .amountSub,
+  2500,
 );
 
 const kept = mergeDraftAfterSave(
@@ -137,9 +125,27 @@ assert.match(migration, /CREATE TABLE IF NOT EXISTS "QuoteCalcLineSubAllocation"
 assert.doesNotMatch(migration, /DROP TABLE/);
 assert.doesNotMatch(migration, /DROP COLUMN/);
 
+const amountSubMigration = readFileSync(
+  new URL(
+    "../../../../prisma/migrations/20261219233000_calc_amount_sub/migration.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
+assert.match(amountSubMigration, /ADD COLUMN IF NOT EXISTS "amountSub"/);
+assert.doesNotMatch(amountSubMigration, /DROP TABLE/);
+assert.doesNotMatch(amountSubMigration, /DROP COLUMN/);
+
 const ensure = readFileSync(
   new URL("../../../../prisma/ensure-columns.sql", import.meta.url),
   "utf8",
 );
 assert.match(ensure, /CREATE TABLE IF NOT EXISTS "Subcontractor"/);
+assert.match(ensure, /ADD COLUMN IF NOT EXISTS "amountSub"/);
 assert.doesNotMatch(ensure, /DROP TABLE IF EXISTS "Subcontractor"/);
+
+const backup = readFileSync(
+  new URL("../../../../src/lib/quote-backup.ts", import.meta.url),
+  "utf8",
+);
+assert.match(backup, /amountSub: num\(rec.amountSub, 0\)/);

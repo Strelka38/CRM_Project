@@ -4,7 +4,7 @@ import { formatMoney } from "@/lib/format";
 import { normalizeOwners } from "@/lib/catalog-owner";
 import { commitDutyPay, dutyPayCells, type DutyPayCell } from "@/lib/payroll";
 import { stripMontageRequestSentence } from "@/lib/staff-note";
-import { DirectoryCsvMenu, IconSave } from "@/components/DirectoryToolbar";
+import { DirectoryCsvMenu } from "@/components/DirectoryToolbar";
 import { Button, Card, DraftNumberInput, TableColumns } from "@/components/ui";
 import { OwnerChips } from "./OwnerChips";
 import { StaffBudgetBar } from "./StaffBudgetBar";
@@ -289,25 +289,21 @@ export function CalcStaffTab({
   assignments,
   calculation,
   staffTotals,
-  saving,
   csvBusy,
   csvMessage,
   onExportCsv,
   onImportCsv,
   onToggleNotes,
-  onSave,
   ...rowProps
 }: RowHandlers & {
   assignments: AssignmentRow[];
   calculation: CalculationTotals;
   staffTotals: LocalStaffTotals;
-  saving: boolean;
   csvBusy: boolean;
   csvMessage: string;
   onExportCsv: () => void;
   onImportCsv: () => void;
   onToggleNotes: () => void;
-  onSave: () => void;
 }) {
   const hasRental = assignments.some((a) => (a.rentalAmount ?? 0) > 0);
   return (
@@ -339,15 +335,6 @@ export function CalcStaffTab({
               onClick={onToggleNotes}
             >
               {rowProps.hideStaffNotes ? "Показать комментарии" : "Скрыть комментарии"}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              disabled={saving || assignments.length === 0}
-              onClick={onSave}
-            >
-              <IconSave />
-              Сохранить базу и премии
             </Button>
           </div>
         </div>

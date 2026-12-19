@@ -9,6 +9,8 @@ import {
   lineAmountGap,
   lineAmountSum,
   lineCost,
+  lineIncome,
+  lineSubIncome,
   linesCogsTotal,
   localStaffTotals,
   rentalTotal,
@@ -94,18 +96,27 @@ function calc(over: Partial<CalculationTotals> = {}): CalculationTotals {
   };
 }
 
-// Закуп: override важнее каталога, отрицательный не уменьшает закуп
 assert.equal(lineAmountSum(line().amounts), 0);
 assert.equal(
   lineAmountSum({ ...line().amounts, SHOW_MASTER: 1200, DIAKOM: 800 }),
   2000,
 );
+assert.equal(lineAmountSum({ ...line().amounts, SHOW_MASTER: 1200 }, 800), 2000);
 assert.equal(lineAmountGap(3000, 2000), 1000);
 assert.equal(lineAmountGap(3000, 3000), 0);
 
-assert.equal(lineCost(line()), 1800);
+assert.equal(lineCost(line()), 0);
 assert.equal(lineCost(line({ costOverride: 0 })), 0);
-assert.equal(lineCost(line({ costOverride: 2000 })), 2000);
+assert.equal(lineCost(line({ costOverride: 2000 })), 0);
+assert.equal(lineIncome(line()), 3000);
+assert.equal(
+  lineIncome(line({ toSub: true, lineTotal: 7500, owners: ["SHOW_MASTER"] })),
+  3750,
+);
+assert.equal(
+  lineSubIncome(line({ toSub: true, lineTotal: 7500, owners: ["SHOW_MASTER"] })),
+  3750,
+);
 assert.equal(
   lineCost(
     line({
@@ -115,7 +126,7 @@ assert.equal(
       subAllocations: [],
     }),
   ),
-  1800,
+  0,
 );
 assert.equal(
   lineCost(
@@ -138,9 +149,8 @@ assert.equal(
       subAllocations: [{ subcontractorId: "s1", amount: 700 }],
     }),
   ),
-  1800,
+  0,
 );
-// После сохранения Суб. costTotal держит 3456; снятие флага возвращает обычный закуп
 assert.equal(
   lineCost(
     line({
@@ -177,7 +187,16 @@ assert.equal(
   ),
   3456,
 );
-assert.equal(linesCogsTotal([line(), line({ id: "l2", costTotal: -50 })]), 1800);
+assert.equal(linesCogsTotal([line(), line({ id: "l2", costTotal: -50 })]), 0);
+assert.equal(
+  linesCogsTotal([
+    line({
+      toSub: true,
+      subAllocations: [{ subcontractorId: "s1", amount: 1100 }],
+    }),
+  ]),
+  1100,
+);
 
 // ЗП штата — без фриланса и монтажников; монтажники целиком в монтажные
 const staff = [
@@ -224,7 +243,7 @@ assert.equal(
   132,
 );
 
-// Выручка — только маржа: клиент 3000, закуп 1800 → 1200; закуп не вычитается повторно
+// Без Суб. доход равен сумме КП; фактический субподряд — только выплаты
 {
   const lines = [line()];
   const assignments = [person()];
@@ -245,12 +264,40 @@ assert.equal(
     staff: localStaffTotals(assignments),
     linesCogs: linesCogsTotal(lines),
   });
-  assert.equal(totals.cogs, 1800);
-  assert.equal(totals.margin, 1200);
+  assert.equal(totals.cogs, 0);
+  assert.equal(totals.margin, 3000);
+  assert.equal(totals.subIncome, 0);
   assert.equal(totals.laborTotal, 6000);
-  assert.equal(totals.netTotal, 3000 - 1800 - 500 - 0 - 6000 - 0 - 40);
-  assert.equal(totals.projectExpenses, 1800 + 500 + 6000 + 60);
-  assert.equal(totals.rentability, Math.round((1200 / 8360) * 100) / 100);
+  assert.equal(totals.netTotal, 3000 - 0 - 500 - 0 - 6000 - 0 - 40);
+  assert.equal(totals.projectExpenses, 0 + 500 + 6000 + 60);
+  assert.equal(totals.rentability, Math.round((3000 / 6560) * 100) / 100);
+}
+
+{
+  const lines = [
+    line({
+      lineTotal: 7500,
+      toSub: true,
+      owners: ["SHOW_MASTER"],
+      catalogOwners: ["SHOW_MASTER"],
+      subAllocations: [{ subcontractorId: "s1", amount: 2000 }],
+    }),
+  ];
+  const totals = displayTotals({
+    calc: calc({ subtotal: 7500, payable: 7500 }),
+    lines,
+    expenses: [],
+    assignments: [],
+    autoExpenses: [],
+    agency: undefined,
+    staff: localStaffTotals([]),
+    linesCogs: linesCogsTotal(lines),
+  });
+  assert.equal(totals.subIncome, 3750);
+  assert.equal(totals.cogs, 2000);
+  assert.equal(totals.subRemainder, 1750);
+  assert.equal(totals.margin, 5500);
+  assert.equal(totals.netTotal, 5500);
 }
 
 // Пока строк и назначений нет — серверные итоги

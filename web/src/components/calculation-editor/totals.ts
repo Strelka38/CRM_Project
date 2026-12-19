@@ -1,8 +1,6 @@
 import { staffAssignmentTotal } from "@/lib/calc-labor";
-import {
-  assignedAllocationSum,
-  hasAssignedAllocations,
-} from "@/lib/calc-subcontract";
+import { lineDisplayIncome, splitLineRecipients } from "@/lib/calc-line-split";
+import { assignedAllocationSum } from "@/lib/calc-subcontract";
 import type { LineAmountSplit } from "@/lib/quote-calculation";
 import { rentabilityRatio } from "@/lib/rentability";
 import type {
@@ -16,20 +14,51 @@ import type {
 
 const nonNegative = (value: unknown) => Math.max(0, Number(value) || 0);
 
-/** Закуп строки: распределение Суб., свой override или обычный закуп без флага. */
+/** Фактический субподряд строки: выплаты назначенным подрядчикам. */
 export function lineCost(
-  l: Pick<LineRow, "costOverride" | "costTotal" | "toSub" | "subAllocations" | "regularCostTotal">,
+  l: Pick<LineRow, "toSub" | "subAllocations">,
 ): number {
-  if (l.toSub && hasAssignedAllocations(l.subAllocations)) {
-    return assignedAllocationSum(l.subAllocations);
-  }
-  if (l.costOverride != null) return l.costOverride;
-  return l.regularCostTotal ?? l.costTotal;
+  if (!l.toSub) return 0;
+  return assignedAllocationSum(l.subAllocations);
 }
 
-/** Сумма рублей, уже разложенная по фирмам. */
-export function lineAmountSum(amounts: LineAmountSplit): number {
-  return amounts.SHOW_MASTER + amounts.DIAKOM + amounts.NE_EVENT;
+export function lineIncome(
+  l: Pick<LineRow, "lineTotal" | "mode" | "owners" | "catalogOwners" | "amounts" | "toSub" | "amountSub">,
+): number {
+  return lineDisplayIncome({
+    lineTotal: l.lineTotal,
+    mode: l.mode,
+    owners: l.owners.length ? l.owners : l.catalogOwners,
+    amounts: l.amounts,
+    toSub: l.toSub,
+    amountSub: l.amountSub,
+  });
+}
+
+export function lineSubIncome(
+  l: Pick<LineRow, "lineTotal" | "mode" | "owners" | "catalogOwners" | "amounts" | "toSub" | "amountSub">,
+): number {
+  return splitLineRecipients({
+    lineTotal: l.lineTotal,
+    mode: l.mode,
+    owners: l.owners.length ? l.owners : l.catalogOwners,
+    amounts: l.amounts,
+    toSub: l.toSub,
+    amountSub: l.amountSub,
+  }).sub;
+}
+
+/** Сумма рублей, уже разложенная по фирмам и Суб. */
+export function lineAmountSum(
+  amounts: LineAmountSplit,
+  amountSub = 0,
+): number {
+  return (
+    amounts.SHOW_MASTER +
+    amounts.DIAKOM +
+    amounts.NE_EVENT +
+    Math.max(0, Number(amountSub) || 0)
+  );
 }
 
 /** Сколько не сходится с суммой клиенту. 0 — раскладка закрыта. */
@@ -99,6 +128,10 @@ export function linesCogsTotal(lines: LineRow[]): number {
   return lines.reduce((s, l) => s + Math.max(0, lineCost(l)), 0);
 }
 
+export function linesSubIncomeTotal(lines: LineRow[]): number {
+  return lines.reduce((s, l) => s + Math.max(0, lineSubIncome(l)), 0);
+}
+
 export function extraExpensesTotal(expenses: ExpenseRow[]): number {
   return expenses.reduce((s, e) => s + nonNegative(e.amount), 0);
 }
@@ -146,8 +179,10 @@ export type DisplayTotals = {
   freelance: number;
   agencyTotal: number;
   agencyDeducted: number;
-  /** Выручка конторы — только маржа: сумма КП минус закуп. */
+  /** Доход фирм плюс разница Суб. Закуп больше не вычитается. */
   margin: number;
+  subIncome: number;
+  subRemainder: number;
   netTotal: number;
   projectExpenses: number;
   rentability: number | null;
@@ -173,6 +208,13 @@ export function displayTotals(input: {
   const laborTotal = hasStaff ? staff.labor : (calc.laborTotal ?? 0);
   const montageTotal = hasStaff ? staff.montage : (calc.montageTotal ?? 0);
   const cogs = lines.length > 0 ? input.linesCogs : (calc.cogsTotal ?? 0);
+  const discountScale =
+    calc.subtotal > 0 ? calc.payable / calc.subtotal : 1;
+  const subIncome =
+    lines.length > 0
+      ? linesSubIncomeTotal(lines) * discountScale
+      : (calc.subIncomeTotal ?? 0);
+  const subRemainder = Math.round(subIncome - cogs);
   const freelance = hasStaff
     ? staff.freelance
     : (input.autoExpenses ?? []).reduce((s, e) => s + e.amount, 0);
@@ -199,6 +241,8 @@ export function displayTotals(input: {
     agencyTotal,
     agencyDeducted,
     margin,
+    subIncome: Math.round(subIncome),
+    subRemainder,
     netTotal,
     projectExpenses,
     rentability: rentabilityRatio(margin, projectExpenses),

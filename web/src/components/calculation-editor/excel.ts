@@ -1,5 +1,5 @@
 import { ownerShorts, type CalcExportPayload } from "@/lib/export/calc-excel";
-import { lineCost, type DisplayTotals } from "./totals";
+import { lineCost, lineIncome, type DisplayTotals } from "./totals";
 import type {
   AssignmentRow,
   CalculationPayload,
@@ -25,6 +25,8 @@ export function buildExcelPayload(input: {
     payable: calc.payable,
     cogsTotal: totals.cogs,
     marginTotal: totals.margin,
+    subIncomeTotal: totals.subIncome,
+    subRemainder: totals.subRemainder,
     extraTotal: totals.extraOnly,
     freelanceTotal: totals.freelance,
     laborTotal: totals.laborTotal,
@@ -34,8 +36,8 @@ export function buildExcelPayload(input: {
     lines: lines.map((l) => ({
       name: l.name,
       client: l.lineTotal,
-      cost: lineCost(l),
-      margin: Math.max(0, l.lineTotal - lineCost(l)),
+      income: lineIncome(l),
+      subExpense: lineCost(l),
       owners: ownerShorts(l.owners.length ? l.owners : l.catalogOwners),
     })),
     autoExpenses: data.autoExpenses ?? [],

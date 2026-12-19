@@ -9,7 +9,7 @@ import {
 } from "@/lib/catalog-owner";
 import { cn } from "@/lib/cn";
 import { formatMoney } from "@/lib/format";
-import { lineAmountGap, lineAmountSum, lineCost } from "./totals";
+import { lineAmountGap, lineAmountSum, lineIncome } from "./totals";
 
 type Handlers = {
   onSetLineMode: (id: string, mode: "SHARE" | "AMOUNT") => void;
@@ -19,18 +19,19 @@ type Handlers = {
     company: CatalogOwnerValue,
     value: number,
   ) => void;
-  onSetLineCost: (id: string, value: number | null) => void;
+  onSetLineAmountSub: (id: string, value: number) => void;
   onSetLineSub: (id: string, toSub: boolean) => void;
   onResetLine: (id: string) => void;
+  disabled?: boolean;
 };
 
 function lineFacts(line: CalcEstimateLine) {
-  const amountSum = lineAmountSum(line.amounts);
+  const amountSum = lineAmountSum(
+    line.amounts,
+    line.toSub ? line.amountSub ?? 0 : 0,
+  );
   const amountDiff = lineAmountGap(line.lineTotal, amountSum);
-  const cost = lineCost(line);
-  const passthrough =
-    line.costSource === "passthrough" && line.costOverride == null;
-  return { amountSum, amountDiff, cost, passthrough };
+  return { amountSum, amountDiff, income: lineIncome(line) };
 }
 
 function modeButtonClass(active: boolean, sheet: boolean) {
@@ -46,22 +47,17 @@ function modeButtonClass(active: boolean, sheet: boolean) {
 function LineSplitControls({
   line,
   sheet,
+  disabled,
   onSetLineMode,
   onSetLineOwners,
   onSetLineAmount,
+  onSetLineAmountSub,
   onSetLineSub,
   onResetLine,
 }: {
   line: CalcEstimateLine;
   sheet: boolean;
-} & Pick<
-  Handlers,
-  | "onSetLineMode"
-  | "onSetLineOwners"
-  | "onSetLineAmount"
-  | "onSetLineSub"
-  | "onResetLine"
->) {
+} & Handlers) {
   const { amountSum, amountDiff } = lineFacts(line);
   const showReset = line.ownersCustom || line.mode === "AMOUNT";
 
@@ -70,6 +66,7 @@ function LineSplitControls({
       className={cn(
         "flex min-w-0 gap-1",
         sheet ? "flex-col items-stretch gap-3" : "flex-nowrap items-center",
+        disabled && "pointer-events-none opacity-60",
       )}
     >
       <div
@@ -80,6 +77,7 @@ function LineSplitControls({
       >
         <button
           type="button"
+          disabled={disabled}
           className={modeButtonClass(line.mode === "SHARE", sheet)}
           onClick={() => onSetLineMode(line.id, "SHARE")}
         >
@@ -87,6 +85,7 @@ function LineSplitControls({
         </button>
         <button
           type="button"
+          disabled={disabled}
           className={modeButtonClass(line.mode === "AMOUNT", sheet)}
           onClick={() => onSetLineMode(line.id, "AMOUNT")}
         >
@@ -97,13 +96,19 @@ function LineSplitControls({
         <OwnerTagsPicker
           label=""
           compact={!sheet}
+          disabled={disabled}
           value={line.owners}
           onChange={(owners) => onSetLineOwners(line.id, owners)}
         />
       ) : (
         <div
           className={
-            sheet ? "grid gap-2" : "grid min-w-0 flex-1 grid-cols-3 gap-1"
+            sheet
+              ? "grid gap-2"
+              : cn(
+                  "grid min-w-0 flex-1 gap-1",
+                  line.toSub ? "grid-cols-4" : "grid-cols-3",
+                )
           }
         >
           {CATALOG_OWNERS.map((c) => (
@@ -115,6 +120,7 @@ function LineSplitControls({
               <DraftNumberInput
                 aria-label={c.short}
                 min={0}
+                disabled={disabled}
                 className={
                   sheet
                     ? "mt-1 w-full"
@@ -127,10 +133,29 @@ function LineSplitControls({
               />
             </label>
           ))}
+          {line.toSub ? (
+            <label
+              className={sheet ? "block text-sm" : "block min-w-0 text-caption"}
+            >
+              <span className="text-[var(--muted)]">Суб.</span>
+              <DraftNumberInput
+                aria-label="Суб."
+                min={0}
+                disabled={disabled}
+                className={
+                  sheet
+                    ? "mt-1 w-full"
+                    : "mt-0.5 w-full min-w-0 py-0.5 text-xs"
+                }
+                value={line.amountSub ?? 0}
+                onChange={(next) => onSetLineAmountSub(line.id, next ?? 0)}
+              />
+            </label>
+          ) : null}
           <p
             className={cn(
               "text-caption leading-none",
-              sheet ? "text-sm" : "col-span-3",
+              sheet ? "text-sm" : line.toSub ? "col-span-4" : "col-span-3",
               amountDiff === 0 ? "text-[var(--muted)]" : "text-warning",
             )}
           >
@@ -140,8 +165,9 @@ function LineSplitControls({
       )}
       <button
         type="button"
+        disabled={disabled}
         aria-pressed={Boolean(line.toSub)}
-        title="Субподряд: расход позиции на вкладке «Расходы»"
+        title="Субподряд: доля позиции считается вместе с фирмами"
         className={cn(
           "shrink-0 rounded border font-medium uppercase tracking-wide",
           sheet ? "tap-target px-1.5 text-sm" : "px-1 py-0.5 text-caption",
@@ -156,6 +182,7 @@ function LineSplitControls({
       {showReset ? (
         <button
           type="button"
+          disabled={disabled}
           className={cn(
             "shrink-0 text-[var(--muted)] hover:underline",
             sheet ? "tap-target self-start px-1 text-sm" : "text-caption",
@@ -169,54 +196,7 @@ function LineSplitControls({
   );
 }
 
-function LineCostControl({
-  line,
-  sheet,
-  onSetLineCost,
-}: {
-  line: CalcEstimateLine;
-  sheet: boolean;
-  onSetLineCost: Handlers["onSetLineCost"];
-}) {
-  const { cost, passthrough } = lineFacts(line);
-  const locked = Boolean(
-    line.toSub &&
-      (line.subAllocations ?? []).some((row) => String(row.subcontractorId || "").trim()),
-  );
-  return (
-    <>
-      <DraftNumberInput
-        aria-label="Закуп"
-        min={0}
-        disabled={locked}
-        title={
-          locked
-            ? "Закуп = сумма расхода на вкладке «Расходы»"
-            : passthrough
-              ? "Без закупа вся сумма в расход"
-              : undefined
-        }
-        className={
-          sheet ? "mt-1 w-full text-right" : "w-full min-w-0 py-0.5 text-right"
-        }
-        value={cost}
-        onChange={(next) => onSetLineCost(line.id, next ?? 0)}
-      />
-      {passthrough ? (
-        <div
-          className={cn(
-            "truncate text-caption leading-none text-[var(--muted)]",
-            sheet ? "mt-1" : "mt-0.5",
-          )}
-        >
-          весь в расход
-        </div>
-      ) : null}
-    </>
-  );
-}
-
-/** Ячейки таблицы: владельцы, сумма клиенту, закуп. */
+/** Ячейки таблицы: владельцы и доход. */
 export function LineCalcCells({
   line,
   ...handlers
@@ -227,17 +207,10 @@ export function LineCalcCells({
         <LineSplitControls line={line} sheet={false} {...handlers} />
       </td>
       <td
-        data-col="client"
+        data-col="income"
         className="px-1.5 py-1 text-right tabular-nums whitespace-nowrap"
       >
-        {formatMoney(line.lineTotal)}
-      </td>
-      <td data-col="cost" className="px-1.5 py-1 text-right">
-        <LineCostControl
-          line={line}
-          sheet={false}
-          onSetLineCost={handlers.onSetLineCost}
-        />
+        {formatMoney(lineIncome(line))}
       </td>
     </>
   );
@@ -251,27 +224,18 @@ export function LineCalcSheetFields({
   return <LineSplitControls line={line} sheet {...handlers} />;
 }
 
-/**
- * Клиенту и закуп закреплены над клавиатурой: на 320px они не помещаются
- * под тремя полями сумм и уезжают под кнопку «Готово».
- */
-export function LineCalcSheetSummary({
-  line,
-  onSetLineCost,
-}: {
-  line: CalcEstimateLine;
-  onSetLineCost: Handlers["onSetLineCost"];
-}) {
+/** Сумма позиции и доход закреплены над клавиатурой. */
+export function LineCalcSheetSummary({ line }: { line: CalcEstimateLine }) {
   return (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-sm text-[var(--muted)]">Клиенту</span>
+        <span className="text-sm text-[var(--muted)]">Сумма</span>
         <span className="font-medium tabular-nums">{formatMoney(line.lineTotal)}</span>
       </div>
-      <label className="block text-sm">
-        <span className="text-[var(--muted)]">Закуп</span>
-        <LineCostControl line={line} sheet onSetLineCost={onSetLineCost} />
-      </label>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-sm text-[var(--muted)]">Доход</span>
+        <span className="font-medium tabular-nums">{formatMoney(lineIncome(line))}</span>
+      </div>
     </div>
   );
 }

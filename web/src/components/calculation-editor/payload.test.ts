@@ -145,7 +145,7 @@ assert.deepEqual(buildSaveBody({ lines: [lineRow] }, current).lineOverrides, [
     ownersCustom: true,
     owners: ["SHOW_MASTER"],
     amounts: emptyAmounts(),
-    costOverride: 1500,
+    amountSub: 0,
     toSub: false,
     subAllocations: [],
   },
@@ -158,6 +158,7 @@ assert.deepEqual(
         {
           ...lineRow,
           toSub: true,
+          amountSub: 1200,
           subAllocations: [
             { subcontractorId: "s1", amount: 700 },
             { subcontractorId: "", amount: 50 },
@@ -175,7 +176,7 @@ assert.deepEqual(
       ownersCustom: true,
       owners: ["SHOW_MASTER"],
       amounts: emptyAmounts(),
-      costOverride: 1500,
+      amountSub: 1200,
       toSub: true,
       subAllocations: [
         { subcontractorId: "s1", amount: 700 },
@@ -286,6 +287,7 @@ assert.deepEqual(draftFromPayload(payload()).shares, [
   assert.equal(draft.expenses[0].sortOrder, 0);
   assert.equal(draft.lines[0].costTotal, 1800);
   assert.equal(draft.lines[0].costOverride, 1500);
+  assert.equal(draft.lines[0].amountSub, 0);
   assert.equal(draft.lines[0].toSub, false);
   assert.deepEqual(draft.lines[0].subAllocations, []);
   assert.deepEqual(draft.lines[0].owners, ["SHOW_MASTER", "NE_EVENT"]);
@@ -320,6 +322,36 @@ assert.deepEqual(draftFromPayload(payload()).shares, [
   assert.equal(afterStaff.expenses[0].name, "Черновик расхода");
   assert.equal(afterStaff.lines[0].subAllocations?.[0].amount, 3456);
   assert.equal(afterStaff.shares[0].percent, 40);
+  const incomplete = mergeDraftAfterSave(
+    {
+      ...local,
+      lines: [
+        {
+          ...lineRow,
+          toSub: true,
+          subAllocations: [
+            { subcontractorId: "s1", amount: 100 },
+            { subcontractorId: "", amount: 50 },
+          ],
+        },
+      ],
+    },
+    {
+      ...incoming,
+      lines: [
+        {
+          ...incoming.lines[0],
+          toSub: true,
+          subAllocations: [{ subcontractorId: "s1", amount: 100 }],
+        },
+      ],
+    },
+    { lines: local.lines },
+  );
+  assert.equal(incomplete.lines[0].name, "Серверная строка");
+  assert.equal(incomplete.lines[0].subAllocations?.length, 2);
+  assert.equal(incomplete.lines[0].subAllocations?.[0].subcontractorId, "s1");
+  assert.equal(incomplete.lines[0].subAllocations?.[1].subcontractorId, "");
   const afterExpenses = mergeDraftAfterSave(local, incoming, {
     lines: local.lines,
     expenses: local.expenses,
@@ -327,6 +359,10 @@ assert.deepEqual(draftFromPayload(payload()).shares, [
   assert.equal(afterExpenses.lines[0].name, "Серверная строка");
   assert.equal(afterExpenses.expenses[0].name, "Сервер");
   assert.equal(afterExpenses.assignments[0].bonus, 12);
+  const keptLocal = mergeDraftAfterSave(local, incoming, {});
+  assert.equal(keptLocal.expenses[0].name, "Черновик расхода");
+  assert.equal(keptLocal.lines[0].subAllocations?.[0].amount, 3456);
+  assert.equal(keptLocal.assignments[0].bonus, 12);
 }
 
 assert.deepEqual(

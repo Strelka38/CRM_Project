@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { emptyAmounts } from "@/lib/quote-calculation";
 import { sectionSums, type SectionSumBlock, type SectionSumLine } from "./section-sums";
 
 function block(
@@ -16,10 +17,29 @@ function block(
   };
 }
 
+function sumLine(
+  over: Partial<SectionSumLine> & { lineTotal: number },
+): SectionSumLine {
+  return {
+    mode: "SHARE",
+    owners: ["SHOW_MASTER"],
+    catalogOwners: ["SHOW_MASTER"],
+    amounts: emptyAmounts(),
+    ...over,
+  };
+}
+
 const lines = new Map<string, SectionSumLine>([
-  ["a", { lineTotal: 7500, costTotal: 1000, costOverride: null }],
-  ["b", { lineTotal: 3000, costTotal: 500, costOverride: 200 }],
-  ["kit", { lineTotal: 9000, costTotal: 0, costOverride: null }],
+  ["a", sumLine({ lineTotal: 7500 })],
+  [
+    "b",
+    sumLine({
+      lineTotal: 3000,
+      toSub: true,
+      subAllocations: [{ subcontractorId: "s1", amount: 200 }],
+    }),
+  ],
+  ["kit", sumLine({ lineTotal: 9000, owners: ["DIAKOM"], catalogOwners: ["DIAKOM"] })],
 ]);
 
 const blocks = [
@@ -34,7 +54,8 @@ const blocks = [
 
 const sum = sectionSums(blocks, lines, 0);
 assert.equal(sum.client, 7500 + 3000 + 9000);
-assert.equal(sum.cost, 1000 + 200 + 0);
+assert.equal(sum.income, 7500 + 1500 + 9000);
+assert.equal(sum.cost, 0 + 200 + 0);
 
 const next = sectionSums(blocks, lines, 5);
 assert.equal(next.client, 4000);
@@ -50,6 +71,7 @@ const off = sectionSums(
   0,
 );
 assert.equal(off.client, 3000);
+assert.equal(off.income, 1500);
 assert.equal(off.cost, 200);
 
 const otherZone = sectionSums(
@@ -71,4 +93,5 @@ const loose = sectionSums(
   0,
 );
 assert.equal(loose.client, 7500);
-assert.equal(loose.cost, 1000);
+assert.equal(loose.income, 7500);
+assert.equal(loose.cost, 0);

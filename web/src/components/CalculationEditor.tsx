@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { CatalogOwnerValue } from "@/lib/catalog-owner";
 import { exportCalculationExcel } from "@/lib/export/calc-excel";
 import { CalcEstimateTable } from "@/components/CalcEstimateTable";
@@ -34,7 +35,7 @@ import {
   withAssignmentRate,
   withAssignmentCoef,
   withLineAmount,
-  withLineCost,
+  withLineAmountSub,
   withLineMode,
   withLineOwners,
   withLineAllocations,
@@ -42,7 +43,6 @@ import {
   withLineSub,
   withShare,
 } from "@/components/calculation-editor/rows";
-import { sharesForSave } from "@/components/calculation-editor/payload";
 import {
   displayTotals,
   linesCogsTotal,
@@ -85,13 +85,16 @@ export function CalculationEditor({
     savedAt,
     conflict,
     conflictDetail,
+    dirty,
     reload,
-    save,
+    flush,
+    retry,
   } = useCalculation(quoteId);
   const staffPeople = useStaffPeople();
   const { tab, selectTab } = useCalcTab(quoteId, initialTab, data != null);
   const { csvBusy, csvMessage, csvFileRef, exportCsv, pickCsv, onCsvFile } =
-    useCalcCsv(quoteId, reload);
+    useCalcCsv(quoteId, reload, flush);
+  const router = useRouter();
   const { hidden: hideStaffNotes, toggle: toggleStaffNotes } =
     useStaffNotesHidden();
   const [refreshing, setRefreshing] = useState(false);
@@ -102,6 +105,16 @@ export function CalculationEditor({
     [],
   );
   const back = useReturnTo({ href: "/calculations", label: "К списку" });
+
+  useEffect(() => {
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      if (!dirty && !saving) return;
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty, saving]);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,13 +140,11 @@ export function CalculationEditor({
     const nextShares = initialCustomShares(data?.calculation.autoShares);
     setSharesCustom(true);
     setShares(nextShares);
-    void save({ sharesCustom: true, shares: nextShares });
   }
 
   function resetAutoShares() {
     if (conflict) return;
     setSharesCustom(false);
-    void save({ sharesCustom: false, shares: [] });
   }
 
   function updateShare(company: CatalogOwnerValue, percent: number) {
@@ -159,7 +170,6 @@ export function CalculationEditor({
   }
 
   const calc = data.calculation;
-  const savesLocked = saving || conflict;
   const agencyInfo = data.agency ?? calc.agency;
   const totals = displayTotals({
     calc,
@@ -172,18 +182,16 @@ export function CalculationEditor({
     linesCogs,
   });
 
-  function saveExpenses() {
-    void save({ lines, expenses });
-  }
-
   async function refreshFromQuote() {
     setRefreshing(true);
     setRefreshNote("");
     try {
+      const saved = await flush();
+      if (!saved) return;
       const ok = await reload();
       if (ok) {
         setRefreshNote(
-          "Смета подтянута. Сохранённые владельцы и закуп остались на своих строках.",
+          "Смета подтянута. Сохранённые владельцы остались на своих строках.",
         );
       }
     } finally {
@@ -191,8 +199,22 @@ export function CalculationEditor({
     }
   }
 
+  async function leaveToQuote() {
+    const ok = await flush();
+    if (!ok || !data) return;
+    router.push(`/quotes/${data.id}`);
+  }
+
+  async function leaveBack() {
+    const ok = await flush();
+    if (!ok) return;
+    back.go();
+  }
+
   async function downloadExcel() {
     if (!data) return;
+    const saved = await flush();
+    if (!saved) return;
     setExporting(true);
     try {
       await exportCalculationExcel(
@@ -227,11 +249,14 @@ export function CalculationEditor({
             </DirectoryIconButton>
             <DirectoryIconButton
               title="Открыть смету"
-              href={`/quotes/${data.id}`}
+              onClick={() => void leaveToQuote()}
             >
               <IconPlusDoc />
             </DirectoryIconButton>
-            <DirectoryIconButton title={`← ${back.label}`} onClick={back.go}>
+            <DirectoryIconButton
+              title={`← ${back.label}`}
+              onClick={() => void leaveBack()}
+            >
               <IconBack />
             </DirectoryIconButton>
           </div>
@@ -251,6 +276,9 @@ export function CalculationEditor({
         )}
         {saving && (
           <span className="text-xs text-[var(--muted)]">сохранение…</span>
+        )}
+        {!saving && dirty && !conflict && (
+          <span className="text-xs text-[var(--muted)]">не сохранено</span>
         )}
         {refreshNote && (
           <span className="text-xs text-[var(--muted)]">{refreshNote}</span>
@@ -274,7 +302,18 @@ export function CalculationEditor({
           </button>
         </div>
       ) : null}
-      {error ? <p className="mb-4 text-sm text-[var(--danger)]">{error}</p> : null}
+      {error ? (
+        <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-[var(--danger)]">
+          <span>{error}</span>
+          <button
+            type="button"
+            className="text-sm text-[var(--accent-deep)]"
+            onClick={() => void retry()}
+          >
+            Повторить
+          </button>
+        </p>
+      ) : null}
 
       <input
         ref={csvFileRef}
@@ -297,10 +336,8 @@ export function CalculationEditor({
           <CalcEstimateTable
             blocks={estimateBlocks}
             lines={lines}
-            saving={savesLocked}
             csvBusy={csvBusy}
             csvMessage={csvMessage}
-            onSave={() => void save({ lines })}
             onExportCsv={() => void exportCsv("lines")}
             onImportCsv={() => pickCsv("lines")}
             onSetLineMode={(id, mode) =>
@@ -312,8 +349,8 @@ export function CalculationEditor({
             onSetLineAmount={(id, company, value) =>
               setLines((prev) => withLineAmount(prev, id, company, value))
             }
-            onSetLineCost={(id, value) =>
-              setLines((prev) => withLineCost(prev, id, value))
+            onSetLineAmountSub={(id, value) =>
+              setLines((prev) => withLineAmountSub(prev, id, value))
             }
             onSetLineSub={(id, toSub) =>
               setLines((prev) => withLineSub(prev, id, toSub))
@@ -328,7 +365,6 @@ export function CalculationEditor({
           assignments={assignments}
           calculation={calc}
           staffTotals={staffTotals}
-          saving={savesLocked}
           csvBusy={csvBusy}
           csvMessage={csvMessage}
           hideStaffNotes={hideStaffNotes}
@@ -336,7 +372,6 @@ export function CalculationEditor({
           onExportCsv={() => void exportCsv("staff")}
           onImportCsv={() => pickCsv("staff")}
           onToggleNotes={toggleStaffNotes}
-          onSave={() => void save({ assignments })}
           onToggleReport={(id) =>
             setOpenReportId((open) => (open === id ? null : id))
           }
@@ -368,10 +403,8 @@ export function CalculationEditor({
             sharesCustom={sharesCustom}
             shareSum={shareSum}
             breakdown={calc.breakdown}
-            saving={savesLocked}
             onEnableCustom={enableCustomShares}
             onResetAuto={resetAutoShares}
-            onSave={() => void save(sharesForSave(sharesCustom, shares))}
             onShareChange={updateShare}
           />
         </div>
@@ -392,7 +425,6 @@ export function CalculationEditor({
           <CalcSubcontractLines
             lines={lines}
             subcontractors={subcontractors}
-            saving={savesLocked}
             canAddToDirectory={canManageSubcontractorDirectory}
             onChangeAllocations={(id, allocations) =>
               setLines((prev) => withLineAllocations(prev, id, allocations))
@@ -413,7 +445,6 @@ export function CalculationEditor({
               );
               return created;
             }}
-            onSave={saveExpenses}
           />
 
           <CalcCompanyShares
@@ -422,10 +453,8 @@ export function CalculationEditor({
             sharesCustom={sharesCustom}
             shareSum={shareSum}
             breakdown={calc.breakdown}
-            saving={savesLocked}
             onEnableCustom={enableCustomShares}
             onResetAuto={resetAutoShares}
-            onSave={() => void save(sharesForSave(sharesCustom, shares))}
             onShareChange={updateShare}
           />
 
@@ -440,7 +469,6 @@ export function CalculationEditor({
           <CalcExtraExpenses
             expenses={expenses}
             staffPeople={staffPeople}
-            saving={savesLocked}
             onAdd={() =>
               setExpenses((prev) => [...prev, newExpenseRow(prev.length)])
             }
@@ -448,7 +476,6 @@ export function CalculationEditor({
             onRemove={(idx) =>
               setExpenses((prev) => prev.filter((_, i) => i !== idx))
             }
-            onSave={saveExpenses}
           />
         </div>
       ) : null}
