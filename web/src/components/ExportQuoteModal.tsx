@@ -1,17 +1,26 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { createPortal } from "react-dom";
+import { useSession } from "next-auth/react";
 import { QuotePdfSheet } from "@/components/QuotePdfSheet";
 import type { ZoneTab } from "@/components/QuoteZoneTabs";
 import type { QuoteBlockInput } from "@/lib/quote-calc";
 import { resolveEstimateDisclaimer } from "@/lib/commercial-terms";
 import type { ExportFilters, ExportMeta } from "@/lib/export/quote-zones";
 import {
-  LAST_EXPORT_TEMPLATE_KEY,
   NEW_TEMPLATE_VALUE,
   STANDARD_TEMPLATE_ID,
   baseTemplateNote,
+  hasLastExportTemplateId,
   parseExportTemplates,
   readLastExportTemplateId,
   resolveExportTemplateId,
@@ -37,8 +46,14 @@ import {
 } from "@/lib/export/export-prefs";
 import { quoteSheetShowsIdentity } from "@/lib/quote-sheet-chrome";
 import { cn } from "@/lib/cn";
-import { useAlert, useNotify } from "@/components/ui/ConfirmProvider";
-import { IconChevronDown, IconDeviceFloppy, ICON_SIZE } from "@/components/ui/icons";
+import { useAlert, useConfirm, useNotify } from "@/components/ui/ConfirmProvider";
+import {
+  IconChevronDown,
+  IconPencil,
+  IconPlus,
+  IconTrash,
+  ICON_SIZE,
+} from "@/components/ui/icons";
 
 async function resolveExportMeta(meta: ExportMeta): Promise<ExportMeta> {
   let next = meta;
@@ -135,7 +150,8 @@ type FilterKey =
   | "allTabsOneSheet"
   | "showEquipmentPrice"
   | "showConsumablePrice"
-  | "showServicePrice";
+  | "showServicePrice"
+  | "showKpGrandTotal";
 
 type Props = {
   open: boolean;
@@ -148,13 +164,22 @@ type Props = {
   blocks: QuoteBlockInput[];
 };
 
-function standardFilters() {
+type FormMode = "idle" | "create" | "edit";
+
+type Snapshot = {
+  templateId: string;
+  settings: ExportTemplateSettings;
+  zoneOn: Record<string, boolean>;
+};
+
+function standardFilters(): ExportTemplateSettings {
   return {
     includeSummary: false,
     allTabsOneSheet: true,
     showEquipmentPrice: true,
     showConsumablePrice: true,
     showServicePrice: true,
+    showKpGrandTotal: true,
     print: { ...STANDARD_PRINT_OPTIONS },
   };
 }
@@ -171,10 +196,14 @@ export function ExportQuoteModal({
 }: Props) {
   const notify = useNotify();
   const alert = useAlert();
+  const confirm = useConfirm();
+  const { data: session } = useSession();
+  const userId = session?.user?.id?.trim() || "";
   const initial = standardFilters();
   const [templateId, setTemplateId] = useState(STANDARD_TEMPLATE_ID);
   const [templates, setTemplates] = useState<ExportTemplate[]>([]);
-  const [creating, setCreating] = useState(false);
+  const [defaultTemplateId, setDefaultTemplateId] = useState(STANDARD_TEMPLATE_ID);
+  const [formMode, setFormMode] = useState<FormMode>("idle");
   const [draftName, setDraftName] = useState("");
   const [nameError, setNameError] = useState("");
   const [savingTemplate, setSavingTemplate] = useState(false);
@@ -186,6 +215,7 @@ export function ExportQuoteModal({
     initial.showConsumablePrice,
   );
   const [showServicePrice, setShowServicePrice] = useState(initial.showServicePrice);
+  const [showKpGrandTotal, setShowKpGrandTotal] = useState(initial.showKpGrandTotal);
   const [print, setPrint] = useState<QuotePrintOptions>(initial.print);
   const [zoneOn, setZoneOn] = useState<Record<string, boolean>>(() =>
     defaultZoneOn(zones),
@@ -198,50 +228,74 @@ export function ExportQuoteModal({
   } | null>(null);
   const previewUrlRef = useRef<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const interactGen = useRef(0);
+  const snapshotRef = useRef<Snapshot | null>(null);
   const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
   const [sharePath, setSharePath] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const closed = lifecycle === "COMPLETED";
+  const creating = formMode !== "idle";
+  const customSelected = templateId !== STANDARD_TEMPLATE_ID;
 
   const [zonesSeen, setZonesSeen] = useState(zones);
   const [quoteSeen, setQuoteSeen] = useState(quoteId);
   const [openSeen, setOpenSeen] = useState(open);
+  const [userSeen, setUserSeen] = useState(userId);
   const [hydratedFor, setHydratedFor] = useState<string | null>(null);
 
-  function applySavedPrefs(saved: QuoteExportPrefs) {
-    setTemplateId(saved.templateId);
-    setIncludeSummary(saved.includeSummary);
-    setAllTabsOneSheet(saved.allTabsOneSheet);
-    setShowEquipmentPrice(saved.showEquipmentPrice);
-    setShowConsumablePrice(saved.showConsumablePrice);
-    setShowServicePrice(saved.showServicePrice);
-    setPrint({ ...saved.print });
-    setZoneOn(mergeZoneOn(zones, saved.zoneOn));
+  function markInteracted() {
+    interactGen.current += 1;
   }
 
+  const applySavedPrefs = useCallback(
+    (saved: QuoteExportPrefs) => {
+      setTemplateId(saved.templateId);
+      setIncludeSummary(saved.includeSummary);
+      setAllTabsOneSheet(saved.allTabsOneSheet);
+      setShowEquipmentPrice(saved.showEquipmentPrice);
+      setShowConsumablePrice(saved.showConsumablePrice);
+      setShowServicePrice(saved.showServicePrice);
+      setShowKpGrandTotal(saved.showKpGrandTotal);
+      setPrint({ ...saved.print });
+      setZoneOn(mergeZoneOn(zones, saved.zoneOn));
+    },
+    [zones],
+  );
+
+  function applyFresh() {
+    const fresh = standardQuoteExportPrefs(zones);
+    setTemplateId(fresh.templateId);
+    setIncludeSummary(fresh.includeSummary);
+    setAllTabsOneSheet(fresh.allTabsOneSheet);
+    setShowEquipmentPrice(fresh.showEquipmentPrice);
+    setShowConsumablePrice(fresh.showConsumablePrice);
+    setShowServicePrice(fresh.showServicePrice);
+    setShowKpGrandTotal(fresh.showKpGrandTotal);
+    setPrint({ ...fresh.print });
+    setZoneOn(fresh.zoneOn);
+  }
+
+  if (userId && userSeen !== userId) {
+    setUserSeen(userId);
+    setHydratedFor(null);
+  }
   if (quoteSeen !== quoteId) {
     setQuoteSeen(quoteId);
-    const saved = readQuoteExportPrefs(quoteId);
-    if (saved) {
-      applySavedPrefs(saved);
-      setHydratedFor(quoteId);
-    } else {
-      const fresh = standardQuoteExportPrefs(zones);
-      setTemplateId(fresh.templateId);
-      setIncludeSummary(fresh.includeSummary);
-      setAllTabsOneSheet(fresh.allTabsOneSheet);
-      setShowEquipmentPrice(fresh.showEquipmentPrice);
-      setShowConsumablePrice(fresh.showConsumablePrice);
-      setShowServicePrice(fresh.showServicePrice);
-      setPrint({ ...fresh.print });
-      setZoneOn(fresh.zoneOn);
-      setHydratedFor(null);
+    if (userId) {
+      const saved = readQuoteExportPrefs(quoteId, userId);
+      if (saved) {
+        applySavedPrefs(saved);
+        setHydratedFor(quoteId);
+      } else {
+        applyFresh();
+        setHydratedFor(null);
+      }
     }
   }
   if (open !== openSeen) {
     setOpenSeen(open);
-    if (open) {
-      const saved = readQuoteExportPrefs(quoteId);
+    if (open && userId) {
+      const saved = readQuoteExportPrefs(quoteId, userId);
       if (saved) {
         applySavedPrefs(saved);
         setHydratedFor(quoteId);
@@ -254,23 +308,17 @@ export function ExportQuoteModal({
   }
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !userId) return;
     let cancelled = false;
+    const started = interactGen.current;
     void fetch("/api/export-templates")
       .then(async (res) => (res.ok ? res.json() : null))
       .then((data: unknown) => {
         if (cancelled) return;
         if (!data || typeof data !== "object") {
-          const stored = readQuoteExportPrefs(quoteId);
-          if (stored) {
-            setTemplateId(stored.templateId);
-            setIncludeSummary(stored.includeSummary);
-            setAllTabsOneSheet(stored.allTabsOneSheet);
-            setShowEquipmentPrice(stored.showEquipmentPrice);
-            setShowConsumablePrice(stored.showConsumablePrice);
-            setShowServicePrice(stored.showServicePrice);
-            setPrint({ ...stored.print });
-            setZoneOn(mergeZoneOn(zones, stored.zoneOn));
+          const stored = readQuoteExportPrefs(quoteId, userId);
+          if (stored && interactGen.current === started) {
+            applySavedPrefs(stored);
           }
           setHydratedFor(quoteId);
           return;
@@ -278,29 +326,54 @@ export function ExportQuoteModal({
         const list =
           "templates" in data ? parseExportTemplates(data.templates) : [];
         setTemplates(list);
-        const lastTemplate = readLastExportTemplateId();
         const serverDefault =
           "defaultTemplateId" in data && typeof data.defaultTemplateId === "string"
-            ? data.defaultTemplateId
-            : lastTemplate;
-        const preferred =
-          typeof window !== "undefined" &&
-          window.localStorage.getItem(LAST_EXPORT_TEMPLATE_KEY)
+            ? resolveExportTemplateId(data.defaultTemplateId, list)
+            : STANDARD_TEMPLATE_ID;
+        setDefaultTemplateId(serverDefault);
+        if (interactGen.current !== started) {
+          setHydratedFor(quoteId);
+          return;
+        }
+        setFormMode("idle");
+        setNameError("");
+        const stored = readQuoteExportPrefs(quoteId, userId);
+        if (stored) {
+          const resolved = resolveExportTemplateId(stored.templateId, list);
+          if (resolved === stored.templateId) {
+            applySavedPrefs(stored);
+          } else {
+            const fallback = resolveExportTemplateId(serverDefault, list);
+            setTemplateId(fallback);
+            if (fallback === STANDARD_TEMPLATE_ID) {
+              const std = standardFilters();
+              setIncludeSummary(std.includeSummary);
+              setAllTabsOneSheet(std.allTabsOneSheet);
+              setShowEquipmentPrice(std.showEquipmentPrice);
+              setShowConsumablePrice(std.showConsumablePrice);
+              setShowServicePrice(std.showServicePrice);
+              setShowKpGrandTotal(std.showKpGrandTotal);
+              setPrint(std.print);
+            } else {
+              const saved = list.find((item) => item.id === fallback);
+              if (saved) {
+                setIncludeSummary(saved.settings.includeSummary);
+                setAllTabsOneSheet(saved.settings.allTabsOneSheet);
+                setShowEquipmentPrice(saved.settings.showEquipmentPrice);
+                setShowConsumablePrice(saved.settings.showConsumablePrice);
+                setShowServicePrice(saved.settings.showServicePrice);
+                setShowKpGrandTotal(saved.settings.showKpGrandTotal);
+                setPrint({ ...saved.settings.print });
+              }
+            }
+            setZoneOn(mergeZoneOn(zones, stored.zoneOn));
+          }
+        } else {
+          const lastTemplate = readLastExportTemplateId(userId);
+          const preferred = hasLastExportTemplateId(userId)
             ? lastTemplate
             : serverDefault;
-        const next = resolveExportTemplateId(preferred, list);
-        setCreating(false);
-        const stored = readQuoteExportPrefs(quoteId);
-        if (stored) {
-          setTemplateId(stored.templateId);
-          setIncludeSummary(stored.includeSummary);
-          setAllTabsOneSheet(stored.allTabsOneSheet);
-          setShowEquipmentPrice(stored.showEquipmentPrice);
-          setShowConsumablePrice(stored.showConsumablePrice);
-          setShowServicePrice(stored.showServicePrice);
-          setPrint({ ...stored.print });
-          setZoneOn(mergeZoneOn(zones, stored.zoneOn));
-        } else {
+          const next = resolveExportTemplateId(preferred, list);
           setTemplateId(next);
           if (next === STANDARD_TEMPLATE_ID) {
             const std = standardFilters();
@@ -309,6 +382,7 @@ export function ExportQuoteModal({
             setShowEquipmentPrice(std.showEquipmentPrice);
             setShowConsumablePrice(std.showConsumablePrice);
             setShowServicePrice(std.showServicePrice);
+            setShowKpGrandTotal(std.showKpGrandTotal);
             setPrint(std.print);
           } else {
             const saved = list.find((item) => item.id === next);
@@ -318,6 +392,7 @@ export function ExportQuoteModal({
               setShowEquipmentPrice(saved.settings.showEquipmentPrice);
               setShowConsumablePrice(saved.settings.showConsumablePrice);
               setShowServicePrice(saved.settings.showServicePrice);
+              setShowKpGrandTotal(saved.settings.showKpGrandTotal);
               setPrint({ ...saved.settings.print });
             }
           }
@@ -330,10 +405,10 @@ export function ExportQuoteModal({
     return () => {
       cancelled = true;
     };
-  }, [open, quoteId, zones]);
+  }, [open, quoteId, zones, userId, applySavedPrefs]);
 
   useEffect(() => {
-    if (hydratedFor !== quoteId) return;
+    if (hydratedFor !== quoteId || !userId) return;
     writeQuoteExportPrefs(
       quoteId,
       prefsFromTemplate(
@@ -344,20 +419,24 @@ export function ExportQuoteModal({
           showEquipmentPrice,
           showConsumablePrice,
           showServicePrice,
+          showKpGrandTotal,
           print,
         },
         zoneOn,
       ),
+      userId,
     );
   }, [
     hydratedFor,
     quoteId,
+    userId,
     templateId,
     includeSummary,
     allTabsOneSheet,
     showEquipmentPrice,
     showConsumablePrice,
     showServicePrice,
+    showKpGrandTotal,
     print,
     zoneOn,
   ]);
@@ -410,10 +489,30 @@ export function ExportQuoteModal({
     };
   }, [open, anchorRef]);
 
+  const cancelForm = useCallback(() => {
+    const snap = snapshotRef.current;
+    if (snap) {
+      setTemplateId(snap.templateId);
+      setIncludeSummary(snap.settings.includeSummary);
+      setAllTabsOneSheet(snap.settings.allTabsOneSheet);
+      setShowEquipmentPrice(snap.settings.showEquipmentPrice);
+      setShowConsumablePrice(snap.settings.showConsumablePrice);
+      setShowServicePrice(snap.settings.showServicePrice);
+      setShowKpGrandTotal(snap.settings.showKpGrandTotal);
+      setPrint({ ...snap.settings.print });
+      setZoneOn({ ...snap.zoneOn });
+      snapshotRef.current = null;
+    }
+    setFormMode("idle");
+    setDraftName("");
+    setNameError("");
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     function onPointer(event: MouseEvent) {
       if (previewUrlRef.current) return;
+      if (formMode !== "idle") return;
       const target = event.target as Node;
       if (anchorRef.current?.contains(target)) return;
       if (menuRef.current?.contains(target)) return;
@@ -421,7 +520,13 @@ export function ExportQuoteModal({
     }
     function onKey(event: KeyboardEvent) {
       if (previewUrlRef.current) return;
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      if (formMode !== "idle") {
+        event.preventDefault();
+        cancelForm();
+        return;
+      }
+      onClose();
     }
     document.addEventListener("mousedown", onPointer);
     document.addEventListener("keydown", onKey);
@@ -429,7 +534,7 @@ export function ExportQuoteModal({
       document.removeEventListener("mousedown", onPointer);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, onClose, anchorRef]);
+  }, [open, onClose, anchorRef, formMode, cancelForm]);
 
   const selectedCount = zones.filter(
     (z) => z.active !== false && zoneOn[z.id] !== false,
@@ -443,6 +548,7 @@ export function ExportQuoteModal({
       showEquipmentPrice,
       showConsumablePrice,
       showServicePrice,
+      showKpGrandTotal,
       zoneIds: zones
         .filter((z) => z.active !== false && zoneOn[z.id] !== false)
         .map((z) => z.id),
@@ -454,6 +560,7 @@ export function ExportQuoteModal({
       showEquipmentPrice,
       showConsumablePrice,
       showServicePrice,
+      showKpGrandTotal,
       zoneOn,
       zones,
       summaryAvailable,
@@ -476,6 +583,7 @@ export function ExportQuoteModal({
     return out;
   }, [summaryAvailable]);
 
+
   function closePreview() {
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
     previewUrlRef.current = null;
@@ -483,6 +591,18 @@ export function ExportQuoteModal({
   }
 
   if (!open && !preview) return null;
+
+  function currentSettings(): ExportTemplateSettings {
+    return {
+      includeSummary,
+      allTabsOneSheet,
+      showEquipmentPrice,
+      showConsumablePrice,
+      showServicePrice,
+      showKpGrandTotal,
+      print,
+    };
+  }
 
   function applyStandard() {
     const next = standardFilters();
@@ -492,13 +612,17 @@ export function ExportQuoteModal({
     setShowEquipmentPrice(next.showEquipmentPrice);
     setShowConsumablePrice(next.showConsumablePrice);
     setShowServicePrice(next.showServicePrice);
+    setShowKpGrandTotal(next.showKpGrandTotal);
     setPrint(next.print);
     setZoneOn(zoneOnNext);
     setHydratedFor(quoteId);
-    writeQuoteExportPrefs(
-      quoteId,
-      prefsFromTemplate(STANDARD_TEMPLATE_ID, next, zoneOnNext),
-    );
+    if (userId) {
+      writeQuoteExportPrefs(
+        quoteId,
+        prefsFromTemplate(STANDARD_TEMPLATE_ID, next, zoneOnNext),
+        userId,
+      );
+    }
   }
 
   function applySettings(
@@ -510,52 +634,81 @@ export function ExportQuoteModal({
     setShowEquipmentPrice(settings.showEquipmentPrice);
     setShowConsumablePrice(settings.showConsumablePrice);
     setShowServicePrice(settings.showServicePrice);
+    setShowKpGrandTotal(settings.showKpGrandTotal);
     setPrint({ ...settings.print });
     setHydratedFor(quoteId);
-    writeQuoteExportPrefs(
-      quoteId,
-      prefsFromTemplate(nextTemplateId, settings, zoneOn),
-    );
+    if (userId) {
+      writeQuoteExportPrefs(
+        quoteId,
+        prefsFromTemplate(nextTemplateId, settings, zoneOn),
+        userId,
+      );
+    }
   }
 
-  function startCreate() {
-    setCreating(true);
-    setDraftName("");
-    setNameError("");
-  }
-
-  function currentSettings(): ExportTemplateSettings {
-    return {
-      includeSummary,
-      allTabsOneSheet,
-      showEquipmentPrice,
-      showConsumablePrice,
-      showServicePrice,
-      print,
+  function takeSnapshot() {
+    snapshotRef.current = {
+      templateId,
+      settings: currentSettings(),
+      zoneOn: { ...zoneOn },
     };
   }
 
-  function currentPrefs(nextTemplateId = templateId): QuoteExportPrefs {
-    return prefsFromTemplate(nextTemplateId, currentSettings(), zoneOn);
+  function startCreate() {
+    markInteracted();
+    takeSnapshot();
+    setFormMode("create");
+    setDraftName("");
+    setNameError("");
+    setOptionsOpen(true);
+  }
+
+  function startEdit() {
+    if (!customSelected) return;
+    const current = templates.find((item) => item.id === templateId);
+    if (!current) return;
+    markInteracted();
+    takeSnapshot();
+    setFormMode("edit");
+    setDraftName(current.name);
+    setNameError("");
+    setOptionsOpen(true);
   }
 
   function persistPrefs(nextTemplateId = templateId) {
     setHydratedFor(quoteId);
-    writeQuoteExportPrefs(quoteId, currentPrefs(nextTemplateId));
+    if (!userId) return;
+    writeQuoteExportPrefs(
+      quoteId,
+      prefsFromTemplate(nextTemplateId, currentSettings(), zoneOn),
+      userId,
+    );
   }
 
   async function saveTemplate() {
-    const error = templateNameError(draftName, templates);
+    const existing =
+      formMode === "edit"
+        ? templates.filter((item) => item.id !== templateId)
+        : templates;
+    const error = templateNameError(draftName, existing);
     if (error) {
       setNameError(error);
       return;
     }
     setSavingTemplate(true);
     setNameError("");
+    const payload =
+      formMode === "edit"
+        ? {
+            id: templateId,
+            name: draftName.trim(),
+            settings: currentSettings(),
+          }
+        : { name: draftName.trim(), settings: currentSettings() };
     const res = await fetch("/api/export-templates", {
-      method: "POST",
+      method: formMode === "edit" ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: draftName.trim(), settings: currentSettings() }),
+      body: JSON.stringify(payload),
     });
     const data: unknown = await res.json().catch(() => null);
     setSavingTemplate(false);
@@ -572,7 +725,7 @@ export function ExportQuoteModal({
     }
     const list = "templates" in data ? parseExportTemplates(data.templates) : templates;
     setTemplates(list);
-    const id =
+    const createdId =
       "template" in data &&
       data.template &&
       typeof data.template === "object" &&
@@ -580,12 +733,61 @@ export function ExportQuoteModal({
       typeof data.template.id === "string"
         ? data.template.id
         : "";
-    if (id) {
-      setTemplateId(id);
-      writeLastExportTemplateId(id);
+    const nextId = formMode === "edit" ? templateId : createdId;
+    if (nextId) {
+      setTemplateId(nextId);
+      if (userId) writeLastExportTemplateId(nextId, userId);
+      persistPrefs(nextId);
     }
-    setCreating(false);
+    snapshotRef.current = null;
+    setFormMode("idle");
     setDraftName("");
+    markInteracted();
+  }
+
+  async function removeSelected() {
+    if (!customSelected) return;
+    const current = templates.find((item) => item.id === templateId);
+    if (!current) return;
+    if (
+      !(await confirm({
+        title: "Удалить шаблон?",
+        description: current.name,
+        confirmLabel: "Удалить",
+        tone: "danger",
+      }))
+    ) {
+      return;
+    }
+    setSavingTemplate(true);
+    const res = await fetch(
+      `/api/export-templates?id=${encodeURIComponent(templateId)}`,
+      { method: "DELETE" },
+    );
+    const data: unknown = await res.json().catch(() => null);
+    setSavingTemplate(false);
+    if (!res.ok || !data || typeof data !== "object") {
+      notify({ title: "Не удалось удалить шаблон", tone: "danger" });
+      return;
+    }
+    const list = "templates" in data ? parseExportTemplates(data.templates) : [];
+    setTemplates(list);
+    const nextDefault =
+      "defaultTemplateId" in data && typeof data.defaultTemplateId === "string"
+        ? resolveExportTemplateId(data.defaultTemplateId, list)
+        : defaultTemplateId;
+    setDefaultTemplateId(nextDefault);
+    const fallback = resolveExportTemplateId(nextDefault, list);
+    setTemplateId(fallback);
+    if (userId) writeLastExportTemplateId(fallback, userId);
+    if (fallback === STANDARD_TEMPLATE_ID) applyStandard();
+    else {
+      const saved = list.find((item) => item.id === fallback);
+      if (saved) applySettings(saved.settings, fallback);
+      else applyStandard();
+    }
+    setFormMode("idle");
+    markInteracted();
   }
 
   function filterValue(key: FilterKey) {
@@ -593,7 +795,8 @@ export function ExportQuoteModal({
     if (key === "allTabsOneSheet") return allTabsOneSheet;
     if (key === "showEquipmentPrice") return showEquipmentPrice;
     if (key === "showConsumablePrice") return showConsumablePrice;
-    return showServicePrice;
+    if (key === "showServicePrice") return showServicePrice;
+    return showKpGrandTotal;
   }
 
   function setFilter(key: FilterKey, value: boolean) {
@@ -601,7 +804,8 @@ export function ExportQuoteModal({
     else if (key === "allTabsOneSheet") setAllTabsOneSheet(value);
     else if (key === "showEquipmentPrice") setShowEquipmentPrice(value);
     else if (key === "showConsumablePrice") setShowConsumablePrice(value);
-    else setShowServicePrice(value);
+    else if (key === "showServicePrice") setShowServicePrice(value);
+    else setShowKpGrandTotal(value);
   }
 
   async function run(kind: "pdf" | "xls" | "preview") {
@@ -743,7 +947,7 @@ export function ExportQuoteModal({
       ref={menuRef}
       role="dialog"
       aria-label="Экспорт сметы"
-      className="fixed z-[55] flex w-[min(24rem,calc(100vw-1.25rem))] max-h-[min(32rem,calc(100dvh-5.5rem))] flex-col rounded-lg border border-[var(--line)] bg-[var(--panel)] shadow-lg"
+      className="fixed z-[55] flex w-[min(24rem,calc(100vw-1.25rem))] max-h-[min(36rem,calc(100dvh-5.5rem))] flex-col rounded-lg border border-[var(--line)] bg-[var(--panel)] shadow-lg"
       style={{ top: place.top, left: place.left }}
     >
       <div className="flex items-center justify-between gap-3 px-3 pt-3">
@@ -763,48 +967,84 @@ export function ExportQuoteModal({
         </button>
       </div>
 
-      <label className="flex items-center gap-2 px-3 pt-2 pb-2 text-sm">
-        <span className="shrink-0 text-[var(--muted)]">Шаблон</span>
-        <span className="relative min-w-0 flex-1">
-          <select
-            className="h-8 w-full appearance-none rounded-md border border-[var(--line)] bg-[var(--panel)] pl-2.5 pr-8 text-sm leading-8 text-[var(--ink)] outline-none focus-visible:border-[var(--accent)]"
-            value={creating ? NEW_TEMPLATE_VALUE : templateId}
-            aria-label="Шаблон"
-            onChange={(event) => {
-              const next = event.target.value;
-              if (next === NEW_TEMPLATE_VALUE) {
-                startCreate();
-                return;
-              }
-              setCreating(false);
-              setNameError("");
-              setTemplateId(next);
-              writeLastExportTemplateId(next);
-              setHydratedFor(quoteId);
-              if (next === STANDARD_TEMPLATE_ID) applyStandard();
-              else {
-                const saved = templates.find((item) => item.id === next);
-                if (saved) applySettings(saved.settings, next);
-              }
-            }}
+      <div className="flex flex-col gap-2 px-3 pt-2 pb-2">
+        <label className="flex items-center gap-2 text-sm">
+          <span className="shrink-0 text-[var(--muted)]">Шаблон</span>
+          <span className="relative min-w-0 flex-1">
+            <select
+              className="h-8 w-full appearance-none rounded-md border border-[var(--line)] bg-[var(--panel)] pl-2.5 pr-8 text-sm leading-8 text-[var(--ink)] outline-none focus-visible:border-[var(--accent)]"
+              value={formMode === "create" ? NEW_TEMPLATE_VALUE : templateId}
+              aria-label="Шаблон"
+              disabled={savingTemplate}
+              onChange={(event) => {
+                const next = event.target.value;
+                markInteracted();
+                if (next === NEW_TEMPLATE_VALUE) {
+                  startCreate();
+                  return;
+                }
+                setFormMode("idle");
+                setNameError("");
+                setTemplateId(next);
+                if (userId) writeLastExportTemplateId(next, userId);
+                setHydratedFor(quoteId);
+                if (next === STANDARD_TEMPLATE_ID) applyStandard();
+                else {
+                  const saved = templates.find((item) => item.id === next);
+                  if (saved) applySettings(saved.settings, next);
+                }
+              }}
+            >
+              <option value={STANDARD_TEMPLATE_ID}>Стандартный шаблон</option>
+              {templates.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+              <option value={NEW_TEMPLATE_VALUE}>Создать новый</option>
+            </select>
+            <IconChevronDown
+              size={ICON_SIZE.sm}
+              className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[var(--muted)]"
+            />
+          </span>
+        </label>
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            disabled={savingTemplate}
+            onClick={startCreate}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-[var(--line)] px-2 text-sm text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-40"
           >
-            <option value={STANDARD_TEMPLATE_ID}>Стандартный шаблон</option>
-            {templates.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-            <option value={NEW_TEMPLATE_VALUE}>Создать новый</option>
-          </select>
-          <IconChevronDown
-            size={ICON_SIZE.sm}
-            className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[var(--muted)]"
-          />
-        </span>
-      </label>
+            <IconPlus size={ICON_SIZE.sm} />
+            Создать
+          </button>
+          <button
+            type="button"
+            disabled={savingTemplate || !customSelected}
+            onClick={startEdit}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-[var(--line)] px-2 text-sm text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-40"
+          >
+            <IconPencil size={ICON_SIZE.sm} />
+            Редактировать
+          </button>
+          <button
+            type="button"
+            disabled={savingTemplate || !customSelected}
+            onClick={() => void removeSelected()}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-[var(--line)] px-2 text-sm text-[var(--danger)] hover:border-[var(--danger)] disabled:opacity-40"
+          >
+            <IconTrash size={ICON_SIZE.sm} />
+            Удалить
+          </button>
+        </div>
+      </div>
       {creating ? (
         <div className="px-3 pb-3">
-          <div className="flex items-center gap-2">
+          <label className="block text-sm">
+            <span className="text-[var(--muted)]">
+              {formMode === "edit" ? "Название шаблона" : "Название нового шаблона"}
+            </span>
             <input
               autoFocus
               aria-label="Название шаблона"
@@ -812,20 +1052,35 @@ export function ExportQuoteModal({
               value={draftName}
               onChange={(event) => setDraftName(event.target.value)}
               onKeyDown={(event) => {
+                event.stopPropagation();
                 if (event.key === "Enter") {
                   event.preventDefault();
                   void saveTemplate();
                 }
               }}
-              className="h-8 min-w-0 flex-1 rounded-md border border-[var(--line)] bg-[var(--panel)] px-2.5 text-sm leading-8 text-[var(--ink)] outline-none placeholder:text-[var(--muted)] focus-visible:border-[var(--accent)]"
+              className="mt-1 h-8 w-full rounded-md border border-[var(--line)] bg-[var(--panel)] px-2.5 text-sm leading-8 text-[var(--ink)] outline-none placeholder:text-[var(--muted)] focus-visible:border-[var(--accent)]"
             />
+          </label>
+          <p className="mt-1 text-xs text-[var(--muted)]">
+            Сохранятся текущие опции
+            {formMode === "create" ? ", в том числе на основе стандартного." : "."}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
               disabled={savingTemplate}
               onClick={() => void saveTemplate()}
-              className="shrink-0 text-sm text-[var(--accent)] hover:text-[var(--accent-deep)] disabled:opacity-40"
+              className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm text-white disabled:opacity-40"
             >
-              {savingTemplate ? "…" : "Сохранить"}
+              {savingTemplate ? "Сохранение…" : "Сохранить"}
+            </button>
+            <button
+              type="button"
+              disabled={savingTemplate}
+              onClick={cancelForm}
+              className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm disabled:opacity-40"
+            >
+              Отмена
             </button>
           </div>
           {nameError ? (
@@ -852,28 +1107,35 @@ export function ExportQuoteModal({
                   checked={checked}
                   onChange={(event) => {
                     const value = event.target.checked;
+                    markInteracted();
                     setHydratedFor(quoteId);
                     if (row.kind === "print") {
                       const nextPrint = { ...print, [row.key]: value };
                       setPrint(nextPrint);
-                      writeQuoteExportPrefs(
-                        quoteId,
-                        prefsFromTemplate(
-                          templateId,
-                          { ...currentSettings(), print: nextPrint },
-                          zoneOn,
-                        ),
-                      );
+                      if (userId) {
+                        writeQuoteExportPrefs(
+                          quoteId,
+                          prefsFromTemplate(
+                            templateId,
+                            { ...currentSettings(), print: nextPrint },
+                            zoneOn,
+                          ),
+                          userId,
+                        );
+                      }
                     } else {
                       setFilter(row.key, value);
-                      writeQuoteExportPrefs(
-                        quoteId,
-                        prefsFromTemplate(
-                          templateId,
-                          { ...currentSettings(), [row.key]: value },
-                          zoneOn,
-                        ),
-                      );
+                      if (userId) {
+                        writeQuoteExportPrefs(
+                          quoteId,
+                          prefsFromTemplate(
+                            templateId,
+                            { ...currentSettings(), [row.key]: value },
+                            zoneOn,
+                          ),
+                          userId,
+                        );
+                      }
                     }
                   }}
                 />
@@ -897,12 +1159,16 @@ export function ExportQuoteModal({
                         ...zoneOn,
                         [zone.id]: event.target.checked,
                       };
+                      markInteracted();
                       setHydratedFor(quoteId);
                       setZoneOn(nextZone);
-                      writeQuoteExportPrefs(
-                        quoteId,
-                        prefsFromTemplate(templateId, currentSettings(), nextZone),
-                      );
+                      if (userId) {
+                        writeQuoteExportPrefs(
+                          quoteId,
+                          prefsFromTemplate(templateId, currentSettings(), nextZone),
+                          userId,
+                        );
+                      }
                     }}
                   />
                   <span>{zone.active === false ? `${zone.name} (выкл.)` : zone.name}</span>
@@ -929,16 +1195,6 @@ export function ExportQuoteModal({
           className="rounded-md bg-[var(--solid)] px-3 py-2 text-sm text-[var(--on-solid)] disabled:opacity-40"
         >
           {busy === "xls" ? "Excel…" : "Скачать (xls)"}
-        </button>
-        <button
-          type="button"
-          aria-label="Сохранить шаблон"
-          title="Сохранить шаблон"
-          disabled={savingTemplate}
-          onClick={startCreate}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[var(--line)] text-[var(--muted)] hover:text-[var(--ink)] disabled:opacity-40"
-        >
-          <IconDeviceFloppy />
         </button>
         <button
           type="button"

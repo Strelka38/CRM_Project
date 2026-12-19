@@ -6,6 +6,7 @@ import {
   publicQuotePath,
   readShareFilters,
   shareClearedByLifecycle,
+  sharePublisherId,
 } from "./quote-share";
 
 assert.equal(shareClearedByLifecycle("COMPLETED"), true);
@@ -37,10 +38,22 @@ assert.equal(filters.showEquipmentPrice, false);
 assert.equal(filters.showServicePrice, false);
 assert.equal(filters.print?.showClient, true);
 assert.equal(filters.print?.showFormedAt, true);
+assert.equal(filters.showKpGrandTotal, true);
+assert.equal("publishedByUserId" in filters, false);
+
+const hidden = parseShareFilters(
+  { zoneIds: ["a"], showKpGrandTotal: false, publishedByUserId: "mgr-1" },
+  ["a"],
+);
+assert.equal(hidden.showKpGrandTotal, false);
+assert.equal("publishedByUserId" in hidden, false);
+assert.equal(sharePublisherId({ publishedByUserId: " mgr-1 " }), "mgr-1");
+assert.equal(sharePublisherId({}), null);
 
 const fallback = parseShareFilters(null, ["a", "b"]);
 assert.deepEqual(fallback.zoneIds, ["a", "b"]);
 assert.equal(fallback.showEquipmentPrice, true);
+assert.equal(fallback.showKpGrandTotal, true);
 
 assert.equal(readShareFilters({ zoneIds: [] }, ["a"]), null);
 assert.equal(readShareFilters({ zoneIds: ["other"] }, ["a"]), null);

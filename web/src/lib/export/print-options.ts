@@ -67,7 +67,8 @@ export type ExportOptionRow =
         | "allTabsOneSheet"
         | "showEquipmentPrice"
         | "showConsumablePrice"
-        | "showServicePrice";
+        | "showServicePrice"
+        | "showKpGrandTotal";
       label: string;
     }
   | { kind: "gap" };
@@ -101,6 +102,7 @@ export const EXPORT_OPTION_ROWS: ExportOptionRow[] = [
   { kind: "print", key: "showSubsectionHeader", label: "Показывать заголовок подраздела" },
   { kind: "gap" },
   { kind: "filter", key: "includeSummary", label: "Сводная ведомость" },
+  { kind: "filter", key: "showKpGrandTotal", label: "Общая сумма КП" },
   {
     kind: "filter",
     key: "allTabsOneSheet",

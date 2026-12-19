@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import { getAccessibleQuote } from "@/lib/quote-access";
 import type { RolePermissionOverrides } from "@/lib/roles";
+import { loadPersonalExportStore } from "@/lib/export/export-templates-personal";
 import {
   newShareToken,
   publicQuotePath,
@@ -91,6 +92,11 @@ export async function POST(
       );
     }
 
+    await loadPersonalExportStore(session.user.id);
+    const storedFilters = {
+      ...filters,
+      publishedByUserId: session.user.id,
+    };
     const existing = await prisma.quoteShare.findUnique({
       where: { quoteId: id },
       select: { token: true },
@@ -101,9 +107,9 @@ export async function POST(
       create: {
         quoteId: id,
         token,
-        filters: filters as Prisma.InputJsonValue,
+        filters: storedFilters as Prisma.InputJsonValue,
       },
-      update: { filters: filters as Prisma.InputJsonValue },
+      update: { filters: storedFilters as Prisma.InputJsonValue },
     });
     return NextResponse.json({ path: publicQuotePath(token) });
   } catch (error) {

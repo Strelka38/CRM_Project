@@ -12,8 +12,12 @@ export type QuoteExportPrefs = ExportTemplateSettings & {
   zoneOn: Record<string, boolean>;
 };
 
-export function quoteExportPrefsKey(quoteId: string): string {
-  return `${QUOTE_EXPORT_PREFS_PREFIX}${quoteId.trim()}`;
+export function quoteExportPrefsKey(quoteId: string, userId = ""): string {
+  const quote = quoteId.trim();
+  const user = userId.trim();
+  return user
+    ? `${QUOTE_EXPORT_PREFS_PREFIX}${user}.${quote}`
+    : `${QUOTE_EXPORT_PREFS_PREFIX}${quote}`;
 }
 
 function asZoneOn(raw: unknown): Record<string, boolean> {
@@ -41,12 +45,15 @@ export function parseQuoteExportPrefs(raw: unknown): QuoteExportPrefs | null {
   };
 }
 
-export function readQuoteExportPrefs(quoteId: string): QuoteExportPrefs | null {
+export function readQuoteExportPrefs(
+  quoteId: string,
+  userId = "",
+): QuoteExportPrefs | null {
   if (typeof window === "undefined") return null;
   const id = quoteId.trim();
   if (!id) return null;
   try {
-    const raw = window.localStorage.getItem(quoteExportPrefsKey(id));
+    const raw = window.localStorage.getItem(quoteExportPrefsKey(id, userId));
     if (!raw) return null;
     return parseQuoteExportPrefs(JSON.parse(raw) as unknown);
   } catch {
@@ -54,13 +61,17 @@ export function readQuoteExportPrefs(quoteId: string): QuoteExportPrefs | null {
   }
 }
 
-export function writeQuoteExportPrefs(quoteId: string, prefs: QuoteExportPrefs) {
+export function writeQuoteExportPrefs(
+  quoteId: string,
+  prefs: QuoteExportPrefs,
+  userId = "",
+) {
   if (typeof window === "undefined") return;
   const id = quoteId.trim();
   if (!id) return;
   try {
     window.localStorage.setItem(
-      quoteExportPrefsKey(id),
+      quoteExportPrefsKey(id, userId),
       JSON.stringify({
         templateId: prefs.templateId,
         includeSummary: prefs.includeSummary,
@@ -68,6 +79,7 @@ export function writeQuoteExportPrefs(quoteId: string, prefs: QuoteExportPrefs) 
         showEquipmentPrice: prefs.showEquipmentPrice,
         showConsumablePrice: prefs.showConsumablePrice,
         showServicePrice: prefs.showServicePrice,
+        showKpGrandTotal: prefs.showKpGrandTotal,
         print: prefs.print,
         zoneOn: prefs.zoneOn,
       }),
@@ -106,6 +118,7 @@ export function standardQuoteExportPrefs(
     showEquipmentPrice: true,
     showConsumablePrice: true,
     showServicePrice: true,
+    showKpGrandTotal: true,
     print: { ...STANDARD_PRINT_OPTIONS },
     zoneOn: defaultZoneOn(zones),
   };
@@ -123,6 +136,7 @@ export function prefsFromTemplate(
     showEquipmentPrice: settings.showEquipmentPrice,
     showConsumablePrice: settings.showConsumablePrice,
     showServicePrice: settings.showServicePrice,
+    showKpGrandTotal: settings.showKpGrandTotal,
     print: { ...settings.print } as QuotePrintOptions,
     zoneOn: { ...zoneOn },
   };

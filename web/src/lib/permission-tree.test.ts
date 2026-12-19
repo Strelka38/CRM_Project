@@ -136,6 +136,8 @@ assert.equal(
   false,
 );
 assert.equal(allowedNavHrefs("ADMIN", {}).includes("/settings/access"), true);
+assert.equal(allowedNavHrefs("MANAGER", {}).includes("/settings/proposal"), true);
+assert.equal(roleHasPermission("MANAGER", "section.settingsProposal"), true);
 
 assert.equal(permissionCell("section.calendar", "EMPLOYEE").locked, true);
 assert.equal(permissionCell("section.payouts", "MANAGER").reason, "per-user");

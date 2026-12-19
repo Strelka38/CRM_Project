@@ -36,8 +36,16 @@ function standardFilters(zoneIds: string[]): ExportFilters {
     showConsumablePrice: true,
     showServicePrice: true,
     zoneIds: [...zoneIds],
+    showKpGrandTotal: true,
     print: { ...STANDARD_PRINT_OPTIONS },
   };
+}
+
+/** Кто выпустил ссылку. В публичный документ не попадает. */
+export function sharePublisherId(raw: unknown): string | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const id = (raw as { publishedByUserId?: unknown }).publishedByUserId;
+  return typeof id === "string" && id.trim() ? id.trim() : null;
 }
 
 /** Фильтры, сохранённые вместе со ссылкой. Чужие зоны отбрасываются. */
@@ -70,6 +78,7 @@ export function parseShareFilters(raw: unknown, zoneIds: string[]): ExportFilter
       base.showConsumablePrice,
     ),
     showServicePrice: bool(row.showServicePrice, base.showServicePrice),
+    showKpGrandTotal: bool(row.showKpGrandTotal, true),
     zoneIds: picked.length ? picked : [...zoneIds],
     print,
   };

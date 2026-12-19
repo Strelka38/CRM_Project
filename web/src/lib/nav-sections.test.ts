@@ -20,7 +20,7 @@ assert.equal(navGateForPath("/unpaid"), null);
 assert.equal(navGateForPath("/settings/access"), "admin");
 assert.equal(navGateForPath("/settings/brand"), "admin");
 assert.equal(navGateForPath("/settings/system"), "admin");
-assert.equal(navGateForPath("/settings/proposal"), "admin");
+assert.equal(navGateForPath("/settings/proposal"), "manager");
 assert.equal(navGateForPath("/settings/warehouse"), "admin");
 assert.equal(navGateForPath("/settings/channels"), "admin");
 assert.equal(navGateForPath("/login"), null);

@@ -5,6 +5,7 @@ import {
   STANDARD_TEMPLATE_ID,
   baseTemplateNote,
   parseExportTemplates,
+  resolveExportTemplateId,
 } from "@/lib/export/export-templates";
 import { managerOptions, parseClientContacts, type ApiUser } from "./quote-data";
 import type { ClientContact, ManagerOption, QuoteMeta } from "./types";
@@ -71,7 +72,10 @@ export function useTemplateNote() {
       .then((data: { templates?: unknown; defaultTemplateId?: string } | null) => {
         if (!data) return;
         const list = parseExportTemplates(data.templates);
-        const id = data.defaultTemplateId || STANDARD_TEMPLATE_ID;
+        const id = resolveExportTemplateId(
+          data.defaultTemplateId || STANDARD_TEMPLATE_ID,
+          list,
+        );
         const found = list.find((item) => item.id === id);
         const fromDefault =
           id !== STANDARD_TEMPLATE_ID ? found?.note?.trim() || "" : "";

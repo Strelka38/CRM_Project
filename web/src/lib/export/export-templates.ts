@@ -1,6 +1,8 @@
 import { STANDARD_PRINT_OPTIONS, type QuotePrintOptions } from "./print-options";
 
+/** Общий стартовый набор. Личные шаблоны менеджера живут в отдельном ключе. */
 export const EXPORT_TEMPLATES_KEY = "exportTemplates";
+export const PERSONAL_EXPORT_TEMPLATES_PREFIX = "exportTemplates.user.";
 export const LAST_EXPORT_TEMPLATE_KEY = "export.lastTemplateId";
 export const STANDARD_TEMPLATE_ID = "standard";
 
@@ -13,6 +15,8 @@ export type ExportTemplateSettings = {
   showEquipmentPrice: boolean;
   showConsumablePrice: boolean;
   showServicePrice: boolean;
+  /** Строка «Общая сумма» в шапке КП. Нет флага — показывать. */
+  showKpGrandTotal: boolean;
   print: QuotePrintOptions;
 };
 
@@ -25,12 +29,26 @@ export type ExportTemplate = {
   settings: ExportTemplateSettings;
 };
 
+export type PersonalExportStore = {
+  templates: ExportTemplate[];
+  defaultTemplateId: string;
+};
+
 const PRINT_KEYS = Object.keys(STANDARD_PRINT_OPTIONS) as Array<
   keyof QuotePrintOptions
 >;
 
 function flag(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
+}
+
+export function personalExportTemplatesKey(userId: string): string {
+  return `${PERSONAL_EXPORT_TEMPLATES_PREFIX}${userId.trim()}`;
+}
+
+export function lastExportTemplateStorageKey(userId: string): string {
+  const id = userId.trim();
+  return id ? `${LAST_EXPORT_TEMPLATE_KEY}.${id}` : LAST_EXPORT_TEMPLATE_KEY;
 }
 
 /** Настройки печати без зон. Недостающие флаги берутся из стандартного шаблона. */
@@ -51,28 +69,41 @@ export function parseExportTemplateSettings(raw: unknown): ExportTemplateSetting
     showEquipmentPrice: flag(src.showEquipmentPrice, true),
     showConsumablePrice: flag(src.showConsumablePrice, true),
     showServicePrice: flag(src.showServicePrice, true),
+    showKpGrandTotal: flag(src.showKpGrandTotal, true),
     print,
   };
 }
 
-export function readLastExportTemplateId(): string {
+export function readLastExportTemplateId(userId = ""): string {
   if (typeof window === "undefined") return STANDARD_TEMPLATE_ID;
   try {
-    const raw = localStorage.getItem(LAST_EXPORT_TEMPLATE_KEY)?.trim() ?? "";
+    const raw =
+      localStorage.getItem(lastExportTemplateStorageKey(userId))?.trim() ?? "";
     return raw || STANDARD_TEMPLATE_ID;
   } catch {
     return STANDARD_TEMPLATE_ID;
   }
 }
 
-export function writeLastExportTemplateId(id: string) {
+export function writeLastExportTemplateId(id: string, userId = "") {
   if (typeof window === "undefined") return;
   const next = id.trim();
   if (!next || next === NEW_TEMPLATE_VALUE) return;
   try {
-    localStorage.setItem(LAST_EXPORT_TEMPLATE_KEY, next);
+    localStorage.setItem(lastExportTemplateStorageKey(userId), next);
   } catch {
     /* quota / private mode */
+  }
+}
+
+export function hasLastExportTemplateId(userId = ""): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return Boolean(
+      window.localStorage.getItem(lastExportTemplateStorageKey(userId))?.trim(),
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -85,6 +116,13 @@ export function resolveExportTemplateId(
   if (id === STANDARD_TEMPLATE_ID) return STANDARD_TEMPLATE_ID;
   if (templates.some((item) => item.id === id)) return id;
   return STANDARD_TEMPLATE_ID;
+}
+
+export function resolveDefaultTemplateId(
+  saved: string,
+  templates: readonly { id: string }[],
+): string {
+  return resolveExportTemplateId(saved, templates);
 }
 
 /** Примечание шаблона с именем «Базовый». Пустая строка — стандартная формулировка. */
@@ -120,6 +158,48 @@ export function parseExportTemplates(raw: unknown): ExportTemplate[] {
     out.push({ id, name: name.slice(0, 80), comment, note, settings });
   }
   return out;
+}
+
+export function parsePersonalExportStore(raw: unknown): PersonalExportStore | null {
+  let data = raw;
+  if (typeof raw === "string") {
+    try {
+      data = JSON.parse(raw) as unknown;
+    } catch {
+      return null;
+    }
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const rec = data as Record<string, unknown>;
+  if (!("templates" in rec)) return null;
+  const templates = parseExportTemplates(rec.templates);
+  const defaultTemplateId = resolveDefaultTemplateId(
+    typeof rec.defaultTemplateId === "string" ? rec.defaultTemplateId : "",
+    templates,
+  );
+  return { templates, defaultTemplateId };
+}
+
+export function serializePersonalExportStore(store: PersonalExportStore): string {
+  return JSON.stringify({
+    templates: store.templates,
+    defaultTemplateId: resolveDefaultTemplateId(
+      store.defaultTemplateId,
+      store.templates,
+    ),
+  });
+}
+
+/** Копия общего набора. Дальше менеджер правит только свою запись. */
+export function seedPersonalExportStore(
+  sharedRaw: unknown,
+  sharedDefaultId: string,
+): PersonalExportStore {
+  const templates = parseExportTemplates(sharedRaw);
+  return {
+    templates,
+    defaultTemplateId: resolveDefaultTemplateId(sharedDefaultId, templates),
+  };
 }
 
 const RESERVED = new Set(["стандартный шаблон", "создать новый"]);

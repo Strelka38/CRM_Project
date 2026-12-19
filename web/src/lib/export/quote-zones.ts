@@ -164,6 +164,8 @@ export type ExportFilters = {
   showEquipmentPrice: boolean;
   showConsumablePrice: boolean;
   showServicePrice: boolean;
+  /** Нет флага — общая сумма в шапке, как у новых шаблонов. */
+  showKpGrandTotal?: boolean;
   zoneIds: string[];
   /** Задано из меню «Экспорт». Без поля документы печатаются как раньше. */
   print?: QuotePrintOptions;
@@ -242,6 +244,36 @@ function filterBlocks(blocks: QuoteBlockInput[], filters: ExportFilters) {
   });
 }
 
+/** Позиции выбранных листов с учётом фильтров цен. */
+export function blocksForExport(
+  blocks: QuoteBlockInput[],
+  filters: ExportFilters,
+): QuoteBlockInput[] {
+  return filterBlocks(blocks, filters);
+}
+
+function kpGrandTotalShown(filters: ExportFilters) {
+  return filters.showKpGrandTotal !== false;
+}
+
+function withKpGrandTotal(
+  header: { title: string; rows: Array<{ label: string; value: string }> },
+  payable: number,
+  filters: ExportFilters,
+) {
+  if (!kpGrandTotalShown(filters)) return header;
+  return {
+    ...header,
+    rows: [
+      ...header.rows,
+      {
+        label: "Общая сумма",
+        value: `${formatClientTotal(payable, true)} ₽`,
+      },
+    ],
+  };
+}
+
 /** Выключенный лист не попадает в экспорт, даже если его id остался в фильтрах. */
 export function zonesForExport(
   zones: ZoneInput[],
@@ -311,27 +343,30 @@ function headerForExport(
   meta: ExportMeta,
   filters: ExportFilters,
   brand: PrintBrand,
+  payable: number,
 ) {
-  if (!filters.print) return buildKpHeader(meta);
-  return buildPrintHeader(
-    {
-      proposalNumber: meta.proposalNumber,
-      eventName: meta.eventName,
-      date: meta.date,
-      mountDate: meta.mountDate,
-      time: meta.time,
-      place: meta.place,
-      client: meta.client,
-      contactName: meta.contactName,
-      contactPhone: meta.clientPhone,
-      clientPhone: meta.clientPhone,
-      address: meta.address,
-      formedAt: todayLabel(),
-      firm: brand.name,
-      comment: meta.comment,
-    },
-    filters.print,
-  );
+  const header = !filters.print
+    ? buildKpHeader(meta)
+    : buildPrintHeader(
+        {
+          proposalNumber: meta.proposalNumber,
+          eventName: meta.eventName,
+          date: meta.date,
+          mountDate: meta.mountDate,
+          time: meta.time,
+          place: meta.place,
+          client: meta.client,
+          contactName: meta.contactName,
+          contactPhone: meta.clientPhone,
+          clientPhone: meta.clientPhone,
+          address: meta.address,
+          formedAt: todayLabel(),
+          firm: brand.name,
+          comment: meta.comment,
+        },
+        filters.print,
+      );
+  return withKpGrandTotal(header, payable, filters);
 }
 
 function zoneColumnCount(filters: ExportFilters) {
@@ -879,7 +914,7 @@ export async function buildExportPreviewHtml(
   const showSummary = summaryWanted(filters, summary.zones.length);
   const showName = quoteSheetShowsIdentity(summary.zones.length);
   const cashless = meta.cashless;
-  const header = headerForExport(meta, filters, brand);
+  const header = headerForExport(meta, filters, brand, summary.payable);
   let html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(header.title)}</title><style>${previewCss()}</style></head><body><div class="sheet">`;
   html += `<div class="head"><div class="meta">`;
   html += `<h1 class="title">${escapeHtml(header.title)}</h1>`;
@@ -1046,7 +1081,7 @@ export async function exportQuoteZonesExcel(
   const cashless = meta.cashless;
   const showSummary = summaryWanted(filters, summary.zones.length);
   const showName = quoteSheetShowsIdentity(summary.zones.length);
-  const docHeader = headerForExport(meta, filters, brand);
+  const docHeader = headerForExport(meta, filters, brand, summary.payable);
   const disclaimer = resolveEstimateDisclaimer(meta.estimateDisclaimer);
 
   if (showSummary) {
@@ -1259,7 +1294,7 @@ export async function exportQuoteZonesPdf(
   };
 
   const drawFullHeader = () => {
-    const header = headerForExport(meta, filters, brand);
+    const header = headerForExport(meta, filters, brand, summary.payable);
     const brandBottom = drawBrand(false);
     const leftW = innerW - 52;
     let y = 14;

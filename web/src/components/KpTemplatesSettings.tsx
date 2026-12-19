@@ -8,6 +8,7 @@ import {
   STANDARD_TEMPLATE_ID,
   parseExportTemplateSettings,
   parseExportTemplates,
+  resolveExportTemplateId,
   type ExportTemplate,
   type ExportTemplateSettings,
 } from "@/lib/export/export-templates";
@@ -48,6 +49,7 @@ export function KpTemplatesSettings() {
   const [draftName, setDraftName] = useState("");
   const [draftComment, setDraftComment] = useState("");
   const [draftNote, setDraftNote] = useState("");
+  const [busy, setBusy] = useState(false);
 
   async function load() {
     await applyLoaded(await fetch("/api/export-templates"));
@@ -62,8 +64,11 @@ export function KpTemplatesSettings() {
       templates?: unknown;
       defaultTemplateId?: string;
     };
-    setRows(parseExportTemplates(data.templates));
-    setDefaultId(data.defaultTemplateId || STANDARD_TEMPLATE_ID);
+    const templates = parseExportTemplates(data.templates);
+    setRows(templates);
+    setDefaultId(
+      resolveExportTemplateId(data.defaultTemplateId || STANDARD_TEMPLATE_ID, templates),
+    );
   }
 
   useEffect(() => {
@@ -76,21 +81,33 @@ export function KpTemplatesSettings() {
 
   async function setDefault(id: string) {
     setError("");
-    const res = await fetch("/api/settings", {
+    setBusy(true);
+    const res = await fetch("/api/export-templates", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kpDefaultTemplateId: id }),
+      body: JSON.stringify({ defaultTemplateId: id }),
     });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
     if (!res.ok) {
-      setError("Не удалось сохранить шаблон по умолчанию");
+      setError(
+        typeof data.error === "string"
+          ? data.error
+          : "Не удалось сохранить шаблон по умолчанию",
+      );
       return;
     }
-    setDefaultId(id);
+    const templates = parseExportTemplates(data.templates);
+    setRows(templates);
+    setDefaultId(
+      resolveExportTemplateId(data.defaultTemplateId || id, templates),
+    );
     setSaved("Сохранено");
   }
 
   async function create() {
     setError("");
+    setBusy(true);
     const res = await fetch("/api/export-templates", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -102,6 +119,7 @@ export function KpTemplatesSettings() {
       }),
     });
     const data = await res.json().catch(() => ({}));
+    setBusy(false);
     if (!res.ok) {
       setError(typeof data.error === "string" ? data.error : "Не удалось создать шаблон");
       return;
@@ -117,6 +135,7 @@ export function KpTemplatesSettings() {
   async function saveEdit() {
     if (!edit || edit.builtin) return;
     setError("");
+    setBusy(true);
     const res = await fetch("/api/export-templates", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -128,12 +147,10 @@ export function KpTemplatesSettings() {
       }),
     });
     const data = await res.json().catch(() => ({}));
+    setBusy(false);
     if (!res.ok) {
       setError(typeof data.error === "string" ? data.error : "Не удалось сохранить");
       return;
-    }
-    if (defaultId === edit.id || edit.id === defaultId) {
-      /* default stays */
     }
     setEdit(null);
     await load();
@@ -143,13 +160,18 @@ export function KpTemplatesSettings() {
   async function saveOptions() {
     if (!options) return;
     setError("");
+    setBusy(true);
     const res = await fetch("/api/export-templates", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: options.id, settings: options.settings }),
     });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
     if (!res.ok) {
-      setError("Не удалось сохранить параметры");
+      setError(
+        typeof data.error === "string" ? data.error : "Не удалось сохранить параметры",
+      );
       return;
     }
     setOptions(null);
@@ -166,14 +188,16 @@ export function KpTemplatesSettings() {
       }))
     )
       return;
+    setBusy(true);
     const res = await fetch(`/api/export-templates?id=${encodeURIComponent(id)}`, {
       method: "DELETE",
     });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
     if (!res.ok) {
-      setError("Не удалось удалить шаблон");
+      setError(typeof data.error === "string" ? data.error : "Не удалось удалить шаблон");
       return;
     }
-    if (defaultId === id) await setDefault(STANDARD_TEMPLATE_ID);
     await load();
   }
 
@@ -198,7 +222,7 @@ export function KpTemplatesSettings() {
   return (
     <SettingsPageShell
       title="Коммерческое предложение"
-      lede="Шаблоны печати КП: название, комментарий, примечание под сметой и какой брать по умолчанию."
+      lede="Личные шаблоны печати КП: название, комментарий, примечание под сметой и какой брать по умолчанию."
     >
       {error ? <p className="mb-3 text-sm text-[var(--danger)]">{error}</p> : null}
       {saved ? <p className="mb-3 text-sm text-[var(--accent)]">{saved}</p> : null}
@@ -250,7 +274,12 @@ export function KpTemplatesSettings() {
                         aria-label="Параметры шаблона"
                         onClick={() => {
                           const found = rows.find((item) => item.id === row.id);
-                          if (found) setOptions(found);
+                          if (found) {
+                            setOptions({
+                              ...found,
+                              settings: parseExportTemplateSettings(found.settings),
+                            });
+                          }
                         }}
                       >
                         ⚙
@@ -318,9 +347,10 @@ export function KpTemplatesSettings() {
           <button
             type="button"
             className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white"
+            disabled={busy}
             onClick={() => void create()}
           >
-            Сохранить
+            {busy ? "Сохранение…" : "Сохранить"}
           </button>
         </div>
       </Modal>
@@ -372,9 +402,10 @@ export function KpTemplatesSettings() {
               <button
                 type="button"
                 className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white"
+                disabled={busy}
                 onClick={() => void saveEdit()}
               >
-                Сохранить
+                {busy ? "Сохранение…" : "Сохранить"}
               </button>
             </div>
           </>
@@ -416,9 +447,10 @@ export function KpTemplatesSettings() {
               <button
                 type="button"
                 className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white"
+                disabled={busy}
                 onClick={() => void saveOptions()}
               >
-                Сохранить
+                {busy ? "Сохранение…" : "Сохранить"}
               </button>
             </div>
           </>

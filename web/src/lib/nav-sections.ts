@@ -132,7 +132,7 @@ export const NAV_SECTIONS: NavSection[] = [
     href: "/settings/proposal",
     label: "Коммерческое предложение",
     group: "settings",
-    access: "admin",
+    access: "manager",
   },
   {
     href: "/settings/warehouse",

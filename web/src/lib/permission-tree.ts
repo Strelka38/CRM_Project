@@ -457,8 +457,7 @@ export const PERMISSION_TREE: PermissionNode[] = [
         hint: "Шаблоны печати КП.",
         kind: "section",
         href: "/settings/proposal",
-        defaultRoles: ["ADMIN"],
-        grantable: false,
+        defaultRoles: ["ADMIN", "MANAGER"],
       },
       {
         id: "section.settingsWarehouse",

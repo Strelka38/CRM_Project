@@ -34,6 +34,11 @@ Object.defineProperty(globalThis, "localStorage", {
 });
 
 assert.equal(quoteExportPrefsKey(" q1 "), "export.quote.q1");
+assert.equal(quoteExportPrefsKey("q1", "mgr-a"), "export.quote.mgr-a.q1");
+assert.notEqual(
+  quoteExportPrefsKey("same-quote", "mgr-a"),
+  quoteExportPrefsKey("same-quote", "mgr-b"),
+);
 
 const zonesA = [
   { id: "a1", active: true },
@@ -60,7 +65,13 @@ assert.equal(parsed?.includeSummary, true);
 assert.equal(parsed?.print.showClient, true);
 assert.equal(parsed?.print.showLinePrice, false);
 assert.equal(parsed?.print.showFormedAt, STANDARD_PRINT_OPTIONS.showFormedAt);
+assert.equal(parsed?.showKpGrandTotal, true);
 assert.deepEqual(parsed?.zoneOn, { a1: false });
+assert.equal(
+  parseQuoteExportPrefs({ templateId: "tpl", showKpGrandTotal: false })
+    ?.showKpGrandTotal,
+  false,
+);
 assert.equal(parseQuoteExportPrefs(null), null);
 
 writeQuoteExportPrefs("quote-a", {
@@ -94,5 +105,29 @@ writeQuoteExportPrefs("quote-a", {
 assert.equal(readQuoteExportPrefs("quote-a")?.includeSummary, false);
 assert.equal(readQuoteExportPrefs("quote-a")?.print.showClient, false);
 assert.equal(readQuoteExportPrefs("quote-b")?.showEquipmentPrice, false);
+
+writeQuoteExportPrefs(
+  "same-quote",
+  {
+    ...standardQuoteExportPrefs(zonesA),
+    includeSummary: true,
+    showKpGrandTotal: false,
+  },
+  "mgr-a",
+);
+writeQuoteExportPrefs(
+  "same-quote",
+  {
+    ...standardQuoteExportPrefs(zonesA),
+    includeSummary: false,
+    showKpGrandTotal: true,
+  },
+  "mgr-b",
+);
+assert.equal(readQuoteExportPrefs("same-quote", "mgr-a")?.includeSummary, true);
+assert.equal(readQuoteExportPrefs("same-quote", "mgr-a")?.showKpGrandTotal, false);
+assert.equal(readQuoteExportPrefs("same-quote", "mgr-b")?.includeSummary, false);
+assert.equal(readQuoteExportPrefs("same-quote", "mgr-b")?.showKpGrandTotal, true);
+assert.equal(readQuoteExportPrefs("same-quote"), null);
 
 console.log("export-prefs.test.ts ok");

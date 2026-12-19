@@ -3,19 +3,26 @@ import { resolveEstimateDisclaimer } from "@/lib/commercial-terms";
 import { prisma } from "@/lib/db";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
 import {
-  EXPORT_TEMPLATES_KEY,
   STANDARD_TEMPLATE_ID,
   baseTemplateNote,
-  parseExportTemplates,
 } from "@/lib/export/export-templates";
-import type { ExportFilters, ExportMeta } from "@/lib/export/quote-zones";
-import { getOrgSettings } from "@/lib/org-settings";
+import {
+  readLegacySharedExportStore,
+  readPersonalExportStoreIfPresent,
+} from "@/lib/export/export-templates-personal";
+import {
+  blocksForExport,
+  zonesForExport,
+  type ExportFilters,
+  type ExportMeta,
+} from "@/lib/export/quote-zones";
 import type { QuoteBlockInput, ZoneInput } from "@/lib/quote-calc";
 import { blockItemKind } from "@/lib/quote-defaults";
 import {
   isShareToken,
   parseShareFilters,
   shareClearedByLifecycle,
+  sharePublisherId,
 } from "@/lib/quote-share";
 
 const shareInclude = {
@@ -36,6 +43,20 @@ export type PublicQuoteDocument = {
   blocks: QuoteBlockInput[];
   filters: ExportFilters;
 };
+
+async function templateNoteForShare(filtersRaw: unknown): Promise<string> {
+  const publisherId = sharePublisherId(filtersRaw);
+  const personal = publisherId
+    ? await readPersonalExportStoreIfPresent(publisherId)
+    : null;
+  const store = personal ?? (await readLegacySharedExportStore());
+  const defaultId = store.defaultTemplateId;
+  const fromDefault =
+    defaultId && defaultId !== STANDARD_TEMPLATE_ID
+      ? store.templates.find((item) => item.id === defaultId)?.note || ""
+      : "";
+  return fromDefault || baseTemplateNote(store.templates);
+}
 
 /** Данные ссылки для того же PDF, что кнопка «Скачать». */
 export async function loadPublicQuoteDocument(
@@ -78,17 +99,7 @@ export async function loadPublicQuoteDocument(
     itemKind: blockItemKind(block),
   }));
   const notes = quote.notes.map((note) => note.trim()).filter(Boolean);
-  const org = await getOrgSettings();
-  const row = await prisma.appSetting.findUnique({
-    where: { key: EXPORT_TEMPLATES_KEY },
-  });
-  const templates = parseExportTemplates(row?.value);
-  const defaultId = org.kpDefaultTemplateId;
-  const fromDefault =
-    defaultId && defaultId !== STANDARD_TEMPLATE_ID
-      ? templates.find((item) => item.id === defaultId)?.note || ""
-      : "";
-  const templateNote = fromDefault || baseTemplateNote(templates);
+  const templateNote = await templateNoteForShare(share.filters);
   const meta: ExportMeta = {
     proposalNumber: quote.proposalNumber,
     eventName: quote.eventName,
@@ -117,9 +128,17 @@ export async function loadPublicQuoteDocument(
     comment: quote.paymentComment.trim() || notes.join("\n"),
     estimateDisclaimer: resolveEstimateDisclaimer(quote.estimateDisclaimer, templateNote),
   };
-  const filters = parseShareFilters(
+  const parsed = parseShareFilters(
     share.filters,
     zones.map((zone) => zone.id),
   );
-  return { meta, zones, blocks, filters };
+  const exportZones = zonesForExport(zones, parsed.zoneIds);
+  const zoneIds = exportZones.map((zone) => zone.id);
+  const filters: ExportFilters = { ...parsed, zoneIds };
+  return {
+    meta,
+    zones: exportZones,
+    blocks: blocksForExport(blocks, filters),
+    filters,
+  };
 }
