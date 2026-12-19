@@ -55,6 +55,8 @@ export function ownersOnBudgetLine(
   return normalizeOwners(catalogOwners);
 }
 
+export { lineRecipientOwners } from "@/lib/calc-line-split";
+
 export function catalogOwnersForBlock(b: BlockLike): CatalogOwnerValue[] {
   if (b.type === "ITEM" && b.catalogItem) {
     return (b.catalogItem.owners ?? []) as CatalogOwnerValue[];

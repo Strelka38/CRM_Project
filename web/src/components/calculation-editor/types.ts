@@ -11,6 +11,8 @@ export type SplitMode = "SHARE" | "AMOUNT";
 
 export type ExpenseRow = {
   id?: string;
+  /** Стабильный ключ новой строки, пока сервер не выдал id. */
+  clientKey?: string;
   name: string;
   amount: number;
   mode: SplitMode;

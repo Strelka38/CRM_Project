@@ -1,4 +1,5 @@
 import { ownerShorts, type CalcExportPayload } from "@/lib/export/calc-excel";
+import { calcDiscountScale, lineRecipientOwners } from "@/lib/calc-line-split";
 import { lineCost, lineIncome, type DisplayTotals } from "./totals";
 import type {
   AssignmentRow,
@@ -16,6 +17,7 @@ export function buildExcelPayload(input: {
 }): CalcExportPayload {
   const { data, totals, lines, expenses, assignments } = input;
   const calc = data.calculation;
+  const discountScale = calcDiscountScale(calc.subtotal, calc.payable);
   return {
     proposalNumber: data.proposalNumber,
     eventName: data.eventName,
@@ -36,9 +38,9 @@ export function buildExcelPayload(input: {
     lines: lines.map((l) => ({
       name: l.name,
       client: l.lineTotal,
-      income: lineIncome(l),
+      income: lineIncome(l, discountScale),
       subExpense: lineCost(l),
-      owners: ownerShorts(l.owners.length ? l.owners : l.catalogOwners),
+      owners: ownerShorts(lineRecipientOwners(l)),
     })),
     autoExpenses: data.autoExpenses ?? [],
     extras: expenses.map((e) => ({

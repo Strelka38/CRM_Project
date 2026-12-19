@@ -17,12 +17,39 @@ function emptySplit(): LineRecipientSplit {
   return { companies: emptyOwnerAmounts(), sub: 0, unassigned: 0 };
 }
 
+/**
+ * Фирмы-получатели строки. ownersCustom=true — только явный список,
+ * даже пустой: каталог не подставляем.
+ */
+export function lineRecipientOwners(input: {
+  ownersCustom?: boolean | null;
+  owners?: CatalogOwnerValue[] | null;
+  catalogOwners?: CatalogOwnerValue[] | null;
+}): CatalogOwnerValue[] {
+  if (input.ownersCustom) return normalizeOwners(input.owners);
+  const owners = normalizeOwners(input.owners);
+  if (owners.length > 0) return owners;
+  return normalizeOwners(input.catalogOwners);
+}
+
 /** Получатели долевой строки: фирмы и, если включён, Суб. */
 export function shareRecipientCount(
   owners: CatalogOwnerValue[],
   toSub: boolean,
 ): number {
   return normalizeOwners(owners).length + (toSub ? 1 : 0);
+}
+
+/** Скидка КП режет доход один раз: payable / subtotal. Расход не трогает. */
+export function calcDiscountScale(subtotal: number, payable: number): number {
+  const base = Math.max(0, Number(subtotal) || 0);
+  if (base <= 0) return 1;
+  return Math.max(0, Number(payable) || 0) / base;
+}
+
+export function discountedIncome(amount: number, scale: number): number {
+  const ratio = Number.isFinite(scale) ? scale : 1;
+  return Math.round(Math.max(0, Number(amount) || 0) * ratio);
 }
 
 /**

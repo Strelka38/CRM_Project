@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { formatMoney } from "@/lib/format";
 import { CATALOG_OWNERS } from "@/lib/catalog-owner";
 import { OwnerTagsPicker } from "@/components/OwnerTagsPicker";
@@ -32,18 +33,25 @@ function ExpenseRowView({
   staffPeople,
   onUpdate,
   onRemove,
+  autoFocus,
 }: {
   e: ExpenseRow;
   idx: number;
   staffPeople: StaffPerson[];
   onUpdate: UpdateExpense;
   onRemove: (idx: number) => void;
+  autoFocus?: boolean;
 }) {
   const amountSum = expenseAmountSum(e);
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (autoFocus) nameRef.current?.focus();
+  }, [autoFocus]);
   return (
     <tr className="border-t border-[var(--line)] align-top">
       <td data-col="name" className="px-4 py-2">
         <input
+          ref={nameRef}
           className="field"
           placeholder="Например, транспорт"
           value={e.name}
@@ -191,12 +199,14 @@ function ExpenseRowView({
 export function CalcExtraExpenses({
   expenses,
   staffPeople,
+  focusKey,
   onAdd,
   onUpdate,
   onRemove,
 }: {
   expenses: ExpenseRow[];
   staffPeople: StaffPerson[];
+  focusKey?: string | null;
   onAdd: () => void;
   onUpdate: UpdateExpense;
   onRemove: (idx: number) => void;
@@ -238,10 +248,11 @@ export function CalcExtraExpenses({
               <tbody>
                 {expenses.map((e, idx) => (
                   <ExpenseRowView
-                    key={e.id ?? `new-${idx}`}
+                    key={e.clientKey ?? e.id ?? `new-${idx}`}
                     e={e}
                     idx={idx}
                     staffPeople={staffPeople}
+                    autoFocus={Boolean(focusKey && e.clientKey === focusKey)}
                     onUpdate={onUpdate}
                     onRemove={onRemove}
                   />

@@ -26,7 +26,12 @@ import {
 import { blocksInActiveZones, calculationSheetBlock } from "@/lib/quote-calc";
 import { blockItemKind } from "@/lib/quote-defaults";
 import { zoneDurationDays } from "@/lib/quote-assignment-days";
-import { lineDisplayIncome } from "@/lib/calc-line-split";
+import {
+  calcDiscountScale,
+  discountedIncome,
+  lineDisplayIncome,
+  lineRecipientOwners,
+} from "@/lib/calc-line-split";
 import { amountSubFromOverride, amountsFromOverride } from "@/lib/quote-calculation";
 import {
   groupAllocationsByBlock,
@@ -168,12 +173,28 @@ export async function GET(
       quote.calcLineOverrides.map((o) => [o.blockId, o]),
     );
     const allocByBlock = groupAllocationsByBlock(quote.calcLineSubAllocations);
-    const lines: CalcLineCsvSource[] = blocksInActiveZones(
-      quote.zones,
-      quote.blocks,
-    )
-      .filter((b) => b.type === "ITEM" || b.type === "KIT_HEADER")
-      .map((b) => {
+    const csvBlocks = blocksInActiveZones(quote.zones, quote.blocks).filter(
+      (b) => b.type === "ITEM" || b.type === "KIT_HEADER",
+    );
+    let csvSubtotal = 0;
+    for (const b of csvBlocks) {
+      const zone = b.zoneId ? zoneById.get(b.zoneId) : undefined;
+      csvSubtotal += Math.round(
+        calculationSheetBlock(
+          { ...b, type: "ITEM", itemKind: blockItemKind(b) },
+          zoneDurationDays(b.zoneId, quote.durationDays, quote.zones),
+          quote.cashlessPercent,
+          zone?.pricing,
+        ).lineTotal,
+      );
+    }
+    const csvDiscount =
+      csvSubtotal * (Math.max(0, Number(quote.discountPercent) || 0) / 100);
+    const incomeScale = calcDiscountScale(
+      csvSubtotal,
+      Math.max(0, csvSubtotal - csvDiscount),
+    );
+    const lines: CalcLineCsvSource[] = csvBlocks.map((b) => {
         const zone = b.zoneId ? zoneById.get(b.zoneId) : undefined;
         const c = calculationSheetBlock(
           { ...b, type: "ITEM", itemKind: blockItemKind(b) },
@@ -194,7 +215,11 @@ export async function GET(
               toSub: Boolean(stored.toSub),
             }
           : defaultLineOverride(catalogOwners, lineTotal);
-        const owners = effective.ownersCustom ? effective.owners : catalogOwners;
+        const owners = lineRecipientOwners({
+          ownersCustom: effective.ownersCustom,
+          owners: effective.owners,
+          catalogOwners,
+        });
         const toSub = Boolean(effective.toSub);
         const amountSub = Math.max(0, Number(effective.amountSub) || 0);
         return {
@@ -207,14 +232,17 @@ export async function GET(
           dayMode: b.dayMode,
           dayCoef: c.dayCoef,
           lineTotal,
-          income: lineDisplayIncome({
-            lineTotal,
-            mode: effective.mode === "AMOUNT" ? "AMOUNT" : "SHARE",
-            owners,
-            amounts: effective.amounts,
-            toSub,
-            amountSub,
-          }),
+          income: discountedIncome(
+            lineDisplayIncome({
+              lineTotal,
+              mode: effective.mode === "AMOUNT" ? "AMOUNT" : "SHARE",
+              owners,
+              amounts: effective.amounts,
+              toSub,
+              amountSub,
+            }),
+            incomeScale,
+          ),
           toSub,
           amountSub,
           subExpense: lineSubExpense({

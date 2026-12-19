@@ -144,6 +144,31 @@ assert.match(ensure, /CREATE TABLE IF NOT EXISTS "Subcontractor"/);
 assert.match(ensure, /ADD COLUMN IF NOT EXISTS "amountSub"/);
 assert.doesNotMatch(ensure, /DROP TABLE IF EXISTS "Subcontractor"/);
 
+const dockerEnsure = readFileSync(
+  new URL("../../../../prisma/ensure-schema.ts", import.meta.url),
+  "utf8",
+);
+assert.match(dockerEnsure, /ADD COLUMN IF NOT EXISTS "amountSub"/);
+
+const runtimeEnsure = readFileSync(
+  new URL("../../../../src/lib/ensure-schema.ts", import.meta.url),
+  "utf8",
+);
+assert.match(runtimeEnsure, /ADD COLUMN IF NOT EXISTS "amountSub"/);
+
+const db = readFileSync(
+  new URL("../../../../src/lib/db.ts", import.meta.url),
+  "utf8",
+);
+assert.match(db, /SCHEMA_VERSION = "calc-amount-sub-v1"/);
+
+const calcRoute = readFileSync(
+  new URL("./[id]/route.ts", import.meta.url),
+  "utf8",
+);
+assert.match(calcRoute, /subIncome: discountedIncome\(split\.sub, incomeScale\)/);
+assert.match(calcRoute, /lineRecipientOwners/);
+
 const backup = readFileSync(
   new URL("../../../../src/lib/quote-backup.ts", import.meta.url),
   "utf8",

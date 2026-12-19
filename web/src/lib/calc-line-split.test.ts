@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { emptyAmounts, computeQuoteCalculation } from "./quote-calculation";
 import {
+  calcDiscountScale,
+  discountedIncome,
   lineDisplayIncome,
+  lineRecipientOwners,
   seedRecipientAmounts,
   shareRecipientCount,
   splitLineRecipients,
@@ -9,6 +12,26 @@ import {
 
 const ownersShm = ["SHOW_MASTER"] as const;
 const ownersShmDk = ["SHOW_MASTER", "DIAKOM"] as const;
+
+assert.deepEqual(
+  lineRecipientOwners({
+    ownersCustom: true,
+    owners: [],
+    catalogOwners: ["SHOW_MASTER"],
+  }),
+  [],
+);
+assert.deepEqual(
+  lineRecipientOwners({
+    ownersCustom: false,
+    owners: [],
+    catalogOwners: ["SHOW_MASTER"],
+  }),
+  ["SHOW_MASTER"],
+);
+assert.equal(calcDiscountScale(7500, 6750), 0.9);
+assert.equal(discountedIncome(3750, 0.9), 3375);
+assert.equal(discountedIncome(2000, 0.9), 1800);
 
 assert.equal(shareRecipientCount(["SHOW_MASTER"], true), 2);
 assert.equal(shareRecipientCount(["SHOW_MASTER", "DIAKOM"], true), 3);
@@ -127,6 +150,8 @@ function item(over: {
   id: string;
   unitPrice: number;
   owners: Array<"SHOW_MASTER" | "DIAKOM" | "NE_EVENT">;
+  catalogOwners?: Array<"SHOW_MASTER" | "DIAKOM" | "NE_EVENT">;
+  ownersCustom?: boolean;
   toSub?: boolean;
   amountSub?: number;
   mode?: "SHARE" | "AMOUNT";
@@ -147,11 +172,11 @@ function item(over: {
       dayMode: "FIXED1" as const,
       itemKind: "SERVICE" as const,
     },
-    catalogOwners: over.owners,
+    catalogOwners: over.catalogOwners ?? over.owners,
     unitCost: over.unitCost ?? 1800,
     override: {
       mode: over.mode ?? ("SHARE" as const),
-      ownersCustom: false,
+      ownersCustom: Boolean(over.ownersCustom),
       owners: over.owners,
       amounts: over.amounts ?? emptyAmounts(),
       costOverride: over.costOverride ?? 1800,
@@ -273,6 +298,28 @@ function item(over: {
   assert.equal(calc.breakdown.find((b) => b.company === "SHOW_MASTER")?.revenue, 3375);
   assert.equal(calc.subExpenseTotal, 2000);
   assert.equal(calc.subRemainder, 1375);
+}
+
+{
+  const calc = computeQuoteCalculation({
+    durationDays: 1,
+    discountPercent: 0,
+    lines: [
+      item({
+        id: "custom-empty",
+        unitPrice: 7500,
+        owners: [],
+        catalogOwners: ["SHOW_MASTER"],
+        ownersCustom: true,
+        toSub: true,
+      }),
+    ],
+    expenses: [],
+    sharesCustom: false,
+  });
+  assert.equal(calc.subIncomeTotal, 7500);
+  assert.equal(calc.breakdown.find((b) => b.company === "SHOW_MASTER")?.revenue ?? 0, 0);
+  assert.equal(calc.unassignedRevenue, 0);
 }
 
 {

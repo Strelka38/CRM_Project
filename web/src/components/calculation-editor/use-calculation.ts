@@ -20,6 +20,8 @@ import {
   CALC_AUTOSAVE_MS,
   calcAnyDirty,
   calcDirtyPatch,
+  calcLinesSaveBlock,
+  calcSavableDirty,
   calcSliceUnchanged,
   emptyCalcDirty,
   type CalcAutosaveSlice,
@@ -201,7 +203,10 @@ export function useCalculation(quoteId: string) {
     });
   }
 
-  const savePatch = useCallback(async (next: CalculationPatch) => {
+  const savePatch = useCallback(async (
+    next: CalculationPatch,
+    opts?: { keepalive?: boolean },
+  ) => {
     if (conflictRef.current) return false;
     const appliedAtSend = appliedGeneration.current;
     const requestedAtSend = loadGeneration.current;
@@ -221,6 +226,7 @@ export function useCalculation(quoteId: string) {
           const result = await patchCalculation(
             quoteId,
             calculationPatchBody(buildSaveBody(next, current), base),
+            opts,
           );
           status = result.status;
           responseBody = result.body;
@@ -271,7 +277,9 @@ export function useCalculation(quoteId: string) {
           calcSliceUnchanged(epochsAtSend.lines, sliceEpochRef.current.lines)
         ) {
           applyPatch.lines = next.lines;
-          dirtyRef.current.lines = false;
+          dirtyRef.current.lines = Boolean(
+            calcLinesSaveBlock(draftRef.current.lines),
+          );
         }
         if (
           next.assignments !== undefined &&
@@ -295,6 +303,8 @@ export function useCalculation(quoteId: string) {
         }
         const stillDirty = calcAnyDirty(dirtyRef.current);
         setDirty(stillDirty);
+        const block = calcLinesSaveBlock(draftRef.current.lines);
+        if (block) setError(block);
         if (!stillDirty) setSavedAt(new Date().toLocaleTimeString("ru-RU"));
         ok = true;
       });
@@ -305,14 +315,18 @@ export function useCalculation(quoteId: string) {
     return ok;
   }, [apply, quoteId]);
 
-  const saveDirty = useCallback(async () => {
+  const saveDirty = useCallback(async (opts?: { keepalive?: boolean }) => {
     const patch = calcDirtyPatch(dirtyRef.current, draftRef.current);
     if (!patch) return true;
-    return savePatch(patch);
+    return savePatch(patch, opts);
   }, [savePatch]);
 
   useEffect(() => {
     if (!loadedRef.current || conflict || !dirty) return;
+    const savable = calcSavableDirty(dirtyRef.current, draftRef.current.lines);
+    const block = calcLinesSaveBlock(draftRef.current.lines);
+    if (block) setError(block);
+    if (!calcAnyDirty(savable)) return;
     if (timerRef.current) clearTimeout(timerRef.current);
     const timer = setTimeout(() => {
       if (timerRef.current === timer) timerRef.current = null;
@@ -352,7 +366,7 @@ export function useCalculation(quoteId: string) {
     });
   }
 
-  async function flush() {
+  async function flush(opts?: { keepalive?: boolean }) {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -360,9 +374,23 @@ export function useCalculation(quoteId: string) {
     for (let attempt = 0; attempt < 5; attempt++) {
       await saveQueueRef.current.idle();
       if (conflictRef.current) return false;
+      const block = calcLinesSaveBlock(draftRef.current.lines);
+      const savable = calcSavableDirty(dirtyRef.current, draftRef.current.lines);
+      if (calcAnyDirty(savable)) {
+        const ok = await saveDirty(opts);
+        if (!ok) return false;
+        continue;
+      }
+      if (block) {
+        setError(block);
+        return false;
+      }
       if (!calcAnyDirty(dirtyRef.current)) return true;
-      const ok = await saveDirty();
-      if (!ok) return false;
+    }
+    const block = calcLinesSaveBlock(draftRef.current.lines);
+    if (block) {
+      setError(block);
+      return false;
     }
     return !calcAnyDirty(dirtyRef.current);
   }
@@ -371,6 +399,19 @@ export function useCalculation(quoteId: string) {
     setError("");
     return flush();
   }
+
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  useEffect(() => {
+    function onHide() {
+      void flushRef.current({ keepalive: true });
+    }
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      void flushRef.current({ keepalive: true });
+    };
+  }, []);
 
   return {
     data,

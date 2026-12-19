@@ -173,6 +173,19 @@ export function isFullCalculationPatch(next: CalculationPatch | undefined): bool
   return next == null;
 }
 
+/** Сохраняем clientKey, чтобы фокус новой строки расхода не сбрасывался после PATCH. */
+export function mergeExpenseDrafts(
+  current: ExpenseRow[],
+  incoming: ExpenseRow[],
+): ExpenseRow[] {
+  return incoming.map((row, index) => ({
+    ...row,
+    clientKey:
+      current[index]?.clientKey ??
+      current.find((item) => item.id && item.id === row.id)?.clientKey,
+  }));
+}
+
 /** Неполные распределения остаются в черновике: сервер их не хранит. */
 export function mergeLineDrafts(current: LineRow[], incoming: LineRow[]): LineRow[] {
   const localById = new Map(current.map((line) => [line.id, line]));
@@ -200,7 +213,7 @@ export function mergeDraftAfterSave(
     return {
       sharesCustom: incoming.sharesCustom,
       shares: incoming.shares,
-      expenses: incoming.expenses,
+      expenses: mergeExpenseDrafts(current.expenses, incoming.expenses),
       lines: mergeLineDrafts(current.lines, incoming.lines),
       assignments: incoming.assignments,
     };
@@ -210,7 +223,10 @@ export function mergeDraftAfterSave(
   return {
     sharesCustom: savedShares ? incoming.sharesCustom : current.sharesCustom,
     shares: savedShares ? incoming.shares : current.shares,
-    expenses: patch?.expenses !== undefined ? incoming.expenses : current.expenses,
+    expenses:
+      patch?.expenses !== undefined
+        ? mergeExpenseDrafts(current.expenses, incoming.expenses)
+        : current.expenses,
     lines:
       patch?.lines !== undefined
         ? mergeLineDrafts(current.lines, incoming.lines)

@@ -4,6 +4,8 @@ import {
   CALC_AUTOSAVE_MS,
   calcAnyDirty,
   calcDirtyPatch,
+  calcLinesSaveBlock,
+  calcSavableDirty,
   calcSliceUnchanged,
   emptyCalcDirty,
 } from "./calculation-autosave";
@@ -60,6 +62,63 @@ assert.equal(calcDirtyPatch(emptyCalcDirty(), current), null);
   ]);
   assert.equal(patch?.sharesCustom, false);
   assert.deepEqual(patch?.shares, []);
+}
+
+{
+  const incomplete = {
+    ...line,
+    subAllocations: [
+      { subcontractorId: "s1", amount: 100 },
+      { subcontractorId: "", amount: 40 },
+    ],
+  };
+  const dirty = emptyCalcDirty();
+  dirty.lines = true;
+  dirty.expenses = true;
+  const blocked = {
+    ...current,
+    lines: [incomplete],
+    expenses: [
+      {
+        name: "Такси",
+        amount: 100,
+        mode: "SHARE" as const,
+        company: null,
+        owners: [],
+        amounts: emptyAmounts(),
+        payeeKind: "NONE" as const,
+        userId: null,
+        sortOrder: 0,
+      },
+    ],
+  };
+  assert.equal(
+    calcLinesSaveBlock(blocked.lines),
+    "Укажите субподрядчика для введённой суммы расхода",
+  );
+  assert.deepEqual(calcSavableDirty(dirty, blocked.lines), {
+    shares: false,
+    expenses: true,
+    lines: false,
+    assignments: false,
+  });
+  const patch = calcDirtyPatch(dirty, blocked);
+  assert.deepEqual(Object.keys(patch ?? {}), ["expenses"]);
+}
+
+{
+  const incomplete = {
+    ...line,
+    subAllocations: [{ subcontractorId: "", amount: 0 }],
+  };
+  const dirty = emptyCalcDirty();
+  dirty.lines = true;
+  const blocked = { ...current, lines: [incomplete] };
+  assert.equal(
+    calcLinesSaveBlock(blocked.lines),
+    "Выберите субподрядчика или удалите незаполненную строку расхода",
+  );
+  assert.equal(calcDirtyPatch(dirty, blocked), null);
 }
 
 assert.equal(calcSliceUnchanged(3, 3), true);

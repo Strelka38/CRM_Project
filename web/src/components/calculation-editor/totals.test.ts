@@ -118,6 +118,46 @@ assert.equal(
   3750,
 );
 assert.equal(
+  lineSubIncome(
+    line({ toSub: true, lineTotal: 7500, owners: ["SHOW_MASTER"] }),
+    0.9,
+  ),
+  3375,
+);
+assert.equal(
+  lineIncome(
+    line({
+      toSub: true,
+      lineTotal: 7500,
+      owners: [],
+      ownersCustom: true,
+      catalogOwners: ["SHOW_MASTER"],
+    }),
+  ),
+  7500,
+);
+assert.equal(
+  lineSubIncome(
+    line({
+      toSub: true,
+      lineTotal: 7500,
+      owners: [],
+      ownersCustom: true,
+      catalogOwners: ["SHOW_MASTER"],
+    }),
+  ),
+  7500,
+);
+assert.equal(
+  lineCost(
+    line({
+      toSub: true,
+      subAllocations: [{ subcontractorId: "s1", amount: 2000 }],
+    }),
+  ),
+  2000,
+);
+assert.equal(
   lineCost(
     line({
       toSub: true,
@@ -298,6 +338,31 @@ assert.equal(
   assert.equal(totals.subRemainder, 1750);
   assert.equal(totals.margin, 5500);
   assert.equal(totals.netTotal, 5500);
+}
+
+{
+  const lines = [
+    line({
+      lineTotal: 7500,
+      toSub: true,
+      owners: ["SHOW_MASTER"],
+      catalogOwners: ["SHOW_MASTER"],
+      subAllocations: [{ subcontractorId: "s1", amount: 2000 }],
+    }),
+  ];
+  const totals = displayTotals({
+    calc: calc({ subtotal: 7500, payable: 6750, discount: 750 }),
+    lines,
+    expenses: [],
+    assignments: [],
+    autoExpenses: [],
+    agency: undefined,
+    staff: localStaffTotals([]),
+    linesCogs: linesCogsTotal(lines),
+  });
+  assert.equal(totals.subIncome, 3375);
+  assert.equal(totals.cogs, 2000);
+  assert.equal(totals.subRemainder, 1375);
 }
 
 // Пока строк и назначений нет — серверные итоги

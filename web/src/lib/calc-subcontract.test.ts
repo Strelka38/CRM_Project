@@ -58,7 +58,19 @@ assert.equal(
   incompleteSubAllocationMessage([
     { toSub: true, subAllocations: [{ subcontractorId: "", amount: 0 }] },
   ]),
-  null,
+  "Выберите субподрядчика или удалите незаполненную строку расхода",
+);
+assert.equal(
+  incompleteSubAllocationMessage([
+    {
+      toSub: true,
+      subAllocations: [
+        { subcontractorId: "s1", amount: 100 },
+        { subcontractorId: "", amount: 50 },
+      ],
+    },
+  ]),
+  "Укажите субподрядчика для введённой суммы расхода",
 );
 assert.deepEqual(
   [...previouslyAssignedOnBlock(

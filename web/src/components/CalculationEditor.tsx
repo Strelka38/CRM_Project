@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CatalogOwnerValue } from "@/lib/catalog-owner";
 import { exportCalculationExcel } from "@/lib/export/calc-excel";
@@ -24,6 +24,7 @@ import { CalcSummaryStats } from "@/components/calculation-editor/CalcSummarySta
 import { buildExcelPayload } from "@/components/calculation-editor/excel";
 import { IconBack, IconExcel } from "@/components/calculation-editor/icons";
 import { CALCULATION_CONFLICT_ERROR } from "@/lib/calculation-revision";
+import { calcDiscountScale } from "@/lib/calc-line-split";
 import { useReturnTo } from "@/lib/use-return-to";
 import {
   initialCustomShares,
@@ -105,6 +106,10 @@ export function CalculationEditor({
     [],
   );
   const back = useReturnTo({ href: "/calculations", label: "К списку" });
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  const leaveLock = useRef(false);
+  const [focusExpenseKey, setFocusExpenseKey] = useState<string | null>(null);
 
   useEffect(() => {
     function onBeforeUnload(event: BeforeUnloadEvent) {
@@ -115,6 +120,42 @@ export function CalculationEditor({
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [dirty, saving]);
+
+  useEffect(() => {
+    async function onNavClick(event: MouseEvent) {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      if (anchor.target && anchor.target !== "_self") return;
+      if (anchor.hasAttribute("download")) return;
+      const href = anchor.getAttribute("href");
+      if (!href || href.startsWith("#") || href.startsWith("mailto:")) return;
+      const url = new URL(anchor.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      if (
+        url.pathname === window.location.pathname &&
+        url.search === window.location.search
+      ) {
+        return;
+      }
+      if (!dirty && !saving) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (leaveLock.current) return;
+      leaveLock.current = true;
+      try {
+        const ok = await flushRef.current();
+        if (ok) router.push(`${url.pathname}${url.search}${url.hash}`);
+      } finally {
+        leaveLock.current = false;
+      }
+    }
+    document.addEventListener("click", onNavClick, true);
+    return () => document.removeEventListener("click", onNavClick, true);
+  }, [dirty, router, saving]);
 
   useEffect(() => {
     let cancelled = false;
@@ -170,6 +211,7 @@ export function CalculationEditor({
   }
 
   const calc = data.calculation;
+  const discountScale = calcDiscountScale(calc.subtotal, calc.payable);
   const agencyInfo = data.agency ?? calc.agency;
   const totals = displayTotals({
     calc,
@@ -356,6 +398,7 @@ export function CalculationEditor({
               setLines((prev) => withLineSub(prev, id, toSub))
             }
             onResetLine={(id) => setLines((prev) => withLineReset(prev, id))}
+            discountScale={discountScale}
           />
         </div>
       ) : null}
@@ -426,6 +469,7 @@ export function CalculationEditor({
             lines={lines}
             subcontractors={subcontractors}
             canAddToDirectory={canManageSubcontractorDirectory}
+            discountScale={discountScale}
             onChangeAllocations={(id, allocations) =>
               setLines((prev) => withLineAllocations(prev, id, allocations))
             }
@@ -469,9 +513,12 @@ export function CalculationEditor({
           <CalcExtraExpenses
             expenses={expenses}
             staffPeople={staffPeople}
-            onAdd={() =>
-              setExpenses((prev) => [...prev, newExpenseRow(prev.length)])
-            }
+            focusKey={focusExpenseKey}
+            onAdd={() => {
+              const row = newExpenseRow(expenses.length);
+              setFocusExpenseKey(row.clientKey ?? null);
+              setExpenses((prev) => [...prev, row]);
+            }}
             onUpdate={updateExpense}
             onRemove={(idx) =>
               setExpenses((prev) => prev.filter((_, i) => i !== idx))

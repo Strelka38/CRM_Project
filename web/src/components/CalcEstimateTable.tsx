@@ -89,6 +89,7 @@ type Props = {
   onSetLineAmountSub: (id: string, value: number) => void;
   onSetLineSub: (id: string, toSub: boolean) => void;
   onResetLine: (id: string) => void;
+  discountScale?: number;
 };
 
 export function CalcEstimateTable({
@@ -104,6 +105,7 @@ export function CalcEstimateTable({
   onSetLineAmountSub,
   onSetLineSub,
   onResetLine,
+  discountScale = 1,
 }: Props) {
   const lineById = new Map(lines.map((l) => [l.id, l]));
   const display = buildCalcEstimateRows(blocks);
@@ -114,6 +116,7 @@ export function CalcEstimateTable({
     onSetLineAmountSub,
     onSetLineSub,
     onResetLine,
+    discountScale,
   };
 
   return (
@@ -196,7 +199,7 @@ export function CalcEstimateTable({
                 if (block.type === "SECTION" || block.type === "KIT_HEADER") {
                   const sums =
                     block.type === "SECTION"
-                      ? sectionSums(blocks, lineById, index)
+                      ? sectionSums(blocks, lineById, index, discountScale)
                       : null;
                   return (
                     <tr
@@ -237,7 +240,7 @@ export function CalcEstimateTable({
                             data-col="income"
                             className="px-1.5 py-1 text-right font-semibold tabular-nums whitespace-nowrap"
                           >
-                            {sums ? formatMoney(sums.client) : ""}
+                            {sums ? formatMoney(sums.income) : ""}
                           </td>
                         </>
                       )}
@@ -293,7 +296,7 @@ export function CalcEstimateTable({
                           —
                         </td>
                         <td data-col="income" className="px-1.5 py-1 text-right tabular-nums whitespace-nowrap text-[var(--muted)]">
-                          {formatMoney(block.lineTotal)}
+                          {formatMoney(Math.round(block.lineTotal * discountScale))}
                         </td>
                       </>
                     )}

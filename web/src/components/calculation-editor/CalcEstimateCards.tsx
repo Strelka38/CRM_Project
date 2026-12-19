@@ -27,6 +27,7 @@ type Handlers = {
   onSetLineAmountSub: (id: string, value: number) => void;
   onSetLineSub: (id: string, toSub: boolean) => void;
   onResetLine: (id: string) => void;
+  discountScale?: number;
 };
 
 function splitCaption(line: CalcEstimateLine): string {
@@ -74,6 +75,7 @@ export function CalcEstimateCards({
   onSetLineAmountSub,
   onSetLineSub,
   onResetLine,
+  discountScale = 1,
 }: {
   rows: CalcEstimateRow[];
   blocks: CalcEstimateBlock[];
@@ -107,6 +109,7 @@ export function CalcEstimateCards({
     onSetLineAmountSub,
     onSetLineSub,
     onResetLine,
+    discountScale,
   };
 
   return (
@@ -130,7 +133,7 @@ export function CalcEstimateCards({
         const { block, index } = row;
         const line = lineById.get(block.id);
         if (block.type === "SECTION") {
-          const sums = sectionSums(blocks, lineById, index);
+          const sums = sectionSums(blocks, lineById, index, discountScale);
           return (
             <div
               key={block.id}
@@ -173,7 +176,7 @@ export function CalcEstimateCards({
               lineAmountSum(line.amounts, line.toSub ? line.amountSub ?? 0 : 0),
             )
           : 0;
-        const income = line ? lineIncome(line) : null;
+        const income = line ? lineIncome(line, discountScale) : null;
         const body = (
           <>
             <span className="min-w-0 flex-1">
@@ -287,7 +290,7 @@ export function CalcEstimateCards({
               />
             </div>
             <div className="space-y-3 border-t border-[var(--line)] px-4 py-3">
-              <LineCalcSheetSummary line={openLine} />
+              <LineCalcSheetSummary line={openLine} discountScale={discountScale} />
               <Button type="button" className="w-full" onClick={() => setOpenId(null)}>
                 Готово
               </Button>

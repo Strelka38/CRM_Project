@@ -1,3 +1,4 @@
+import { incompleteSubAllocationMessage } from "@/lib/calc-subcontract";
 import type {
   AssignmentRow,
   CalculationPatch,
@@ -23,6 +24,19 @@ export function calcAnyDirty(dirty: Record<CalcAutosaveSlice, boolean>): boolean
   return Object.values(dirty).some(Boolean);
 }
 
+export function calcLinesSaveBlock(lines: LineRow[]): string | null {
+  return incompleteSubAllocationMessage(lines);
+}
+
+/** Валидные срезы можно писать отдельно: незаполненный Суб. строки не держит. */
+export function calcSavableDirty(
+  dirty: Record<CalcAutosaveSlice, boolean>,
+  lines: LineRow[],
+): Record<CalcAutosaveSlice, boolean> {
+  if (!dirty.lines || !calcLinesSaveBlock(lines)) return dirty;
+  return { ...dirty, lines: false };
+}
+
 /** PATCH только изменённых срезов. Пустой набор — писать нечего. */
 export function calcDirtyPatch(
   dirty: Record<CalcAutosaveSlice, boolean>,
@@ -34,14 +48,15 @@ export function calcDirtyPatch(
     assignments: AssignmentRow[];
   },
 ): CalculationPatch | null {
+  const savable = calcSavableDirty(dirty, current.lines);
   const patch: CalculationPatch = {};
-  if (dirty.shares) {
+  if (savable.shares) {
     patch.sharesCustom = current.sharesCustom;
     patch.shares = current.sharesCustom ? current.shares : [];
   }
-  if (dirty.expenses) patch.expenses = current.expenses;
-  if (dirty.lines) patch.lines = current.lines;
-  if (dirty.assignments) patch.assignments = current.assignments;
+  if (savable.expenses) patch.expenses = current.expenses;
+  if (savable.lines) patch.lines = current.lines;
+  if (savable.assignments) patch.assignments = current.assignments;
   return Object.keys(patch).length > 0 ? patch : null;
 }
 

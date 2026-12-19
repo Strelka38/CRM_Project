@@ -98,7 +98,45 @@ assert.deepEqual(seedAmounts(["DIAKOM"], 0), emptyAmounts());
   );
   assert.equal(kept.toSub, false);
   assert.equal(kept.amounts.SHOW_MASTER, 5000);
-  assert.equal(kept.amountSub, 0);
+  assert.equal(kept.amountSub, 1000);
+  const [again] = withLineSub([kept], "l1", true);
+  assert.equal(again.toSub, true);
+  assert.equal(again.amounts.SHOW_MASTER, 5000);
+  assert.equal(again.amountSub, 1000);
+}
+
+// Повторный клик по активным «Суммы» не сбрасывает ручную сумму
+{
+  const [amount] = withLineMode(
+    [line({ lineTotal: 7500, owners: ["SHOW_MASTER"], catalogOwners: ["SHOW_MASTER"] })],
+    "l1",
+    "AMOUNT",
+  );
+  const [manual] = withLineAmount(
+    [{ ...amount, amounts: { SHOW_MASTER: 5000, DIAKOM: 0, NE_EVENT: 0 }, amountSub: 2500, toSub: true }],
+    "l1",
+    "SHOW_MASTER",
+    5000,
+  );
+  const [same] = withLineMode([manual], "l1", "AMOUNT");
+  assert.equal(same.amounts.SHOW_MASTER, 5000);
+  assert.equal(same.amountSub, 2500);
+}
+
+// ownersCustom=[] — каталог не подставляем, Суб. получает 100% даже в «Суммы»
+{
+  const customEmpty = line({
+    lineTotal: 7500,
+    owners: [],
+    ownersCustom: true,
+    catalogOwners: ["SHOW_MASTER"],
+    toSub: true,
+  });
+  const [amount] = withLineMode([customEmpty], "l1", "AMOUNT");
+  assert.equal(amount.ownersCustom, true);
+  assert.deepEqual(amount.owners, []);
+  assert.deepEqual(amount.amounts, { SHOW_MASTER: 0, DIAKOM: 0, NE_EVENT: 0 });
+  assert.equal(amount.amountSub, 7500);
 }
 
 // «Суммы» без своих фирм — раскладка по фирмам каталога
@@ -184,6 +222,7 @@ assert.deepEqual(initialCustomShares([{ company: "DIAKOM", percent: 100 }]), [
   const row = newExpenseRow(2);
   assert.equal(row.sortOrder, 2);
   assert.equal(row.payeeKind, "NONE");
+  assert.equal(Boolean(row.clientKey), true);
   const toAmount = expenseToAmountMode({ ...row, amount: 900 }, 0);
   assert.equal(toAmount.mode, "AMOUNT");
   assert.deepEqual(toAmount.amounts, { SHOW_MASTER: 300, DIAKOM: 300, NE_EVENT: 300 });

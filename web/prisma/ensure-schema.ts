@@ -452,7 +452,8 @@ END $$`,
   `CREATE INDEX IF NOT EXISTS "Subcontractor_name_idx" ON "Subcontractor"("name")`,
   `CREATE INDEX IF NOT EXISTS "Subcontractor_active_idx" ON "Subcontractor"("active")`,
   `ALTER TABLE "QuoteCalcLineOverride" ADD COLUMN IF NOT EXISTS "toSub" BOOLEAN NOT NULL DEFAULT false`,
-  `CREATE TABLE IF NOT EXISTS "QuoteCalcLineSubAllocation" (
+  `ALTER TABLE "QuoteCalcLineOverride" ADD COLUMN IF NOT EXISTS "amountSub" DOUBLE PRECISION NOT NULL DEFAULT 0`,
+  `CREATE TABLE IF NOT EXISTS "QuoteCalcLineSubAllocation" (`
     "id" TEXT NOT NULL,
     "quoteId" TEXT NOT NULL,
     "blockId" TEXT NOT NULL,

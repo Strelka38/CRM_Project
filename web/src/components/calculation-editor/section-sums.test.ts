@@ -95,3 +95,28 @@ const loose = sectionSums(
 assert.equal(loose.client, 7500);
 assert.equal(loose.income, 7500);
 assert.equal(loose.cost, 0);
+
+const discounted = sectionSums(blocks, lines, 0, 0.9);
+assert.equal(discounted.client, 7500 + 3000 + 9000);
+assert.equal(discounted.income, Math.round(7500 * 0.9) + Math.round(1500 * 0.9) + Math.round(9000 * 0.9));
+assert.equal(discounted.cost, 200);
+
+const customEmpty = sectionSums(
+  [block("sec", "SECTION"), block("a", "ITEM")],
+  new Map([
+    [
+      "a",
+      sumLine({
+        lineTotal: 7500,
+        toSub: true,
+        owners: [],
+        ownersCustom: true,
+        catalogOwners: ["SHOW_MASTER"],
+      }),
+    ],
+  ]),
+  0,
+  0.9,
+);
+assert.equal(customEmpty.income, 6750);
+assert.equal(customEmpty.cost, 0);

@@ -1,5 +1,11 @@
 import { staffAssignmentTotal } from "@/lib/calc-labor";
-import { lineDisplayIncome, splitLineRecipients } from "@/lib/calc-line-split";
+import {
+  calcDiscountScale,
+  discountedIncome,
+  lineDisplayIncome,
+  lineRecipientOwners,
+  splitLineRecipients,
+} from "@/lib/calc-line-split";
 import { assignedAllocationSum } from "@/lib/calc-subcontract";
 import type { LineAmountSplit } from "@/lib/quote-calculation";
 import { rentabilityRatio } from "@/lib/rentability";
@@ -23,29 +29,56 @@ export function lineCost(
 }
 
 export function lineIncome(
-  l: Pick<LineRow, "lineTotal" | "mode" | "owners" | "catalogOwners" | "amounts" | "toSub" | "amountSub">,
+  l: Pick<
+    LineRow,
+    | "lineTotal"
+    | "mode"
+    | "owners"
+    | "catalogOwners"
+    | "amounts"
+    | "toSub"
+    | "amountSub"
+  > & { ownersCustom?: boolean },
+  discountScale = 1,
 ): number {
-  return lineDisplayIncome({
-    lineTotal: l.lineTotal,
-    mode: l.mode,
-    owners: l.owners.length ? l.owners : l.catalogOwners,
-    amounts: l.amounts,
-    toSub: l.toSub,
-    amountSub: l.amountSub,
-  });
+  return discountedIncome(
+    lineDisplayIncome({
+      lineTotal: l.lineTotal,
+      mode: l.mode,
+      owners: lineRecipientOwners(l),
+      amounts: l.amounts,
+      toSub: l.toSub,
+      amountSub: l.toSub ? l.amountSub : 0,
+    }),
+    discountScale,
+  );
 }
 
 export function lineSubIncome(
-  l: Pick<LineRow, "lineTotal" | "mode" | "owners" | "catalogOwners" | "amounts" | "toSub" | "amountSub">,
+  l: Pick<
+    LineRow,
+    | "lineTotal"
+    | "mode"
+    | "owners"
+    | "catalogOwners"
+    | "amounts"
+    | "toSub"
+    | "amountSub"
+  > & { ownersCustom?: boolean },
+  discountScale = 1,
 ): number {
-  return splitLineRecipients({
-    lineTotal: l.lineTotal,
-    mode: l.mode,
-    owners: l.owners.length ? l.owners : l.catalogOwners,
-    amounts: l.amounts,
-    toSub: l.toSub,
-    amountSub: l.amountSub,
-  }).sub;
+  if (!l.toSub) return 0;
+  return discountedIncome(
+    splitLineRecipients({
+      lineTotal: l.lineTotal,
+      mode: l.mode,
+      owners: lineRecipientOwners(l),
+      amounts: l.amounts,
+      toSub: l.toSub,
+      amountSub: l.amountSub,
+    }).sub,
+    discountScale,
+  );
 }
 
 /** Сумма рублей, уже разложенная по фирмам и Суб. */
@@ -128,8 +161,8 @@ export function linesCogsTotal(lines: LineRow[]): number {
   return lines.reduce((s, l) => s + Math.max(0, lineCost(l)), 0);
 }
 
-export function linesSubIncomeTotal(lines: LineRow[]): number {
-  return lines.reduce((s, l) => s + Math.max(0, lineSubIncome(l)), 0);
+export function linesSubIncomeTotal(lines: LineRow[], discountScale = 1): number {
+  return lines.reduce((s, l) => s + Math.max(0, lineSubIncome(l, discountScale)), 0);
 }
 
 export function extraExpensesTotal(expenses: ExpenseRow[]): number {
@@ -179,7 +212,7 @@ export type DisplayTotals = {
   freelance: number;
   agencyTotal: number;
   agencyDeducted: number;
-  /** Доход фирм плюс разница Суб. Закуп больше не вычитается. */
+  /** Доход фирм плюс разница Суб. */
   margin: number;
   subIncome: number;
   subRemainder: number;
@@ -208,11 +241,10 @@ export function displayTotals(input: {
   const laborTotal = hasStaff ? staff.labor : (calc.laborTotal ?? 0);
   const montageTotal = hasStaff ? staff.montage : (calc.montageTotal ?? 0);
   const cogs = lines.length > 0 ? input.linesCogs : (calc.cogsTotal ?? 0);
-  const discountScale =
-    calc.subtotal > 0 ? calc.payable / calc.subtotal : 1;
+  const discountScale = calcDiscountScale(calc.subtotal, calc.payable);
   const subIncome =
     lines.length > 0
-      ? linesSubIncomeTotal(lines) * discountScale
+      ? linesSubIncomeTotal(lines, discountScale)
       : (calc.subIncomeTotal ?? 0);
   const subRemainder = Math.round(subIncome - cogs);
   const freelance = hasStaff

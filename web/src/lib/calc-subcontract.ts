@@ -104,7 +104,7 @@ export function allocationSum(
   );
 }
 
-/** Распределение задано, если есть хотя бы один субподрядчик. Пустой список закуп не трогает. */
+/** Распределение задано, если есть хотя бы один субподрядчик. */
 export function hasAssignedAllocations(
   allocations: ReadonlyArray<{ subcontractorId?: string | null }> | null | undefined,
 ): boolean {
@@ -113,7 +113,7 @@ export function hasAssignedAllocations(
   );
 }
 
-/** Сумма только строк с выбранным подрядчиком. Черновик без выбора в закуп не входит. */
+/** Сумма только строк с выбранным подрядчиком. Черновик без выбора в расход не входит. */
 export function assignedAllocationSum(
   allocations: ReadonlyArray<{
     subcontractorId?: string | null;
@@ -140,8 +140,10 @@ export function incompleteSubAllocationMessage(
     for (const row of line.subAllocations ?? []) {
       const assigned = String(row.subcontractorId || "").trim();
       const amount = Math.max(0, Number(row.amount) || 0);
-      if (!assigned && amount > 0) {
-        return "Укажите субподрядчика для введённой суммы расхода";
+      if (!assigned) {
+        return amount > 0
+          ? "Укажите субподрядчика для введённой суммы расхода"
+          : "Выберите субподрядчика или удалите незаполненную строку расхода";
       }
     }
   }
@@ -242,7 +244,7 @@ export function groupAllocationsByBlock(
   return map;
 }
 
-/** CSV больше не пишет закуп: колонка устарела, хранимое значение не трогаем. */
+/** CSV больше не пишет устаревшую колонку себестоимости: хранимое значение не трогаем. */
 export function nextCostOverrideAfterCsvImport(input: {
   stored: number | null;
 }): number | null {

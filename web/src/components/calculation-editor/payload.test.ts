@@ -6,6 +6,7 @@ import {
   draftFromPayload,
   expensePayload,
   mergeDraftAfterSave,
+  mergeExpenseDrafts,
   sharesForSave,
   staffPeopleFromUsers,
 } from "./payload";
@@ -364,6 +365,14 @@ assert.deepEqual(draftFromPayload(payload()).shares, [
   assert.equal(keptLocal.lines[0].subAllocations?.[0].amount, 3456);
   assert.equal(keptLocal.assignments[0].bonus, 12);
 }
+
+assert.equal(
+  mergeExpenseDrafts(
+    [{ ...expense, clientKey: "exp-new" }],
+    [{ ...expense, id: "e-server", name: "Расход" }],
+  )[0].clientKey,
+  "exp-new",
+);
 
 assert.deepEqual(
   staffPeopleFromUsers([

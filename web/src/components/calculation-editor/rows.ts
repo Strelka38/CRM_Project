@@ -3,7 +3,7 @@ import {
   normalizeOwners,
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
-import { seedRecipientAmounts } from "@/lib/calc-line-split";
+import { lineRecipientOwners, seedRecipientAmounts } from "@/lib/calc-line-split";
 import { emptyAmounts, type LineAmountSplit } from "@/lib/quote-calculation";
 import type {
   AssignmentRow,
@@ -70,12 +70,10 @@ export function withLineMode(
 ): LineRow[] {
   return rows.map((l) => {
     if (l.id !== id) return l;
+    if (l.mode === mode) return l;
     if (mode === "AMOUNT") {
-      const seeded = seedLineSplit(
-        l.owners.length ? l.owners : l.catalogOwners,
-        l.lineTotal,
-        Boolean(l.toSub),
-      );
+      const owners = lineRecipientOwners(l);
+      const seeded = seedLineSplit(owners, l.lineTotal, Boolean(l.toSub));
       return {
         ...l,
         mode,
@@ -140,7 +138,7 @@ export function withLineReset(rows: LineRow[], id: string): LineRow[] {
   );
 }
 
-/** Суб. — ещё один получатель. Ручные суммы не затираем. */
+/** Суб. — ещё один получатель. Ручные суммы не затираем. Неактивный amountSub храним. */
 export function withLineSub(
   rows: LineRow[],
   id: string,
@@ -148,17 +146,24 @@ export function withLineSub(
 ): LineRow[] {
   return rows.map((l) => {
     if (l.id !== id) return l;
+    if (Boolean(l.toSub) === toSub) return l;
     if (l.mode !== "AMOUNT") return { ...l, toSub };
-    const owners = l.owners.length ? l.owners : l.catalogOwners;
+    const owners = lineRecipientOwners(l);
     const previous = seedLineSplit(owners, l.lineTotal, Boolean(l.toSub));
+    const currentSub = Math.max(0, Number(l.amountSub) || 0);
     const manual =
       !sameAmounts(l.amounts, previous.amounts) ||
-      Math.max(0, Number(l.amountSub) || 0) !== previous.amountSub;
+      (Boolean(l.toSub) && currentSub !== previous.amountSub);
     if (manual) {
-      return { ...l, toSub, amountSub: toSub ? Math.max(0, Number(l.amountSub) || 0) : 0 };
+      return { ...l, toSub };
     }
     const seeded = seedLineSplit(owners, l.lineTotal, toSub);
-    return { ...l, toSub, amounts: seeded.amounts, amountSub: seeded.amountSub };
+    return {
+      ...l,
+      toSub,
+      amounts: seeded.amounts,
+      amountSub: toSub ? seeded.amountSub : currentSub,
+    };
   });
 }
 
@@ -272,6 +277,7 @@ export function initialCustomShares(autoShares: ShareRow[] | undefined): ShareRo
 
 export function newExpenseRow(sortOrder: number): ExpenseRow {
   return {
+    clientKey: `exp-${sortOrder}-${Date.now()}`,
     name: "",
     amount: 0,
     mode: "SHARE",

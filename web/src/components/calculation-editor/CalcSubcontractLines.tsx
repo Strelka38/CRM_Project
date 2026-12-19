@@ -16,6 +16,7 @@ export function CalcSubcontractLines({
   canAddToDirectory = false,
   onChangeAllocations,
   onAddSubcontractor,
+  discountScale = 1,
 }: {
   lines: LineRow[];
   subcontractors: SubcontractorOption[];
@@ -30,6 +31,7 @@ export function CalcSubcontractLines({
     phone: string;
     comment: string;
   }) => Promise<SubcontractorOption | null>;
+  discountScale?: number;
 }) {
   const subLines = lines.filter((line) => line.toSub);
   const byId = useMemo(
@@ -37,7 +39,10 @@ export function CalcSubcontractLines({
     [subcontractors],
   );
   const totals = totalsBySubcontractor(subLines);
-  const income = subLines.reduce((sum, line) => sum + lineSubIncome(line), 0);
+  const income = subLines.reduce(
+    (sum, line) => sum + lineSubIncome(line, discountScale),
+    0,
+  );
   const expense = subLines.reduce((sum, line) => sum + lineCost(line), 0);
   const remainder = income - expense;
   const [newName, setNewName] = useState("");
@@ -101,7 +106,7 @@ export function CalcSubcontractLines({
               const allocations = line.subAllocations ?? [];
               const assigned = allocations.filter((row) => row.subcontractorId);
               const sum = assignedAllocationSum(allocations);
-              const lineIncome = lineSubIncome(line);
+              const lineIncome = lineSubIncome(line, discountScale);
               const lineExpense = lineCost(line);
               return (
                 <li key={line.id} className="space-y-2 px-3 py-2.5">

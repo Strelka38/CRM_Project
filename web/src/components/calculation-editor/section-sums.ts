@@ -14,6 +14,7 @@ export type SectionSumLine = {
   lineTotal: number;
   mode: "SHARE" | "AMOUNT";
   owners: CatalogOwnerValue[];
+  ownersCustom?: boolean;
   catalogOwners: CatalogOwnerValue[];
   amounts: LineAmountSplit;
   toSub?: boolean;
@@ -26,6 +27,7 @@ export function sectionSums(
   blocks: SectionSumBlock[],
   lineById: Map<string, SectionSumLine>,
   index: number,
+  discountScale = 1,
 ): { client: number; income: number; cost: number } {
   const start = blocks[index];
   let client = 0;
@@ -43,11 +45,11 @@ export function sectionSums(
     const line = lineById.get(block.id);
     if (line) {
       client += line.lineTotal;
-      income += lineIncome(line);
+      income += lineIncome(line, discountScale);
       cost += lineCost(line);
     } else {
       client += block.lineTotal;
-      income += block.lineTotal;
+      income += Math.round(block.lineTotal * discountScale);
     }
   }
 

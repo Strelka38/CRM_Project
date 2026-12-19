@@ -40,7 +40,7 @@ export type LineCalcOverride = {
   ownersCustom: boolean;
   owners: CatalogOwnerValue[];
   amounts: LineAmountSplit;
-  /** Устаревший ручной закуп. В расчёте калькуляции не используется. */
+  /** Устаревшая ручная себестоимость. В расчёте калькуляции не используется. */
   costOverride?: number | null;
   /** Суб. — ещё один получатель строки, не фирма справочника. */
   toSub?: boolean;
@@ -68,7 +68,7 @@ export type CompanyBreakdown = {
   percent: number;
   /** Доход фирмы: доля клиентской суммы строки. */
   revenue: number;
-  /** Устарело: закуп в калькуляции не считается. Всегда 0. */
+  /** Устарело: себестоимость в калькуляции не считается. Всегда 0. */
   cogs: number;
   /** Прочие расходы и оплаты фрилансеров вместе. Нетто минусует всю сумму. */
   expenses: number;
@@ -162,7 +162,7 @@ function effectiveOwners(line: LineOwnerInput): CatalogOwnerValue[] {
  * Split each line's client amount by owners (equal) or fixed amounts.
  * Суб. — ещё один получатель: в долях делит сумму наравне с фирмами,
  * в суммах берёт отдельное поле. Долю Суб. не раздаём компаниям.
- * Закуп, каталожная себестоимость и passthrough в калькуляции не участвуют.
+ * Каталожная себестоимость и passthrough в калькуляции не участвуют.
  * Client total matches the quote: cash or cashless, after the sheet kind discount.
  * Quote-level discount is applied proportionally to payable/subtotal.
  * Custom shares redistribute only SHARE-mode company revenue;
@@ -445,7 +445,7 @@ export function computeQuoteCalculation(input: {
   };
 }
 
-/** Закуп фирм больше не считается: после ЗП/агентских колонка остаётся нулевой. */
+/** Себестоимость фирм больше не считается: после ЗП/агентских колонка остаётся нулевой. */
 export function attachCogsToBreakdown<
   T extends { company: CatalogOwnerValue },
 >(rows: T[], calc: QuoteCalculationResult): Array<T & { cogs: number }> {

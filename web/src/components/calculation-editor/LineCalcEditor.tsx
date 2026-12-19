@@ -23,15 +23,16 @@ type Handlers = {
   onSetLineSub: (id: string, toSub: boolean) => void;
   onResetLine: (id: string) => void;
   disabled?: boolean;
+  discountScale?: number;
 };
 
-function lineFacts(line: CalcEstimateLine) {
+function lineFacts(line: CalcEstimateLine, discountScale = 1) {
   const amountSum = lineAmountSum(
     line.amounts,
     line.toSub ? line.amountSub ?? 0 : 0,
   );
   const amountDiff = lineAmountGap(line.lineTotal, amountSum);
-  return { amountSum, amountDiff, income: lineIncome(line) };
+  return { amountSum, amountDiff, income: lineIncome(line, discountScale) };
 }
 
 function modeButtonClass(active: boolean, sheet: boolean) {
@@ -54,11 +55,12 @@ function LineSplitControls({
   onSetLineAmountSub,
   onSetLineSub,
   onResetLine,
+  discountScale = 1,
 }: {
   line: CalcEstimateLine;
   sheet: boolean;
 } & Handlers) {
-  const { amountSum, amountDiff } = lineFacts(line);
+  const { amountSum, amountDiff } = lineFacts(line, discountScale);
   const showReset = line.ownersCustom || line.mode === "AMOUNT";
 
   return (
@@ -199,18 +201,24 @@ function LineSplitControls({
 /** Ячейки таблицы: владельцы и доход. */
 export function LineCalcCells({
   line,
+  discountScale = 1,
   ...handlers
 }: { line: CalcEstimateLine } & Handlers) {
   return (
     <>
       <td data-col="owners" className="calc-split px-1.5 py-1">
-        <LineSplitControls line={line} sheet={false} {...handlers} />
+        <LineSplitControls
+          line={line}
+          sheet={false}
+          discountScale={discountScale}
+          {...handlers}
+        />
       </td>
       <td
         data-col="income"
         className="px-1.5 py-1 text-right tabular-nums whitespace-nowrap"
       >
-        {formatMoney(lineIncome(line))}
+        {formatMoney(lineIncome(line, discountScale))}
       </td>
     </>
   );
@@ -219,13 +227,27 @@ export function LineCalcCells({
 /** Доли и суммы — прокручиваемая часть шита, те же контролы, что в ячейке. */
 export function LineCalcSheetFields({
   line,
+  discountScale = 1,
   ...handlers
 }: { line: CalcEstimateLine } & Handlers) {
-  return <LineSplitControls line={line} sheet {...handlers} />;
+  return (
+    <LineSplitControls
+      line={line}
+      sheet
+      discountScale={discountScale}
+      {...handlers}
+    />
+  );
 }
 
 /** Сумма позиции и доход закреплены над клавиатурой. */
-export function LineCalcSheetSummary({ line }: { line: CalcEstimateLine }) {
+export function LineCalcSheetSummary({
+  line,
+  discountScale = 1,
+}: {
+  line: CalcEstimateLine;
+  discountScale?: number;
+}) {
   return (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-3">
@@ -234,7 +256,9 @@ export function LineCalcSheetSummary({ line }: { line: CalcEstimateLine }) {
       </div>
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-sm text-[var(--muted)]">Доход</span>
-        <span className="font-medium tabular-nums">{formatMoney(lineIncome(line))}</span>
+        <span className="font-medium tabular-nums">
+          {formatMoney(lineIncome(line, discountScale))}
+        </span>
       </div>
     </div>
   );

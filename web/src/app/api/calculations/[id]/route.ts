@@ -9,7 +9,13 @@ import {
   buildLaborAndMontageBreakdown,
 } from "@/lib/calc-labor";
 import { buildCalcLines, defaultLineOverride, ownersOnBudgetLine } from "@/lib/calc-lines";
-import { lineDisplayIncome, splitLineRecipients } from "@/lib/calc-line-split";
+import {
+  calcDiscountScale,
+  discountedIncome,
+  lineDisplayIncome,
+  lineRecipientOwners,
+  splitLineRecipients,
+} from "@/lib/calc-line-split";
 import {
   assertKnownSubcontractors,
   lineSubExpense,
@@ -200,6 +206,7 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
   const overrideByBlock = new Map(
     quote.calcLineOverrides.map((o) => [o.blockId, o]),
   );
+  const incomeScale = calcDiscountScale(baseCalc.subtotal, baseCalc.payable);
 
   const zoneById = new Map(quote.zones.map((z) => [z.id, z]));
   const estimateBlocks = quote.blocks
@@ -252,9 +259,11 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
         quote.blocks.find((x) => x.id === block.id)?.kit?.name ?? null;
       const stored = block.id ? overrideByBlock.get(block.id) : undefined;
       const effective = override ?? defaultLineOverride(catalogOwners, lineTotal);
-      const owners = effective.ownersCustom
-        ? effective.owners
-        : catalogOwners;
+      const owners = lineRecipientOwners({
+        ownersCustom: effective.ownersCustom,
+        owners: effective.owners,
+        catalogOwners,
+      });
       const toSub = Boolean(stored?.toSub ?? effective.toSub);
       const amountSub = Math.max(0, Number(effective.amountSub) || 0);
       const split = splitLineRecipients({
@@ -284,16 +293,16 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
         type: block.type,
         itemKind: block.itemKind ?? null,
         lineTotal,
-        clientTotal: lineTotal,
+        clientTotal: discountedIncome(lineTotal, incomeScale),
         costTotal: Math.round(subExpense),
-        margin: Math.round(income),
+        margin: discountedIncome(income, incomeScale),
         costSource: "none",
         costOverride:
           stored?.costOverride == null ? null : Number(stored.costOverride),
         regularCostTotal: 0,
         toSub,
         amountSub,
-        subIncome: Math.round(split.sub),
+        subIncome: discountedIncome(split.sub, incomeScale),
         subAllocations: (effective.subAllocations ?? []).map((row) => ({
           subcontractorId: row.subcontractorId,
           amount: Math.max(0, Number(row.amount) || 0),
@@ -756,7 +765,7 @@ export async function PATCH(
             amountDiakom: o.amounts.DIAKOM,
             amountNeEvent: o.amounts.NE_EVENT,
             amountSub: Math.max(0, Number(o.amountSub ?? stored?.amountSub) || 0),
-            // Старый закуп не переписываем: поле больше не участвует в расчёте.
+            // Старую себестоимость не переписываем: поле больше не участвует в расчёте.
             costOverride: stored?.costOverride ?? null,
             toSub: o.toSub ?? stored?.toSub ?? false,
           };

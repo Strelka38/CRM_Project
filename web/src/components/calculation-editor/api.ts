@@ -13,11 +13,13 @@ export async function fetchCalculation(
 export async function patchCalculation(
   quoteId: string,
   body: Record<string, unknown>,
+  opts?: { keepalive?: boolean },
 ): Promise<{ status: number; body: unknown }> {
   const res = await fetch(`/api/calculations/${quoteId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    keepalive: Boolean(opts?.keepalive),
   });
   const parsed: unknown = await res.json().catch(() => null);
   return { status: res.status, body: parsed };
