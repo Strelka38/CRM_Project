@@ -92,7 +92,7 @@ const settlement = computeQuoteSettlement({
 const expected = applyManagerAgency(
   [
     row("NE_EVENT", 100000, 40000),
-    row("SHOW_MASTER", 50000, 20000),
+    row("SHOW_MASTER", 80000, 20000),
     row("DIAKOM", 0, 0),
   ],
   ["NE_EVENT"],
@@ -108,14 +108,16 @@ const by = Object.fromEntries(
 );
 assert.equal(by.NE_EVENT.agency, 6000);
 assert.equal(by.NE_EVENT.deductedFromFirm, true);
-assert.equal(by.SHOW_MASTER.agency, 5000);
+assert.equal(by.SHOW_MASTER.agency, 8000);
 assert.equal(by.SHOW_MASTER.deductedFromFirm, false);
 assert.equal(by.DIAKOM.agency, 0);
 
 const neNet = expected.breakdown.find((b) => b.company === "NE_EVENT");
 const shmNet = expected.breakdown.find((b) => b.company === "SHOW_MASTER");
 assert.equal(neNet?.net, 54000);
-assert.equal(shmNet?.net, 30000);
+assert.equal(shmNet?.net, 60000);
+assert.equal(settlement.cogsTotal, 0);
+assert.equal(settlement.marginTotal, 180000);
 assert.equal(settlement.agencyDeductedTotal, 6000);
 
 console.log("quote-settlement tests ok");

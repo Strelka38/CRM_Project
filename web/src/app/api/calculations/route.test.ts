@@ -46,6 +46,9 @@ const RESPONSE_KEYS = [
   "people",
   "proposalNumber",
   "sharesCustom",
+  "subExpenseTotal",
+  "subIncomeTotal",
+  "subRemainder",
   "subtotal",
   "unassignedRevenue",
 ];
@@ -412,6 +415,8 @@ function syntheticFullQuote() {
         amountDiakom: 0,
         amountNeEvent: 0,
         costOverride: 5_000,
+        toSub: true,
+        amountSub: 0,
         montageAmount: 77_777,
       },
       {
@@ -424,7 +429,16 @@ function syntheticFullQuote() {
         amountDiakom: 0,
         amountNeEvent: 2_000,
         costOverride: null,
+        toSub: false,
+        amountSub: 0,
         montageAmount: 0,
+      },
+    ],
+    calcLineSubAllocations: [
+      {
+        blockId: equipment,
+        subcontractorId: "sub-1",
+        amount: 5_000,
       },
     ],
     assignments: [
@@ -633,6 +647,7 @@ test("list select keeps formula columns and leaves the brief behind", () => {
   assert.equal(calculationListSelect.blocks.select.catalogItem.select.formsMontageTotal, true);
   assert.equal(calculationListSelect.calcLineOverrides.select.costOverride, true);
   assert.equal(calculationListSelect.calcLineOverrides.select.toSub, true);
+  assert.equal(calculationListSelect.calcLineOverrides.select.amountSub, true);
   assert.equal(calculationListSelect.calcLineSubAllocations.select.amount, true);
   assert.equal(calculationListSelect.calcLineOverrides.select.amountNeEvent, true);
   assert.equal("montageAmount" in calculationListSelect.calcLineOverrides.select, false);
@@ -1018,7 +1033,19 @@ async function compareSeed(
       blockId: equipment.id,
       mode: "SHARE",
       costOverride: 5_000,
+      toSub: true,
       montageAmount: 77_777,
+    },
+  });
+  const sub = await tx.subcontractor.create({
+    data: { name: marker },
+  });
+  await tx.quoteCalcLineSubAllocation.create({
+    data: {
+      quoteId: later.id,
+      blockId: equipment.id,
+      subcontractorId: sub.id,
+      amount: 5_000,
     },
   });
   await tx.quoteCalcLineOverride.create({

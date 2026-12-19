@@ -6,11 +6,10 @@ import {
   assertKnownSubcontractors,
   hasAssignedAllocations,
   incompleteSubAllocationMessage,
+  lineSubExpense,
   nextCostOverrideAfterCsvImport,
   parseSubAllocations,
   previouslyAssignedOnBlock,
-  resolveLineCostWithSub,
-  csvLinePurchase,
   SUBCONTRACTOR_DIRECTORY_SELECT,
   SUBCONTRACTOR_PICKER_SELECT,
   subcontractorListSearchWhere,
@@ -110,103 +109,42 @@ assert.equal(
   "Нельзя назначить архивного субподрядчика",
 );
 
-const kept = resolveLineCostWithSub({
-  clientTotal: 3000,
-  qty: 1,
-  itemKind: "SERVICE",
-  costOverride: 1800,
-  toSub: true,
-  allocations: [],
-});
-assert.equal(kept.cost, 1800);
-assert.equal(kept.margin, 1200);
-
-const split = resolveLineCostWithSub({
-  clientTotal: 3000,
-  qty: 1,
-  itemKind: "SERVICE",
-  costOverride: 1800,
-  toSub: true,
-  allocations: [
-    { subcontractorId: "a", amount: 700 },
-    { subcontractorId: "b", amount: 400 },
-  ],
-});
-assert.equal(split.cost, 1100);
-assert.equal(split.margin, 1900);
-
-const unmarked = resolveLineCostWithSub({
-  clientTotal: 3000,
-  qty: 1,
-  itemKind: "SERVICE",
-  costOverride: 1800,
-  toSub: false,
-  allocations: [{ subcontractorId: "a", amount: 700 }],
-});
-assert.equal(unmarked.cost, 1800);
-
-assert.deepEqual(
-  csvLinePurchase({
-    costOverride: 1800,
+assert.equal(
+  lineSubExpense({
+    toSub: true,
+    allocations: [],
+  }),
+  0,
+);
+assert.equal(
+  lineSubExpense({
     toSub: true,
     allocations: [
       { subcontractorId: "a", amount: 700 },
       { subcontractorId: "b", amount: 400 },
     ],
   }),
-  { costOverride: 1100, costTotal: 1100 },
+  1100,
 );
-assert.deepEqual(
-  csvLinePurchase({
-    costOverride: 1800,
-    toSub: true,
-    allocations: [],
-  }),
-  { costOverride: 1800, costTotal: 0 },
-);
-assert.deepEqual(
-  csvLinePurchase({
-    costOverride: 1800,
+assert.equal(
+  lineSubExpense({
     toSub: false,
     allocations: [{ subcontractorId: "a", amount: 700 }],
   }),
-  { costOverride: 1800, costTotal: 0 },
-);
-assert.deepEqual(
-  csvLinePurchase({
-    costOverride: null,
-    toSub: true,
-    allocations: [{ subcontractorId: "a", amount: 3456 }],
-  }),
-  { costOverride: 3456, costTotal: 3456 },
+  0,
 );
 assert.equal(
-  nextCostOverrideAfterCsvImport({
+  lineSubExpense({
     toSub: true,
-    hasCost: true,
-    imported: 3456,
-    stored: 1800,
+    allocations: [
+      { subcontractorId: "", amount: 3456 },
+      { subcontractorId: "a", amount: 700 },
+    ],
   }),
-  1800,
+  700,
 );
-assert.equal(
-  nextCostOverrideAfterCsvImport({
-    toSub: true,
-    hasCost: true,
-    imported: 3456,
-    stored: null,
-  }),
-  null,
-);
-assert.equal(
-  nextCostOverrideAfterCsvImport({
-    toSub: false,
-    hasCost: true,
-    imported: 900,
-    stored: 1800,
-  }),
-  900,
-);
+assert.equal(nextCostOverrideAfterCsvImport({ stored: 1800 }), 1800);
+assert.equal(nextCostOverrideAfterCsvImport({ stored: null }), null);
 
 const calc = computeQuoteCalculation({
   durationDays: 1,
@@ -243,9 +181,13 @@ const calc = computeQuoteCalculation({
   sharesCustom: false,
 });
 assert.equal(calc.cogsTotal, 1100);
-assert.equal(calc.marginTotal, 1900);
-assert.equal(calc.breakdown.find((b) => b.company === "NE_EVENT")?.cogs, 1100);
-assert.equal(calc.breakdown.find((b) => b.company === "NE_EVENT")?.revenue, 1900);
+assert.equal(calc.subIncomeTotal, 1500);
+assert.equal(calc.subExpenseTotal, 1100);
+assert.equal(calc.subRemainder, 400);
+assert.equal(calc.marginTotal, 1500);
+assert.equal(calc.breakdown.find((b) => b.company === "NE_EVENT")?.cogs, 0);
+assert.equal(calc.breakdown.find((b) => b.company === "NE_EVENT")?.revenue, 1500);
+assert.equal(calc.netTotal, 1900);
 
 const emptySub = computeQuoteCalculation({
   durationDays: 1,
@@ -278,8 +220,10 @@ const emptySub = computeQuoteCalculation({
   expenses: [],
   sharesCustom: false,
 });
-assert.equal(emptySub.cogsTotal, 1800);
-assert.equal(emptySub.marginTotal, 1200);
+assert.equal(emptySub.cogsTotal, 0);
+assert.equal(emptySub.subIncomeTotal, 1500);
+assert.equal(emptySub.marginTotal, 1500);
+assert.equal(emptySub.subRemainder, 1500);
 
 assert.deepEqual(
   totalsBySubcontractor([

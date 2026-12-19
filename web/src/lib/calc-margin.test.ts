@@ -118,14 +118,14 @@ const calc = computeQuoteCalculation({
 });
 
 assert.equal(calc.payable, 3000);
-assert.equal(calc.cogsTotal, 1800);
-assert.equal(calc.marginTotal, 1200);
+assert.equal(calc.cogsTotal, 0);
+assert.equal(calc.marginTotal, 3000);
 const ne = calc.breakdown.find((b) => b.company === "NE_EVENT");
 assert.ok(ne);
-assert.equal(ne.revenue, 1200);
-assert.equal(ne.cogs, 1800);
+assert.equal(ne.revenue, 3000);
+assert.equal(ne.cogs, 0);
 assert.equal(ne.expenses, 0);
-assert.equal(ne.net, 1200);
+assert.equal(ne.net, 3000);
 
 const noCost = computeQuoteCalculation({
   durationDays: 1,
@@ -154,10 +154,10 @@ const discounted = computeQuoteCalculation({
   sharesCustom: false,
 });
 assert.equal(discounted.payable, 2700);
-assert.equal(discounted.cogsTotal, 1800);
-assert.equal(discounted.marginTotal, 900);
-assert.equal(discounted.breakdown.find((b) => b.company === "NE_EVENT")?.revenue, 900);
-assert.equal(discounted.breakdown.find((b) => b.company === "NE_EVENT")?.net, 900);
+assert.equal(discounted.cogsTotal, 0);
+assert.equal(discounted.marginTotal, 2700);
+assert.equal(discounted.breakdown.find((b) => b.company === "NE_EVENT")?.revenue, 2700);
+assert.equal(discounted.breakdown.find((b) => b.company === "NE_EVENT")?.net, 2700);
 
 const freelancer: AssignmentLike = {
   id: "a1",
@@ -190,10 +190,10 @@ const withFreelance = computeQuoteCalculation({
 });
 const ne2 = withFreelance.breakdown.find((b) => b.company === "NE_EVENT");
 assert.ok(ne2);
-assert.equal(ne2.revenue, 1200);
+assert.equal(ne2.revenue, 3000);
 assert.equal(ne2.expenses, 5500);
 assert.equal(ne2.freelanceCost, 5500);
-assert.equal(ne2.net, 1200 - 5500);
+assert.equal(ne2.net, 3000 - 5500);
 
 const mountWorker: AssignmentLike = {
   id: "m1",
@@ -276,7 +276,7 @@ const zoomWithOverage = computeQuoteCalculation({
   expenses: [],
   sharesCustom: false,
 });
-assert.equal(zoomWithOverage.breakdown.find((b) => b.company === "NE_EVENT")?.revenue, 1200);
+assert.equal(zoomWithOverage.breakdown.find((b) => b.company === "NE_EVENT")?.revenue, 3000);
 
 const shmLine = {
   block: {
@@ -330,18 +330,17 @@ const twoOwners = computeQuoteCalculation({
   sharesCustom: false,
 });
 assert.equal(twoOwners.payable, 8000);
-assert.equal(twoOwners.cogsTotal, 3800);
-assert.equal(twoOwners.marginTotal, 4200);
+assert.equal(twoOwners.cogsTotal, 0);
+assert.equal(twoOwners.marginTotal, 8000);
 const shm = twoOwners.breakdown.find((b) => b.company === "SHOW_MASTER");
 const dk = twoOwners.breakdown.find((b) => b.company === "DIAKOM");
 assert.ok(shm);
 assert.ok(dk);
-assert.equal(shm.revenue, 3000);
-assert.equal(shm.cogs, 2000);
-assert.equal(dk.revenue, 1200);
-assert.equal(dk.cogs, 1800);
-assert.notEqual(shm.revenue, 5000);
-assert.notEqual(dk.revenue, 3000);
+assert.equal(shm.revenue, 5000);
+assert.equal(shm.cogs, 0);
+assert.equal(dk.revenue, 3000);
+assert.equal(dk.cogs, 0);
+assert.equal(twoOwners.subIncomeTotal, 0);
 
 assert.equal(rentabilityRatio(267000, 13350), 20);
 assert.equal(formatRentability(20), "20.00");

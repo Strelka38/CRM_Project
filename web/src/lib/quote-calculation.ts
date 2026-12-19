@@ -5,7 +5,8 @@ import {
   normalizeOwners,
   type CatalogOwnerValue,
 } from "@/lib/catalog-owner";
-import { resolveLineCostWithSub, type SubAllocation } from "@/lib/calc-subcontract";
+import { splitLineRecipients } from "@/lib/calc-line-split";
+import { assignedAllocationSum, type SubAllocation } from "@/lib/calc-subcontract";
 import { DEFAULT_CASHLESS_PERCENT } from "@/lib/pricing";
 import { sheetPricedBlock, type QuoteBlockInput } from "@/lib/quote-calc";
 import {
@@ -39,10 +40,12 @@ export type LineCalcOverride = {
   ownersCustom: boolean;
   owners: CatalogOwnerValue[];
   amounts: LineAmountSplit;
-  /** Абсолютная себестоимость строки; null = из каталога / дефолт (услуга 0, лицензия passthrough). */
+  /** Устаревший ручной закуп. В расчёте калькуляции не используется. */
   costOverride?: number | null;
-  /** Позиция субподряда: расход можно разложить по справочнику. */
+  /** Суб. — ещё один получатель строки, не фирма справочника. */
   toSub?: boolean;
+  /** Сумма Суб. в режиме «Суммы». */
+  amountSub?: number | null;
   subAllocations?: SubAllocation[];
 };
 
@@ -51,7 +54,7 @@ export type LineOwnerInput = {
   /** Catalog / kit default owners. */
   catalogOwners: CatalogOwnerValue[];
   override?: LineCalcOverride | null;
-  /** CatalogItem.costPrice (за единицу). */
+  /** CatalogItem.costPrice. В калькуляции не участвует. */
   unitCost?: number | null;
 };
 
@@ -63,9 +66,9 @@ export type CompanyBreakdown = {
   autoPercent: number;
   /** Effective share used for settlement (auto or custom). */
   percent: number;
-  /** Маржа (клиент − закуп). Не раздувается себестоимостью Zoom. */
+  /** Доход фирмы: доля клиентской суммы строки. */
   revenue: number;
-  /** Закуп / себестоимость позиций. */
+  /** Устарело: закуп в калькуляции не считается. Всегда 0. */
   cogs: number;
   /** Прочие расходы и оплаты фрилансеров вместе. Нетто минусует всю сумму. */
   expenses: number;
@@ -78,6 +81,7 @@ export type QuoteCalculationResult = {
   subtotal: number;
   discount: number;
   payable: number;
+  /** Фактический субподряд: суммы, распределённые по подрядчикам. */
   cogsTotal: number;
   marginTotal: number;
   expensesTotal: number;
@@ -85,6 +89,12 @@ export type QuoteCalculationResult = {
   sharesCustom: boolean;
   companiesPresent: CatalogOwnerValue[];
   unassignedRevenue: number;
+  /** Доход Суб. — рассчитанная доля строк, не выплаты. */
+  subIncomeTotal: number;
+  /** Факт выплат подрядчикам. Совпадает с cogsTotal. */
+  subExpenseTotal: number;
+  /** Доход Суб. − факт. В общем результате ровно один раз. */
+  subRemainder: number;
   breakdown: CompanyBreakdown[];
   autoShares: CalcShareInput[];
 };
@@ -103,6 +113,12 @@ export function amountsFromOverride(o: {
     DIAKOM: Math.max(0, Number(o.amountDiakom) || 0),
     NE_EVENT: Math.max(0, Number(o.amountNeEvent) || 0),
   };
+}
+
+export function amountSubFromOverride(o: {
+  amountSub?: number | null;
+}): number {
+  return Math.max(0, Number(o.amountSub) || 0);
 }
 
 function companyMeta(company: CatalogOwnerValue) {
@@ -143,11 +159,15 @@ function effectiveOwners(line: LineOwnerInput): CatalogOwnerValue[] {
 }
 
 /**
- * Split each line's revenue by owners (equal) or fixed amounts.
+ * Split each line's client amount by owners (equal) or fixed amounts.
+ * Суб. — ещё один получатель: в долях делит сумму наравне с фирмами,
+ * в суммах берёт отдельное поле. Долю Суб. не раздаём компаниям.
+ * Закуп, каталожная себестоимость и passthrough в калькуляции не участвуют.
  * Client total matches the quote: cash or cashless, after the sheet kind discount.
  * Quote-level discount is applied proportionally to payable/subtotal.
- * Custom shares redistribute only SHARE-mode revenue;
- * AMOUNT-mode lines keep their fixed allocations.
+ * Custom shares redistribute only SHARE-mode company revenue;
+ * AMOUNT-mode lines and доля Суб. keep their allocations.
+ * Фактические выплаты подрядчикам — расход один раз, не доля Суб.
  */
 export function computeQuoteCalculation(input: {
   cashless?: boolean;
@@ -166,9 +186,9 @@ export function computeQuoteCalculation(input: {
   let subtotal = 0;
   const shareAuto = new Map<CatalogOwnerValue, number>();
   const amountAuto = new Map<CatalogOwnerValue, number>();
-  const cogsRawByCompany = new Map<CatalogOwnerValue, number>();
   let unassignedRevenue = 0;
-  let cogsRawTotal = 0;
+  let subIncomeRaw = 0;
+  let subExpenseRaw = 0;
 
   function addMap(
     map: Map<CatalogOwnerValue, number>,
@@ -202,57 +222,35 @@ export function computeQuoteCalculation(input: {
   const scale = subtotal > 0 ? payable / subtotal : 0;
 
   for (const { line, lineTotal } of prepared) {
-    const { block } = line;
-    // Скидка режет клиентскую сумму; закуп (override / каталог) не дисконтируется.
+    // Скидка режет клиентскую сумму так же для фирм и для Суб.
     const client = lineTotal * scale;
-    const eco = resolveLineCostWithSub({
-      clientTotal: client,
-      qty: block.qty,
-      itemKind: block.itemKind,
-      name: block.name || block.title,
-      catalogUnitCost: line.unitCost,
-      costOverride: line.override?.costOverride,
-      toSub: line.override?.toSub,
-      allocations: line.override?.subAllocations,
-    });
-    cogsRawTotal += eco.cost;
-
+    const ratio = lineTotal > 0 ? client / lineTotal : 0;
+    const owners = effectiveOwners(line);
     const mode = line.override?.mode ?? "SHARE";
-    if (mode === "AMOUNT" && line.override) {
-      const amounts = line.override.amounts;
-      let assignedOrig = 0;
-      for (const company of CATALOG_OWNERS.map((o) => o.value)) {
-        const origPart = Math.max(0, Number(amounts[company]) || 0);
-        if (origPart <= 0) continue;
-        assignedOrig += origPart;
-        const ratio = lineTotal > 0 ? origPart / lineTotal : 0;
-        const clientPart = client * ratio;
-        const costPart = eco.cost * ratio;
-        addMap(amountAuto, company, Math.max(0, clientPart - costPart));
-        addMap(cogsRawByCompany, company, costPart);
-      }
-      const restOrig = Math.max(0, lineTotal - assignedOrig);
-      if (restOrig > 0.0001 && lineTotal > 0) {
-        const ratio = restOrig / lineTotal;
-        unassignedRevenue += Math.max(0, client * ratio - eco.cost * ratio);
-      }
-      continue;
+    const toSub = Boolean(line.override?.toSub);
+    const split = splitLineRecipients({
+      lineTotal,
+      mode: mode === "AMOUNT" && line.override ? "AMOUNT" : "SHARE",
+      owners,
+      amounts: line.override?.amounts ?? emptyAmounts(),
+      toSub,
+      amountSub: line.override?.amountSub,
+    });
+    const bucket = mode === "AMOUNT" && line.override ? amountAuto : shareAuto;
+    for (const company of CATALOG_OWNERS.map((o) => o.value)) {
+      addMap(bucket, company, split.companies[company] * ratio);
     }
-
-    const list = effectiveOwners(line);
-    if (list.length === 0) {
-      unassignedRevenue += eco.margin;
-      continue;
-    }
-    const marginPart = eco.margin / list.length;
-    const costPart = eco.cost / list.length;
-    for (const company of list) {
-      addMap(shareAuto, company, marginPart);
-      addMap(cogsRawByCompany, company, costPart);
+    subIncomeRaw += split.sub * ratio;
+    unassignedRevenue += split.unassigned * ratio;
+    if (toSub) {
+      subExpenseRaw += assignedAllocationSum(line.override?.subAllocations);
     }
   }
 
-  const cogsTotal = cogsRawTotal;
+  const subIncomeTotal = subIncomeRaw;
+  const subExpenseTotal = subExpenseRaw;
+  const subRemainder = subIncomeTotal - subExpenseTotal;
+  const cogsTotal = subExpenseTotal;
 
   const autoRevenue = new Map<CatalogOwnerValue, number>();
   for (const company of CATALOG_OWNERS.map((o) => o.value)) {
@@ -263,8 +261,7 @@ export function computeQuoteCalculation(input: {
 
   const companiesPresent = CATALOG_OWNERS.map((o) => o.value).filter(
     (v) =>
-      (autoRevenue.get(v) ?? 0) > 0.0001 ||
-      (cogsRawByCompany.get(v) ?? 0) > 0.0001,
+      (autoRevenue.get(v) ?? 0) > 0.0001,
   );
 
   const autoShares = equalShares(companiesPresent);
@@ -333,14 +330,10 @@ export function computeQuoteCalculation(input: {
       );
     }
   }
-  let revenueForShare = [...effectiveRevenue.entries()].filter(
+  const revenueForShare = [...effectiveRevenue.entries()].filter(
     ([, v]) => v > 0,
   );
-  let revenueShareSum = revenueForShare.reduce((s, [, v]) => s + v, 0);
-  if (revenueShareSum <= 0) {
-    revenueForShare = [...cogsRawByCompany.entries()].filter(([, v]) => v > 0);
-    revenueShareSum = revenueForShare.reduce((s, [, v]) => s + v, 0);
-  }
+  const revenueShareSum = revenueForShare.reduce((s, [, v]) => s + v, 0);
 
   for (const exp of input.expenses) {
     const mode = exp.mode ?? "SHARE";
@@ -385,7 +378,6 @@ export function computeQuoteCalculation(input: {
     (v) =>
       (effectiveRevenue.get(v) ?? 0) > 0.0001 ||
       (expenseByCompany.get(v) ?? 0) > 0.0001 ||
-      (cogsRawByCompany.get(v) ?? 0) > 0.0001 ||
       (autoRevenue.get(v) ?? 0) > 0.0001 ||
       (input.customShares ?? []).some((s) => s.company === v),
   );
@@ -404,7 +396,7 @@ export function computeQuoteCalculation(input: {
   const breakdown: CompanyBreakdown[] = ordered.map((company) => {
     const meta = companyMeta(company);
     const revenue = effectiveRevenue.get(company) ?? 0;
-    const cogs = cogsRawByCompany.get(company) ?? 0;
+    const cogs = 0;
     const expenses = expenseByCompany.get(company) ?? 0;
     const freelanceCost = freelanceByCompany.get(company) ?? 0;
     const autoRev = autoRevenue.get(company) ?? 0;
@@ -425,13 +417,13 @@ export function computeQuoteCalculation(input: {
       cogs: Math.round(cogs),
       expenses: Math.round(expenses),
       freelanceCost: Math.round(freelanceCost),
-      // Закуп уже вычтен из выручки (маржа). Не минусуем повторно.
       net: Math.round(revenue - expenses),
     };
   });
 
-  const netTotal = breakdown.reduce((s, b) => s + b.net, 0);
+  const companyNet = breakdown.reduce((s, b) => s + b.net, 0);
   const marginTotal = breakdown.reduce((s, b) => s + b.revenue, 0);
+  const roundedRemainder = Math.round(subRemainder);
 
   return {
     subtotal: Math.round(subtotal),
@@ -440,16 +432,20 @@ export function computeQuoteCalculation(input: {
     cogsTotal: Math.round(cogsTotal),
     marginTotal: Math.round(marginTotal),
     expensesTotal: Math.round(expensesTotal),
-    netTotal,
+    // Доход фирм уже без доли Суб. Разница Суб. входит один раз.
+    netTotal: companyNet + roundedRemainder,
     sharesCustom,
     companiesPresent,
     unassignedRevenue: Math.round(unassignedRevenue),
+    subIncomeTotal: Math.round(subIncomeTotal),
+    subExpenseTotal: Math.round(subExpenseTotal),
+    subRemainder: roundedRemainder,
     breakdown,
     autoShares,
   };
 }
 
-/** Перенести закуп из базового расчёта в строки после ЗП/агентских. */
+/** Закуп фирм больше не считается: после ЗП/агентских колонка остаётся нулевой. */
 export function attachCogsToBreakdown<
   T extends { company: CatalogOwnerValue },
 >(rows: T[], calc: QuoteCalculationResult): Array<T & { cogs: number }> {

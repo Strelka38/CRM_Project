@@ -12,7 +12,7 @@ import {
   computeQuoteCalculation,
 } from "@/lib/quote-calculation";
 
-/** Те же связи, что у калькуляции: закуп каталога, зоны, ставки смен. */
+/** Те же связи, что у калькуляции: зоны, ставки смен, Суб. и выплаты подрядчикам. */
 export const quoteSettlementInclude = {
   owner: {
     select: {

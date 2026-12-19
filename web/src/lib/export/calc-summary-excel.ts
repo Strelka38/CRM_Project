@@ -112,7 +112,7 @@ function layoutForEvent(
         .filter((item) => (item.amount ?? 0) !== 0)
         .map((item) => ({ ...item, col: col++ }))
     : [];
-  const cogs = row.split && (row.cogs ?? 0) !== 0 ? col++ : null;
+  const cogs = (row.cogs ?? 0) !== 0 ? col++ : null;
   const expenses =
     !row.split && (row.expenses ?? 0) !== 0 ? col++ : null;
   const agency: EventLayout["agency"] = [];
@@ -201,7 +201,7 @@ function writeSheet(wb: ExcelJS.Workbook, model: SummarySheetModel) {
     if (layout.cogs != null) {
       widen(layout.cogs, 14);
       paint(ws.getCell(excelRow, layout.cogs), {
-        value: "Закуп",
+        value: "Субподряд",
         bold: true,
         wrap: true,
       });

@@ -9,12 +9,12 @@ import {
   buildLaborAndMontageBreakdown,
 } from "@/lib/calc-labor";
 import { buildCalcLines, defaultLineOverride, ownersOnBudgetLine } from "@/lib/calc-lines";
-import { resolveLineEconomics } from "@/lib/calc-line-cost";
+import { lineDisplayIncome, splitLineRecipients } from "@/lib/calc-line-split";
 import {
   assertKnownSubcontractors,
+  lineSubExpense,
   parseSubAllocations,
   previouslyAssignedOnBlock,
-  resolveLineCostWithSub,
 } from "@/lib/calc-subcontract";
 import { calculationSheetBlock, blocksInActiveZones } from "@/lib/quote-calc";
 import { blockItemKind } from "@/lib/quote-defaults";
@@ -49,6 +49,7 @@ const lineOverrideSchema = z.object({
   ownersCustom: z.boolean(),
   owners: z.array(companyEnum),
   amounts: amountsZod,
+  amountSub: z.number().min(0).optional(),
   costOverride: z.number().min(0).nullable().optional(),
   toSub: z.boolean().optional(),
   subAllocations: z
@@ -254,23 +255,27 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
       const owners = effective.ownersCustom
         ? effective.owners
         : catalogOwners;
-      const regular = resolveLineEconomics({
-        clientTotal: lineTotal,
-        qty: block.qty,
-        itemKind: block.itemKind,
-        name: block.name || block.title || kitName,
-        catalogUnitCost: line.unitCost,
-        costOverride: effective.costOverride,
+      const toSub = Boolean(stored?.toSub ?? effective.toSub);
+      const amountSub = Math.max(0, Number(effective.amountSub) || 0);
+      const split = splitLineRecipients({
+        lineTotal,
+        mode: effective.mode === "AMOUNT" ? "AMOUNT" : "SHARE",
+        owners,
+        amounts: effective.amounts,
+        toSub,
+        amountSub,
       });
-      const eco = resolveLineCostWithSub({
-        clientTotal: lineTotal,
-        qty: block.qty,
-        itemKind: block.itemKind,
-        name: block.name || block.title || kitName,
-        catalogUnitCost: line.unitCost,
-        costOverride: effective.costOverride,
-        toSub: stored?.toSub ?? effective.toSub,
+      const subExpense = lineSubExpense({
+        toSub,
         allocations: effective.subAllocations,
+      });
+      const income = lineDisplayIncome({
+        lineTotal,
+        mode: effective.mode === "AMOUNT" ? "AMOUNT" : "SHARE",
+        owners,
+        amounts: effective.amounts,
+        toSub,
+        amountSub,
       });
 
       return {
@@ -279,14 +284,16 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
         type: block.type,
         itemKind: block.itemKind ?? null,
         lineTotal,
-        clientTotal: Math.round(eco.client),
-        costTotal: Math.round(eco.cost),
-        margin: Math.round(eco.margin),
-        costSource: eco.costSource,
+        clientTotal: lineTotal,
+        costTotal: Math.round(subExpense),
+        margin: Math.round(income),
+        costSource: "none",
         costOverride:
           stored?.costOverride == null ? null : Number(stored.costOverride),
-        regularCostTotal: Math.round(regular.cost),
-        toSub: Boolean(stored?.toSub),
+        regularCostTotal: 0,
+        toSub,
+        amountSub,
+        subIncome: Math.round(split.sub),
         subAllocations: (effective.subAllocations ?? []).map((row) => ({
           subcontractorId: row.subcontractorId,
           amount: Math.max(0, Number(row.amount) || 0),
@@ -312,6 +319,8 @@ function serialize(quote: NonNullable<Awaited<ReturnType<typeof loadQuote>>>) {
     costOverride: number | null;
     regularCostTotal: number;
     toSub: boolean;
+    amountSub: number;
+    subIncome: number;
     subAllocations: Array<{ subcontractorId: string; amount: number }>;
     catalogOwners: CatalogOwnerValue[];
     owners: CatalogOwnerValue[];
@@ -731,6 +740,7 @@ export async function PATCH(
           amountShowMaster: o.amountShowMaster,
           amountDiakom: o.amountDiakom,
           amountNeEvent: o.amountNeEvent,
+          amountSub: o.amountSub,
           costOverride: o.costOverride,
           toSub: o.toSub,
         }));
@@ -745,8 +755,9 @@ export async function PATCH(
             amountShowMaster: o.amounts.SHOW_MASTER,
             amountDiakom: o.amounts.DIAKOM,
             amountNeEvent: o.amounts.NE_EVENT,
-            costOverride:
-              o.costOverride == null ? null : Math.max(0, o.costOverride),
+            amountSub: Math.max(0, Number(o.amountSub ?? stored?.amountSub) || 0),
+            // Старый закуп не переписываем: поле больше не участвует в расчёте.
+            costOverride: stored?.costOverride ?? null,
             toSub: o.toSub ?? stored?.toSub ?? false,
           };
         });

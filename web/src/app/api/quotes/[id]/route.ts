@@ -429,7 +429,7 @@ export async function PATCH(
         await tx.quoteShare.deleteMany({ where: { quoteId: id } });
       }
 
-      // id строк сохраняем: калькуляция держит владельцев и закуп по blockId.
+      // id строк сохраняем: калькуляция держит владельцев и Суб. по blockId.
       // Новые id на каждом автосохранении отвязывали эти правки.
       let keepBlockIds: string[] = [];
       if (zones || blocks) {

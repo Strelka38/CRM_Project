@@ -252,7 +252,7 @@ export async function GET(req: NextRequest) {
         zones: q.zones,
       });
 
-      cashRevenueTotal += companyCalc.marginTotal;
+      cashRevenueTotal += companyCalc.marginTotal + companyCalc.subRemainder;
       cashExpensesTotal += companyCalc.expensesTotal;
       unassignedCashTotal += companyCalc.unassignedRevenue;
 
@@ -309,7 +309,7 @@ export async function GET(req: NextRequest) {
         revenue: totals.payable,
         laborCost,
         profit: totals.payable - laborCost,
-        cashRevenue: companyCalc.marginTotal,
+        cashRevenue: companyCalc.marginTotal + companyCalc.subRemainder,
         cashExpenses: companyCalc.expensesTotal,
         cashUnassigned: companyCalc.unassignedRevenue,
         byCompany,

@@ -19,8 +19,11 @@ export const CALC_LINE_CSV_HEADERS = [
   "Цена",
   "Режим дня",
   "Коэф",
-  "Клиенту",
-  "Закуп",
+  "Сумма",
+  "Доход",
+  "Суб.",
+  "Сумма Суб.",
+  "Субподряд",
   "Владельцы",
   "Режим",
   ...CATALOG_OWNERS.map((o) => o.short),
@@ -61,8 +64,10 @@ export type CalcLineCsvSource = {
   dayMode?: string | null;
   dayCoef?: number | null;
   lineTotal: number;
-  costOverride: number | null;
-  costTotal: number;
+  income: number;
+  toSub: boolean;
+  amountSub: number;
+  subExpense: number;
   owners: CatalogOwnerValue[];
   mode: "SHARE" | "AMOUNT";
   amounts: LineAmountSplit;
@@ -70,8 +75,10 @@ export type CalcLineCsvSource = {
 
 export type CalcLineCsvRow = {
   blockId: string;
-  costOverride: number | null;
-  hasCost: boolean;
+  hasSub: boolean;
+  toSub: boolean;
+  hasAmountSub: boolean;
+  amountSub: number;
   owners: CatalogOwnerValue[];
   hasOwners: boolean;
   mode: "SHARE" | "AMOUNT" | null;
@@ -111,7 +118,6 @@ function parseMode(raw: string): "SHARE" | "AMOUNT" | null {
 }
 
 export function calcLineToCsvCells(row: CalcLineCsvSource): string[] {
-  const cost = row.costOverride != null ? row.costOverride : row.costTotal;
   return [
     row.id,
     row.zoneName ?? "",
@@ -122,7 +128,10 @@ export function calcLineToCsvCells(row: CalcLineCsvSource): string[] {
     dayModeLabel(row.dayMode),
     row.dayCoef == null ? "" : String(row.dayCoef),
     String(Math.round(row.lineTotal)),
-    String(Math.round(cost)),
+    String(Math.round(row.income)),
+    row.toSub ? "да" : "",
+    String(Math.round(row.amountSub || 0)),
+    String(Math.round(row.subExpense || 0)),
     formatOwnersCsv(row.owners),
     modeLabel(row.mode),
     ...CATALOG_OWNERS.map((o) =>
@@ -170,7 +179,10 @@ export function parseCalcLineCsv(text: string): {
       errors.push(`Строка ${i + 2}: пустой ID`);
       return;
     }
-    const costRaw = csvCell(map, row, "Закуп", "cost", "costOverride");
+    const hasSubColumn =
+      map.has("суб.") || map.has("суб") || map.has("tosub");
+    const subRaw = csvCell(map, row, "Суб.", "Суб", "toSub");
+    const amountSubRaw = csvCell(map, row, "Сумма Суб.", "amountSub");
     const ownersRaw = csvCell(map, row, "Владельцы", "owners");
     const mode = parseMode(csvCell(map, row, "Режим", "mode"));
     const amounts = emptyOwnerAmounts();
@@ -182,10 +194,13 @@ export function parseCalcLineCsv(text: string): {
         amounts[o.value] = Math.max(0, n);
       }
     }
+    const subToken = subRaw.trim().toLowerCase();
     rows.push({
       blockId,
-      hasCost: costRaw.trim() !== "",
-      costOverride: csvNum(costRaw),
+      hasSub: hasSubColumn,
+      toSub: ["да", "1", "true", "суб", "sub"].includes(subToken),
+      hasAmountSub: amountSubRaw.trim() !== "",
+      amountSub: Math.max(0, csvNum(amountSubRaw) ?? 0),
       hasOwners: ownersRaw.trim() !== "",
       owners: parseOwnersCsv(ownersRaw),
       mode,
@@ -267,7 +282,7 @@ export const CALC_STATS_CSV_HEADERS = [
   "Должность / статья",
   "Фирма",
   "База / выручка",
-  "Премия / закуп",
+  "Премия / субподряд",
   "Монтажные",
   "Итого",
 ] as const;

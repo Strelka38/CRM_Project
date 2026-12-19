@@ -171,6 +171,8 @@ export type SummaryEvent = {
   agencyCost: Record<CatalogOwnerValue, number>;
   extra: Record<CatalogOwnerValue, number>;
   cogs: Record<CatalogOwnerValue, number>;
+  /** Фактический субподряд мероприятия, не разносится по фирмам. */
+  subExpense: number;
   people: SummaryPerson[];
   expenseItems?: SummaryExpenseItem[];
 };
@@ -191,6 +193,8 @@ export type CalcListRowForSummary = {
     agency?: number;
     agencyCost?: number;
   }>;
+  cogsTotal?: number;
+  subExpenseTotal?: number;
   extraByCompany?: Partial<Record<CatalogOwnerValue, number>>;
   people?: SummaryPerson[];
   expenseItems?: SummaryExpenseItem[];
@@ -252,6 +256,7 @@ export function summaryEventFromCalcRow(row: CalcListRowForSummary): SummaryEven
     agencyCost,
     extra,
     cogs,
+    subExpense: Math.round(row.subExpenseTotal ?? row.cogsTotal ?? 0),
     people: row.people ?? [],
     expenseItems: row.expenseItems ?? [],
   };
@@ -297,7 +302,7 @@ export type SummarySheetModel = {
 /**
  * Колонка своей фирмы — нетто калькуляции.
  * Если строка уже принесла `net`, берём его (маржа − расходы − ЗП − монтаж − агентские этой фирмы).
- * Иначе: (выручка − агентские менеджера) − сотрудники этой фирмы − доп. расходы и закуп.
+ * Иначе: (выручка − агентские менеджера) − сотрудники этой фирмы − доп. расходы.
  * Агентские чужих фирм остаются в своих колонках и второй раз не вычитаются.
  * Колонки остальных фирм — только выручка.
  */
@@ -312,7 +317,7 @@ function homeCompanyNetto(
     (sum, person) => sum + Math.round(person.amounts[company] ?? 0),
     0,
   );
-  const expenses = Math.round((ev.extra[company] ?? 0) + (ev.cogs[company] ?? 0));
+  const expenses = Math.round(ev.extra[company] ?? 0);
   return Math.round(revenue - (ev.agencyCost[company] ?? 0)) - staff - expenses;
 }
 
@@ -406,8 +411,8 @@ export function buildSummarySheet(
       }))
       .filter((item) => item.amount !== 0);
     const split = named.length > 0;
-    const cogs = Math.round(ev.cogs[company] ?? 0);
-    const expenses = split ? 0 : Math.round((ev.extra[company] ?? 0) + cogs);
+    const cogs = Math.round(ev.subExpense ?? 0);
+    const expenses = split ? 0 : Math.round(ev.extra[company] ?? 0);
     totals.expenses += expenses;
     const agency = emptyCompanyAmounts();
     for (const c of CATALOG_OWNERS) {

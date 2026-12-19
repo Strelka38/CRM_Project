@@ -26,11 +26,11 @@ import {
 import { blocksInActiveZones, calculationSheetBlock } from "@/lib/quote-calc";
 import { blockItemKind } from "@/lib/quote-defaults";
 import { zoneDurationDays } from "@/lib/quote-assignment-days";
-import { amountsFromOverride } from "@/lib/quote-calculation";
+import { lineDisplayIncome } from "@/lib/calc-line-split";
+import { amountSubFromOverride, amountsFromOverride } from "@/lib/quote-calculation";
 import {
-  csvLinePurchase,
   groupAllocationsByBlock,
-  nextCostOverrideAfterCsvImport,
+  lineSubExpense,
 } from "@/lib/calc-subcontract";
 import { assertCalculationInScope } from "@/lib/finance-grant";
 import { withQuoteSchema } from "@/lib/ensure-schema";
@@ -190,15 +190,13 @@ export async function GET(
               ownersCustom: stored.ownersCustom,
               owners: stored.owners as CatalogOwnerValue[],
               amounts: amountsFromOverride(stored),
-              costOverride:
-                stored.costOverride == null ? null : Number(stored.costOverride),
+              amountSub: amountSubFromOverride(stored),
+              toSub: Boolean(stored.toSub),
             }
           : defaultLineOverride(catalogOwners, lineTotal);
-        const purchase = csvLinePurchase({
-          costOverride: effective.costOverride ?? null,
-          toSub: stored?.toSub,
-          allocations: allocByBlock.get(b.id),
-        });
+        const owners = effective.ownersCustom ? effective.owners : catalogOwners;
+        const toSub = Boolean(effective.toSub);
+        const amountSub = Math.max(0, Number(effective.amountSub) || 0);
         return {
           id: b.id,
           zoneName: zone?.name ?? "",
@@ -209,9 +207,21 @@ export async function GET(
           dayMode: b.dayMode,
           dayCoef: c.dayCoef,
           lineTotal,
-          costOverride: purchase.costOverride,
-          costTotal: purchase.costTotal,
-          owners: effective.ownersCustom ? effective.owners : catalogOwners,
+          income: lineDisplayIncome({
+            lineTotal,
+            mode: effective.mode === "AMOUNT" ? "AMOUNT" : "SHARE",
+            owners,
+            amounts: effective.amounts,
+            toSub,
+            amountSub,
+          }),
+          toSub,
+          amountSub,
+          subExpense: lineSubExpense({
+            toSub,
+            allocations: allocByBlock.get(b.id),
+          }),
+          owners,
           mode: effective.mode,
           amounts: effective.amounts,
         };
@@ -301,6 +311,12 @@ export async function POST(
         });
         updated += 1;
       }
+      if (updated > 0) {
+        await prisma.quote.update({
+          where: { id },
+          data: { calculationRevision: { increment: 1 } },
+        });
+      }
       return NextResponse.json({
         updated,
         skipped,
@@ -325,6 +341,7 @@ export async function POST(
         ownersCustom: boolean;
         owners: CatalogOwnerValue[];
         amounts: ReturnType<typeof amountsFromOverride>;
+        amountSub: number;
         costOverride: number | null;
         toSub: boolean;
       }
@@ -337,6 +354,7 @@ export async function POST(
           ownersCustom: o.ownersCustom,
           owners: o.owners as CatalogOwnerValue[],
           amounts: amountsFromOverride(o),
+          amountSub: amountSubFromOverride(o),
           costOverride:
             o.costOverride == null ? null : Number(o.costOverride),
           toSub: Boolean(o.toSub),
@@ -381,16 +399,13 @@ export async function POST(
             ownersCustom: d.ownersCustom,
             owners: d.owners,
             amounts: d.amounts,
+            amountSub: d.amountSub ?? 0,
             costOverride: d.costOverride ?? null,
             toSub: false,
           };
         })();
-      base.costOverride = nextCostOverrideAfterCsvImport({
-        toSub: base.toSub,
-        hasCost: row.hasCost,
-        imported: row.costOverride,
-        stored: base.costOverride,
-      });
+      if (row.hasSub) base.toSub = row.toSub;
+      if (row.hasAmountSub) base.amountSub = row.amountSub;
       if (row.hasOwners) {
         base.owners = row.owners;
         base.ownersCustom = true;
@@ -406,6 +421,10 @@ export async function POST(
     }
 
     await prisma.$transaction(async (tx) => {
+      await tx.quote.update({
+        where: { id },
+        data: { calculationRevision: { increment: 1 } },
+      });
       await tx.quoteCalcLineOverride.deleteMany({ where: { quoteId: id } });
       const valid = [...nextByBlock.values()].filter(
         (o) =>
@@ -423,6 +442,7 @@ export async function POST(
             amountShowMaster: o.amounts.SHOW_MASTER,
             amountDiakom: o.amounts.DIAKOM,
             amountNeEvent: o.amounts.NE_EVENT,
+            amountSub: Math.max(0, Number(o.amountSub) || 0),
             costOverride:
               o.costOverride == null ? null : Math.max(0, o.costOverride),
             toSub: o.toSub,

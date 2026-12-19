@@ -20,6 +20,8 @@ export type CalcExportPayload = {
   payable: number;
   cogsTotal: number;
   marginTotal: number;
+  subIncomeTotal?: number;
+  subRemainder?: number;
   extraTotal: number;
   freelanceTotal: number;
   laborTotal: number;
@@ -29,8 +31,8 @@ export type CalcExportPayload = {
   lines: Array<{
     name: string;
     client: number;
-    cost: number;
-    margin: number;
+    income: number;
+    subExpense: number;
     owners: string;
   }>;
   autoExpenses: Array<{ name: string; amount: number }>;
@@ -70,8 +72,10 @@ export async function exportCalculationExcel(data: CalcExportPayload) {
     ["Заказчик", data.client || "—"],
     ["Менеджер", data.ownerName],
     ["Сумма КП (клиент)", data.payable],
-    ["Закуп", data.cogsTotal],
-    ["Выручка (маржа)", data.marginTotal],
+    ["Субподряд", data.cogsTotal],
+    ["Доход", data.marginTotal],
+    ["Доход Суб.", data.subIncomeTotal ?? 0],
+    ["Разница Суб.", data.subRemainder ?? 0],
     ["Доп. расходы", data.extraTotal],
     ["Фриланс", data.freelanceTotal],
     ["ЗП штат", data.laborTotal],
@@ -88,13 +92,13 @@ export async function exportCalculationExcel(data: CalcExportPayload) {
   const pos = wb.addWorksheet("Позиции");
   pos.columns = [
     { header: "Позиция", width: 40 },
-    { header: "Клиенту", width: 14 },
-    { header: "Закуп", width: 14 },
-    { header: "Маржа", width: 14 },
+    { header: "Сумма", width: 14 },
+    { header: "Доход", width: 14 },
+    { header: "Субподряд", width: 14 },
     { header: "Владельцы", width: 16 },
   ];
   for (const l of data.lines) {
-    pos.addRow([l.name, l.client, l.cost, l.margin, l.owners]);
+    pos.addRow([l.name, l.client, l.income, l.subExpense, l.owners]);
   }
 
   const exp = wb.addWorksheet("Расходы");
@@ -126,8 +130,8 @@ export async function exportCalculationExcel(data: CalcExportPayload) {
   const firms = wb.addWorksheet("По фирмам");
   firms.columns = [
     { header: "Фирма", width: 16 },
-    { header: "Маржа", width: 12 },
-    { header: "Закуп", width: 12 },
+    { header: "Доход", width: 12 },
+    { header: "Субподряд", width: 12 },
     { header: "Расходы", width: 12 },
     { header: "ЗП", width: 12 },
     { header: "Монтаж", width: 12 },

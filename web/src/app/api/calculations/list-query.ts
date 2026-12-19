@@ -120,6 +120,7 @@ export const calculationListSelect = {
       amountShowMaster: true,
       amountDiakom: true,
       amountNeEvent: true,
+      amountSub: true,
       costOverride: true,
       toSub: true,
     },

@@ -202,7 +202,7 @@ export async function POST(
         return { kind: "missing" as const };
       }
 
-      // id строк сохраняем: калькуляция держит закуп и владельцев по blockId.
+      // id строк сохраняем: калькуляция держит владельцев и Суб. по blockId.
       // Сами overrides калькуляции не трогаем.
       let keepBlockIds: string[] = [];
       if (patch.blocks.length > 0) {

@@ -12,7 +12,7 @@ import {
 } from "./quote-assignment-slots";
 import { computeQuoteCalculation } from "./quote-calculation";
 
-// Выключенная зона не входит в итоги калькуляции: ни клиент, ни закуп,
+// Выключенная зона не входит в итоги калькуляции: ни клиент, ни субподряд,
 // ни бюджет монтажа/смен, ни слоты только этой зоны, ни фриланс с них.
 const zones = [
   { id: "hall", name: "Зал", active: true },
@@ -217,15 +217,14 @@ const calc = computeQuoteCalculation({
 });
 
 assert.equal(calc.payable, 12500);
-assert.equal(calc.cogsTotal, 2000);
-assert.equal(calc.marginTotal, 10500);
+assert.equal(calc.cogsTotal, 0);
+assert.equal(calc.marginTotal, 12500);
 assert.equal(calc.expensesTotal, 400);
 const shm = calc.breakdown.find((b) => b.company === "SHOW_MASTER");
 const ne = calc.breakdown.find((b) => b.company === "NE_EVENT");
 const dk = calc.breakdown.find((b) => b.company === "DIAKOM");
-assert.equal(shm?.revenue, 4500);
-assert.equal(shm?.cogs, 2000);
-assert.notEqual(shm?.revenue, 6500);
+assert.equal(shm?.revenue, 6500);
+assert.equal(shm?.cogs, 0);
 assert.equal(ne?.revenue, 6000);
 assert.equal(dk, undefined);
 

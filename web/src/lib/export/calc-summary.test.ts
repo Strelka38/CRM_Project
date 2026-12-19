@@ -155,11 +155,13 @@ const events: SummaryEvent[] = [
         cogs: 5000,
         agency: 2040,
         agencyCost: 2040,
-        // 85000 − 400 доп. − 11500 сотрудники − 2040 агентские. Закуп 5000 не вычитаем второй раз.
+        // 85000 − 400 доп. − 11500 сотрудники − 2040 агентские. Субподряд в расходы фирм не входит.
         net: 71060,
       },
     ],
     extraByCompany: { NE_EVENT: 400, SHOW_MASTER: 0, DIAKOM: 0 },
+    cogsTotal: 15000,
+    subExpenseTotal: 15000,
     people,
   }),
   summaryEventFromCalcRow({
@@ -192,7 +194,8 @@ assert.equal(ne.rows[0].title, "№138 Елочка");
 assert.equal(ne.rows[0].firmRevenue.NE_EVENT, 71060);
 assert.equal(ne.rows[0].firmRevenue.DIAKOM, 80000);
 assert.equal(ne.rows[0].firmRevenue.SHOW_MASTER, 120000);
-assert.equal(ne.rows[0].expenses, 5400);
+assert.equal(ne.rows[0].expenses, 400);
+assert.equal(ne.rows[0].cogs, 15000);
 assert.equal(ne.rows[0].agency.NE_EVENT, 2040);
 assert.ok(ne.personColumns.some((p) => p.key === "st:u1"));
 assert.ok(!ne.personColumns.some((p) => p.key === "fl:сидоров"));
@@ -224,18 +227,20 @@ async function main() {
   assert.equal(neSheet.getCell("E2").value, "ДК");
   assert.equal(neSheet.getCell("F2").value, "ШМ");
   assert.equal(neSheet.getCell("G2").value, "Иванов");
-  assert.equal(neSheet.getCell("H2").value, "Расходы");
-  assert.equal(neSheet.getCell("I2").value, "Агентские НЕЕ");
+  assert.equal(neSheet.getCell("H2").value, "Субподряд");
+  assert.equal(neSheet.getCell("I2").value, "Расходы");
+  assert.equal(neSheet.getCell("J2").value, "Агентские НЕЕ");
   assert.equal(neSheet.getCell("A3").value, "№138 Елочка");
   assert.equal(neSheet.getCell("C3").value, "Стрельченко");
   assert.equal(neSheet.getCell("D3").value, 71060);
   assert.equal(neSheet.getCell("E3").value, 80000);
   assert.equal(neSheet.getCell("F3").value, 120000);
   assert.equal(neSheet.getCell("G3").value, 11500);
-  assert.equal(neSheet.getCell("H3").value, 5400);
-  assert.equal(neSheet.getCell("I3").value, 2040);
-  assert.equal(neSheet.getCell("J3").value, 1500);
-  assert.equal(neSheet.getCell("K3").value, 2000);
+  assert.equal(neSheet.getCell("H3").value, 15000);
+  assert.equal(neSheet.getCell("I3").value, 400);
+  assert.equal(neSheet.getCell("J3").value, 2040);
+  assert.equal(neSheet.getCell("K3").value, 1500);
+  assert.equal(neSheet.getCell("L3").value, 2000);
   assert.equal(neSheet.getCell("A4").value, null);
   assert.equal(neSheet.getCell("A5").value, "Название мероприятия (аренда)");
   // Форум: нулевые ДК/ШМ/расходы/агентские ДК·ШМ выкинуты, NE и агентские НЕЕ сдвинуты влево.
@@ -259,7 +264,8 @@ async function main() {
   assert.equal(shmSheet.getCell("E2").value, "ДК");
   assert.equal(shmSheet.getCell("F2").value, "ШМ");
   assert.equal(shmSheet.getCell("G2").value, "Сидоров");
-  assert.equal(shmSheet.getCell("H2").value, "Расходы");
+  assert.equal(shmSheet.getCell("H2").value, "Субподряд");
+  assert.equal(shmSheet.getCell("H3").value, 15000);
   assert.equal(shmSheet.getCell("F3").value, 106000);
   assert.equal(shmSheet.getCell("D3").value, 85000);
   assert.equal(shmSheet.getCell("G3").value, 12000);

@@ -1,8 +1,3 @@
-import {
-  resolveLineEconomics,
-  type LineEconomics,
-} from "@/lib/calc-line-cost";
-
 export type SubAllocation = {
   subcontractorId: string;
   amount: number;
@@ -219,31 +214,13 @@ export function assertKnownSubcontractors(
   return null;
 }
 
-/**
- * Закуп строки: при Суб. и непустом распределении — сумма расхода,
- * иначе обычный закуп (override / каталог / passthrough).
- */
-export function resolveLineCostWithSub(input: {
-  clientTotal: number;
-  qty?: number | null;
-  itemKind?: string | null;
-  name?: string | null;
-  catalogUnitCost?: number | null;
-  costOverride?: number | null;
+/** Фактический расход строки: только назначенные выплаты подрядчикам. */
+export function lineSubExpense(input: {
   toSub?: boolean | null;
   allocations?: ReadonlyArray<SubAllocation> | null;
-}): LineEconomics {
-  const base = resolveLineEconomics(input);
-  if (!input.toSub || !hasAssignedAllocations(input.allocations)) {
-    return base;
-  }
-  const cost = assignedAllocationSum(input.allocations);
-  return {
-    client: base.client,
-    cost,
-    margin: Math.max(0, base.client - cost),
-    costSource: "override",
-  };
+}): number {
+  if (!input.toSub) return 0;
+  return assignedAllocationSum(input.allocations);
 }
 
 export function groupAllocationsByBlock(
@@ -265,29 +242,11 @@ export function groupAllocationsByBlock(
   return map;
 }
 
-/** CSV «Закуп»: при назначенном Суб. — фактический расход, иначе прежний override. */
-export function csvLinePurchase(input: {
-  costOverride: number | null;
-  toSub?: boolean | null;
-  allocations?: ReadonlyArray<SubAllocation> | null;
-}): { costOverride: number | null; costTotal: number } {
-  if (input.toSub && hasAssignedAllocations(input.allocations)) {
-    const cost = assignedAllocationSum(input.allocations);
-    return { costOverride: cost, costTotal: cost };
-  }
-  return { costOverride: input.costOverride, costTotal: 0 };
-}
-
-/** Импорт своего CSV не пишет расход Суб. обратно в исходный закуп строки. */
+/** CSV больше не пишет закуп: колонка устарела, хранимое значение не трогаем. */
 export function nextCostOverrideAfterCsvImport(input: {
-  toSub?: boolean | null;
-  hasCost: boolean;
-  imported: number | null;
   stored: number | null;
 }): number | null {
-  if (input.toSub) return input.stored;
-  if (!input.hasCost) return input.stored;
-  return input.imported == null ? null : Math.max(0, input.imported);
+  return input.stored;
 }
 
 export function totalsBySubcontractor(
