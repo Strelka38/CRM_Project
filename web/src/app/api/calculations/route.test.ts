@@ -102,6 +102,7 @@ const listIncludeBefore = {
     },
   },
   calcLineOverrides: true,
+  calcLineSubAllocations: true,
   assignments: {
     include: {
       specialty: { select: { id: true, name: true } },
@@ -678,6 +679,12 @@ test("projected select matches the full quote on synthetic rows", () => {
   );
   const fullRow = mapCalculationListQuote(full as unknown as CalculationListQuote);
   const narrowRow = mapCalculationListQuote(narrow as CalculationListQuote);
+  assert.equal(fullRow.subExpenseTotal, 5000);
+  assert.equal(fullRow.subIncomeTotal, 4500);
+  assert.equal(fullRow.subRemainder, -500);
+  assert.equal(narrowRow.subExpenseTotal, 5000);
+  assert.equal(narrowRow.subIncomeTotal, 4500);
+  assert.equal(narrowRow.subRemainder, -500);
   assert.deepEqual(narrowRow, fullRow);
   assert.deepEqual(
     calculationListTotals([narrowRow]),
@@ -1223,6 +1230,12 @@ async function compareSeed(
     mapCalculationListQuote(quote as unknown as CalculationListQuote),
   );
   const narrowRows = narrow.map((quote) => mapCalculationListQuote(quote));
+  assert.equal(fullRows[0].subExpenseTotal, 5000);
+  assert.equal(fullRows[0].subIncomeTotal, 4500);
+  assert.equal(fullRows[0].subRemainder, -500);
+  assert.equal(narrowRows[0].subExpenseTotal, 5000);
+  assert.equal(narrowRows[0].subIncomeTotal, 4500);
+  assert.equal(narrowRows[0].subRemainder, -500);
   assert.deepEqual(narrowRows, fullRows);
   assert.deepEqual(narrowRows.map((row) => row.proposalNumber), ["9102", "9101"]);
   assert.deepEqual(calculationListTotals(narrowRows), calculationListTotals(fullRows));
