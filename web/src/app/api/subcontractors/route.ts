@@ -1,24 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { normalizeSubcontractorName } from "@/lib/calc-subcontract";
+import {
+  normalizeSubcontractorName,
+  SUBCONTRACTOR_DIRECTORY_SELECT,
+  SUBCONTRACTOR_PICKER_SELECT,
+  subcontractorListSearchWhere,
+  toSubcontractorDirectoryRow,
+  toSubcontractorPickerRow,
+} from "@/lib/calc-subcontract";
 import { withQuoteSchema } from "@/lib/ensure-schema";
 import {
   requireSubcontractorDirectoryAccess,
-  requireSubcontractorPickerAccess,
+  resolveSubcontractorListAccess,
 } from "@/lib/session";
-
-const subcontractorSelect = {
-  id: true,
-  name: true,
-  contact: true,
-  phone: true,
-  comment: true,
-  active: true,
-  createdAt: true,
-  updatedAt: true,
-  _count: { select: { allocations: true } },
-} as const;
 
 async function findByName(name: string) {
   return prisma.subcontractor.findFirst({
@@ -29,36 +24,36 @@ async function findByName(name: string) {
 
 export async function GET(req: NextRequest) {
   try {
-    await requireSubcontractorPickerAccess();
+    const { directory } = await resolveSubcontractorListAccess();
     const q = req.nextUrl.searchParams.get("q")?.trim();
     const activeOnly = req.nextUrl.searchParams.get("active") !== "0";
+    const search = subcontractorListSearchWhere(q, directory);
+    if (!directory) {
+      const rows = await withQuoteSchema(() =>
+        prisma.subcontractor.findMany({
+          where: {
+            ...(activeOnly ? { active: true } : {}),
+            ...(search ?? {}),
+          },
+          orderBy: { name: "asc" },
+          select: SUBCONTRACTOR_PICKER_SELECT,
+          take: 500,
+        }),
+      );
+      return NextResponse.json(rows.map(toSubcontractorPickerRow));
+    }
     const rows = await withQuoteSchema(() =>
       prisma.subcontractor.findMany({
         where: {
           ...(activeOnly ? { active: true } : {}),
-          ...(q
-            ? {
-                OR: [
-                  { name: { contains: q, mode: "insensitive" } },
-                  { contact: { contains: q, mode: "insensitive" } },
-                  { phone: { contains: q, mode: "insensitive" } },
-                  { comment: { contains: q, mode: "insensitive" } },
-                ],
-              }
-            : {}),
+          ...(search ?? {}),
         },
         orderBy: { name: "asc" },
-        select: subcontractorSelect,
+        select: SUBCONTRACTOR_DIRECTORY_SELECT,
         take: 500,
       }),
     );
-    return NextResponse.json(
-      rows.map((row) => ({
-        ...row,
-        used: row._count.allocations > 0,
-        allocationCount: row._count.allocations,
-      })),
-    );
+    return NextResponse.json(rows.map(toSubcontractorDirectoryRow));
   } catch (e) {
     if (e instanceof Response) return e;
     console.error("GET /api/subcontractors", e);
@@ -100,16 +95,11 @@ export async function POST(req: NextRequest) {
         comment: body.comment?.trim() || "",
         active: body.active ?? true,
       },
-      select: subcontractorSelect,
+      select: SUBCONTRACTOR_DIRECTORY_SELECT,
     });
-    return NextResponse.json(
-      {
-        ...created,
-        used: created._count.allocations > 0,
-        allocationCount: created._count.allocations,
-      },
-      { status: 201 },
-    );
+    return NextResponse.json(toSubcontractorDirectoryRow(created), {
+      status: 201,
+    });
   } catch (e) {
     if (e instanceof Response) return e;
     if (e instanceof z.ZodError) {

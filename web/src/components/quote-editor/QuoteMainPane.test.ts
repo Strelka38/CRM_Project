@@ -20,7 +20,10 @@ assert.match(pane, /contactId: client\.contactId/);
 assert.match(pane, /venueId: venue\.id/);
 assert.match(pane, /initialName=\{meta\.client\}/);
 assert.match(pane, /initialName=\{meta\.place\}/);
-assert.match(pane, /isManager \? \(/);
+assert.match(pane, /isManager && canCreateClient/);
+assert.match(pane, /isManager && canCreateVenue/);
+assert.match(pane, /clientCreateOpen && canCreateClient/);
+assert.match(pane, /venueCreateOpen && canCreateVenue/);
 
 assert.match(modal, /\/api\/clients/);
 assert.match(modal, /\/api\/venues/);

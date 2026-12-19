@@ -3,6 +3,8 @@ import { QuoteEditor } from "@/components/QuoteEditor";
 import { auth } from "@/lib/auth";
 import { getRolePermissionOverrides } from "@/lib/role-permissions";
 import {
+  canCreateQuoteClient,
+  canCreateQuoteVenue,
   canEditBrief,
   canEditQuoteSchedule,
   canEditSpec,
@@ -41,6 +43,8 @@ export default async function QuotePage({
       canEditSchedule={canEditQuoteSchedule(role, overrides)}
       canViewQuote={canViewQuote(role, overrides)}
       canManageAttachments={canManageEventAttachments(role, overrides)}
+      canCreateClient={manager && canCreateQuoteClient(role, overrides)}
+      canCreateVenue={manager && canCreateQuoteVenue(role, overrides)}
       initialZone={zone || null}
       initialPane={tab || null}
       importUnmatched={

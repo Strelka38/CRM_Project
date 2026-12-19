@@ -11,6 +11,11 @@ import {
   previouslyAssignedOnBlock,
   resolveLineCostWithSub,
   csvLinePurchase,
+  SUBCONTRACTOR_DIRECTORY_SELECT,
+  SUBCONTRACTOR_PICKER_SELECT,
+  subcontractorListSearchWhere,
+  toSubcontractorDirectoryRow,
+  toSubcontractorPickerRow,
   totalsBySubcontractor,
 } from "./calc-subcontract";
 
@@ -299,3 +304,68 @@ assert.deepEqual(
     { subcontractorId: "b", amount: 400 },
   ],
 );
+
+assert.deepEqual(SUBCONTRACTOR_PICKER_SELECT, {
+  id: true,
+  name: true,
+  active: true,
+});
+assert.equal("contact" in SUBCONTRACTOR_PICKER_SELECT, false);
+assert.equal("phone" in SUBCONTRACTOR_PICKER_SELECT, false);
+assert.equal("comment" in SUBCONTRACTOR_PICKER_SELECT, false);
+assert.equal("_count" in SUBCONTRACTOR_PICKER_SELECT, false);
+assert.equal(SUBCONTRACTOR_DIRECTORY_SELECT.contact, true);
+assert.equal(SUBCONTRACTOR_DIRECTORY_SELECT.phone, true);
+assert.equal(SUBCONTRACTOR_DIRECTORY_SELECT.comment, true);
+assert.deepEqual(SUBCONTRACTOR_DIRECTORY_SELECT._count, {
+  select: { allocations: true },
+});
+
+assert.deepEqual(subcontractorListSearchWhere("иван", false), {
+  OR: [{ name: { contains: "иван", mode: "insensitive" } }],
+});
+assert.equal(
+  JSON.stringify(subcontractorListSearchWhere("иван", false)).includes("phone"),
+  false,
+);
+assert.equal(subcontractorListSearchWhere("  ", false), undefined);
+const directorySearch = subcontractorListSearchWhere("иван", true);
+assert.equal(directorySearch?.OR.length, 4);
+assert.equal(
+  directorySearch?.OR.some((clause) => "phone" in clause),
+  true,
+);
+
+assert.deepEqual(
+  toSubcontractorPickerRow({
+    id: "s1",
+    name: "Свет",
+    active: true,
+    contact: "Иван",
+    phone: "123",
+    comment: "секрет",
+  } as { id: string; name: string; active: boolean }),
+  { id: "s1", name: "Свет", active: true },
+);
+assert.equal(
+  "contact" in
+    toSubcontractorPickerRow({ id: "s1", name: "Свет", active: true }),
+  false,
+);
+
+const directoryRow = toSubcontractorDirectoryRow({
+  id: "s1",
+  name: "Свет",
+  contact: "Иван",
+  phone: "123",
+  comment: "ок",
+  active: true,
+  createdAt: new Date("2026-01-01"),
+  updatedAt: new Date("2026-01-02"),
+  _count: { allocations: 2 },
+});
+assert.equal(directoryRow.contact, "Иван");
+assert.equal(directoryRow.phone, "123");
+assert.equal(directoryRow.comment, "ок");
+assert.equal(directoryRow.allocationCount, 2);
+assert.equal(directoryRow.used, true);

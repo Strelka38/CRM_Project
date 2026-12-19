@@ -144,6 +144,28 @@ export function canAccessDatabase(
   return roleHasDatabaseAccess(role, overrides);
 }
 
+/** Создание заказчика из сметы: то же право, что POST /api/clients, плюс раздел клиентов. */
+export function canCreateQuoteClient(
+  role: string | null | undefined,
+  overrides?: RolePermissionOverrides,
+): boolean {
+  return (
+    canAccessDatabase(role, overrides) &&
+    roleHasPermission(role, "section.clients", overrides)
+  );
+}
+
+/** Создание площадки из сметы: то же право, что POST /api/venues, плюс раздел площадок. */
+export function canCreateQuoteVenue(
+  role: string | null | undefined,
+  overrides?: RolePermissionOverrides,
+): boolean {
+  return (
+    canAccessDatabase(role, overrides) &&
+    roleHasPermission(role, "section.venues", overrides)
+  );
+}
+
 /** Assign or demote managers and admins. */
 export function canAssignManagerRole(
   role: string | null | undefined,

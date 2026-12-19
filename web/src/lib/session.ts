@@ -169,6 +169,21 @@ export async function requireSubcontractorPickerAccess() {
   }
 }
 
+/** Список: полный справочник либо урезанный picker для калькуляций. */
+export async function resolveSubcontractorListAccess(): Promise<{
+  session: Awaited<ReturnType<typeof requireSession>>;
+  directory: boolean;
+}> {
+  try {
+    const session = await requireSubcontractorDirectoryAccess();
+    return { session, directory: true };
+  } catch (error) {
+    if (!(error instanceof Response) || error.status !== 403) throw error;
+    const { session } = await requireCalculationsAccess();
+    return { session, directory: false };
+  }
+}
+
 /** Database section APIs: manager or brigadier. */
 export async function requireDatabaseAccess() {
   const session = await requireSession();

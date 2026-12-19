@@ -19,6 +19,86 @@ export function normalizeSubcontractorName(name: string): string {
   return name.trim().replace(/\s+/g, " ");
 }
 
+export const SUBCONTRACTOR_PICKER_SELECT = {
+  id: true,
+  name: true,
+  active: true,
+} as const;
+
+export const SUBCONTRACTOR_DIRECTORY_SELECT = {
+  id: true,
+  name: true,
+  contact: true,
+  phone: true,
+  comment: true,
+  active: true,
+  createdAt: true,
+  updatedAt: true,
+  _count: { select: { allocations: true } },
+} as const;
+
+/** Поиск picker без справочника — только название, без контакта/телефона/комментария. */
+export function subcontractorListSearchWhere(
+  q: string | undefined,
+  directory: boolean,
+):
+  | {
+      OR: Array<
+        | { name: { contains: string; mode: "insensitive" } }
+        | { contact: { contains: string; mode: "insensitive" } }
+        | { phone: { contains: string; mode: "insensitive" } }
+        | { comment: { contains: string; mode: "insensitive" } }
+      >;
+    }
+  | undefined {
+  const query = q?.trim();
+  if (!query) return undefined;
+  if (!directory) {
+    return { OR: [{ name: { contains: query, mode: "insensitive" } }] };
+  }
+  return {
+    OR: [
+      { name: { contains: query, mode: "insensitive" } },
+      { contact: { contains: query, mode: "insensitive" } },
+      { phone: { contains: query, mode: "insensitive" } },
+      { comment: { contains: query, mode: "insensitive" } },
+    ],
+  };
+}
+
+export function toSubcontractorPickerRow(row: {
+  id: string;
+  name: string;
+  active: boolean;
+}): { id: string; name: string; active: boolean } {
+  return { id: row.id, name: row.name, active: row.active };
+}
+
+export function toSubcontractorDirectoryRow(row: {
+  id: string;
+  name: string;
+  contact: string;
+  phone: string;
+  comment: string;
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+  _count: { allocations: number };
+}) {
+  return {
+    id: row.id,
+    name: row.name,
+    contact: row.contact,
+    phone: row.phone,
+    comment: row.comment,
+    active: row.active,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    used: row._count.allocations > 0,
+    allocationCount: row._count.allocations,
+  };
+}
+
 export function allocationSum(
   allocations: ReadonlyArray<{ amount?: number | null }> | null | undefined,
 ): number {

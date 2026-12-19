@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef } from "react";
-import { useRouter } from "next/navigation";
 import { ExportQuoteModal } from "@/components/ExportQuoteModal";
 import { QuoteImportModal } from "@/components/QuoteImportModal";
 import type { ZoneTab } from "@/components/QuoteZoneTabs";
@@ -63,6 +62,8 @@ export function QuoteHeaderActions({
   onFromTemplate,
   onSave,
   onDelete,
+  onOpenCalculation,
+  openingCalculation = false,
 }: {
   quoteId: string;
   meta: QuoteMeta;
@@ -87,8 +88,9 @@ export function QuoteHeaderActions({
   onFromTemplate: () => void;
   onSave: () => void;
   onDelete: () => void;
+  onOpenCalculation: () => void;
+  openingCalculation?: boolean;
 }) {
-  const router = useRouter();
   const exportAnchorRef = useRef<HTMLDivElement>(null);
   const calculation = calculationLink(quoteId, meta.lifecycle);
 
@@ -157,12 +159,12 @@ export function QuoteHeaderActions({
       <span title={calculation.title} className="inline-flex">
         <button
           type="button"
-          disabled={!calculation.href}
+          disabled={!calculation.href || openingCalculation}
           title={calculation.title}
-          aria-disabled={!calculation.href}
+          aria-disabled={!calculation.href || openingCalculation}
           onClick={() => {
-            if (!calculation.href) return;
-            router.push(calculation.href);
+            if (!calculation.href || openingCalculation) return;
+            onOpenCalculation();
           }}
           className="h-8 min-h-8 shrink-0 rounded-[var(--radius-sm)] border border-[var(--line)] bg-[var(--panel)] px-2.5 text-xs font-medium whitespace-nowrap text-[var(--ink)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--panel-muted)] disabled:pointer-events-none disabled:opacity-50 sm:text-sm"
         >

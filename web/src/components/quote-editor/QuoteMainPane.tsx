@@ -37,6 +37,8 @@ export function QuoteMainPane({
   editSchedule,
   editBrief,
   canManageAttachments,
+  canCreateClient = false,
+  canCreateVenue = false,
   managers,
   managerCalendarOwners,
   visibleContacts,
@@ -49,6 +51,8 @@ export function QuoteMainPane({
   editSchedule: boolean;
   editBrief: boolean;
   canManageAttachments: boolean;
+  canCreateClient?: boolean;
+  canCreateVenue?: boolean;
   managers: ManagerOption[];
   managerCalendarOwners: CatalogOwnerValue[];
   visibleContacts: ClientContact[];
@@ -178,7 +182,7 @@ export function QuoteMainPane({
                   >
                     Сменить
                   </button>
-                ) : isManager ? (
+                ) : isManager && canCreateVenue ? (
                   <button
                     type="button"
                     className="text-caption text-[var(--accent)] hover:underline"
@@ -282,7 +286,7 @@ export function QuoteMainPane({
             <div className="col-span-2 text-caption text-[var(--muted)] sm:col-span-1">
               <span className="flex items-baseline justify-between gap-2">
                 Заказчик
-                {isManager ? (
+                {isManager && canCreateClient ? (
                   <button
                     type="button"
                     className="text-caption text-[var(--accent)] hover:underline"
@@ -442,7 +446,7 @@ export function QuoteMainPane({
           </label>
         </div>
       </div>
-      {clientCreateOpen ? (
+      {clientCreateOpen && canCreateClient ? (
         <QuoteClientCreateModal
           open
           initialName={meta.client}
@@ -457,7 +461,7 @@ export function QuoteMainPane({
           }}
         />
       ) : null}
-      {venueCreateOpen ? (
+      {venueCreateOpen && canCreateVenue ? (
         <QuoteVenueCreateModal
           open
           initialName={meta.place}

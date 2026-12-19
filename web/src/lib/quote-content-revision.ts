@@ -159,5 +159,27 @@ export function createSerialQueue() {
       );
       return run;
     },
+    idle(): Promise<void> {
+      return tail;
+    },
   };
+}
+
+export type QuoteLeaveSaveDecision = "stay" | "skip" | "save";
+
+/**
+ * Перед уходом со сметы: без правок не PATCH, конфликт или нет права —
+ * остаёмся. Историческая смета без площадки с тем же снимком тоже skip.
+ */
+export function quoteLeaveSaveDecision(input: {
+  canAutosave: boolean;
+  conflict: boolean;
+  savedSignature: string | null;
+  nextSignature: string;
+}): QuoteLeaveSaveDecision {
+  if (input.conflict) return "stay";
+  if (input.savedSignature === null) return "stay";
+  if (input.savedSignature === input.nextSignature) return "skip";
+  if (!input.canAutosave) return "stay";
+  return "save";
 }

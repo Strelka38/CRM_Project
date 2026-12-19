@@ -14,6 +14,7 @@ export function CalcSubcontractLines({
   lines,
   subcontractors,
   saving,
+  canAddToDirectory = false,
   onChangeAllocations,
   onAddSubcontractor,
   onSave,
@@ -21,6 +22,7 @@ export function CalcSubcontractLines({
   lines: LineRow[];
   subcontractors: SubcontractorOption[];
   saving: boolean;
+  canAddToDirectory?: boolean;
   onChangeAllocations: (
     id: string,
     allocations: NonNullable<LineRow["subAllocations"]>,
@@ -212,45 +214,51 @@ export function CalcSubcontractLines({
         ) : null}
 
         <div className="space-y-2 border-t border-[var(--line)] px-3 py-2.5">
-          <p className="text-caption text-[var(--muted)]">Добавить в базу</p>
-          <div className="grid gap-1 md:grid-cols-4">
-            <input
-              className="field py-1 text-sm"
-              placeholder="Название"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-            />
-            <input
-              className="field py-1 text-sm"
-              placeholder="Контакт"
-              value={newContact}
-              onChange={(e) => setNewContact(e.target.value)}
-            />
-            <input
-              className="field py-1 text-sm"
-              placeholder="Телефон"
-              value={newPhone}
-              onChange={(e) => setNewPhone(e.target.value)}
-            />
-            <input
-              className="field py-1 text-sm"
-              placeholder="Комментарий"
-              value={newComment}
-              onChange={(e) => setNewComment(e.target.value)}
-            />
-          </div>
-          {addError ? (
-            <p className="text-caption text-[var(--danger)]">{addError}</p>
+          {canAddToDirectory ? (
+            <>
+              <p className="text-caption text-[var(--muted)]">Добавить в базу</p>
+              <div className="grid gap-1 md:grid-cols-4">
+                <input
+                  className="field py-1 text-sm"
+                  placeholder="Название"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                />
+                <input
+                  className="field py-1 text-sm"
+                  placeholder="Контакт"
+                  value={newContact}
+                  onChange={(e) => setNewContact(e.target.value)}
+                />
+                <input
+                  className="field py-1 text-sm"
+                  placeholder="Телефон"
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                />
+                <input
+                  className="field py-1 text-sm"
+                  placeholder="Комментарий"
+                  value={newComment}
+                  onChange={(e) => setNewComment(e.target.value)}
+                />
+              </div>
+              {addError ? (
+                <p className="text-caption text-[var(--danger)]">{addError}</p>
+              ) : null}
+            </>
           ) : null}
           <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              size="sm"
-              disabled={adding}
-              onClick={() => void addToDirectory()}
-            >
-              В базу
-            </Button>
+            {canAddToDirectory ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={adding}
+                onClick={() => void addToDirectory()}
+              >
+                В базу
+              </Button>
+            ) : null}
             <Button type="button" size="sm" disabled={saving} onClick={onSave}>
               Сохранить расходы
             </Button>

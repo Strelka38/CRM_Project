@@ -3,6 +3,8 @@ import {
   BRIGADIER_QUOTE_PATCH_KEYS,
   canAccessRoster,
   canCopyCalendarEvent,
+  canCreateQuoteClient,
+  canCreateQuoteVenue,
   canEditBrief,
   canEditQuoteSchedule,
   canManageEventAttachments,
@@ -29,6 +31,22 @@ assert.equal(canManageEventAttachments("MANAGER"), true);
 assert.equal(canManageEventAttachments("EMPLOYEE"), false);
 assert.equal(canEditQuoteSchedule("BRIGADIER"), true);
 assert.equal(canEditQuoteSchedule("EMPLOYEE"), false);
+assert.equal(canCreateQuoteClient("MANAGER"), true);
+assert.equal(canCreateQuoteVenue("MANAGER"), true);
+assert.equal(canCreateQuoteClient("EMPLOYEE"), false);
+assert.equal(canCreateQuoteVenue("BRIGADIER"), true);
+assert.equal(
+  canCreateQuoteClient("MANAGER", { "section.clients": { MANAGER: false } }),
+  false,
+);
+assert.equal(
+  canCreateQuoteVenue("MANAGER", { "section.venues": { MANAGER: false } }),
+  false,
+);
+assert.equal(
+  canCreateQuoteClient("MANAGER", { "section.venues": { MANAGER: false } }),
+  true,
+);
 
 assert.equal(canOpenCalendarEventMenu("ADMIN"), true);
 assert.equal(canOpenCalendarEventMenu("MANAGER"), true);

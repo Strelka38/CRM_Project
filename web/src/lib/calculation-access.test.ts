@@ -47,6 +47,8 @@ assert.equal(view.includes("Все (кроме отменённых)"), false);
 assert.match(view, /Подтверждено \+ завершено/);
 
 assert.match(header, /isCalculationLifecycle/);
+assert.match(header, /onOpenCalculation/);
+assert.equal(header.includes("router.push"), false);
 assert.match(project, /isCalculationLifecycle\(project\.lifecycle\)/);
 assert.match(session, /requireCalculationsAccess/);
 assert.match(session, /canAccessCalculations/);

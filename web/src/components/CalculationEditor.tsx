@@ -61,9 +61,11 @@ import { useStaffPeople } from "@/components/calculation-editor/use-staff-people
 export function CalculationEditor({
   quoteId,
   initialTab,
+  canManageSubcontractorDirectory = false,
 }: {
   quoteId: string;
   initialTab?: CalcTabId;
+  canManageSubcontractorDirectory?: boolean;
 }) {
   const {
     data,
@@ -391,10 +393,12 @@ export function CalculationEditor({
             lines={lines}
             subcontractors={subcontractors}
             saving={savesLocked}
+            canAddToDirectory={canManageSubcontractorDirectory}
             onChangeAllocations={(id, allocations) =>
               setLines((prev) => withLineAllocations(prev, id, allocations))
             }
             onAddSubcontractor={async (input) => {
+              if (!canManageSubcontractorDirectory) return null;
               const res = await fetch("/api/subcontractors", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },

@@ -28,6 +28,7 @@ import {
   autosaveDecision,
   createSerialQueue,
   planSaveRevision,
+  quoteLeaveSaveDecision,
   QUOTE_CONTENT_CONFLICT_ERROR,
   readContentRevision,
 } from "@/lib/quote-content-revision";
@@ -123,6 +124,8 @@ export function QuoteEditor({
   canEditSchedule = false,
   canViewQuote = false,
   canManageAttachments = false,
+  canCreateClient = false,
+  canCreateVenue = false,
   initialZone = null,
   initialPane = null,
   importUnmatched = null,
@@ -134,6 +137,8 @@ export function QuoteEditor({
   canEditSchedule?: boolean;
   canViewQuote?: boolean;
   canManageAttachments?: boolean;
+  canCreateClient?: boolean;
+  canCreateVenue?: boolean;
   initialZone?: string | null;
   initialPane?: string | null;
   importUnmatched?: number | null;
@@ -215,6 +220,18 @@ export function QuoteEditor({
   const conflictRef = useRef(false);
   const savesInFlight = useRef(0);
   const saveQueueRef = useRef(createSerialQueue());
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const persistRef = useRef<
+    ((snapshot: {
+      meta: QuoteMeta;
+      zones: ZoneTab[];
+      blocks: EditableBlock[];
+      signature: string;
+    }) => Promise<boolean>) | null
+  >(null);
+  const canAutosaveRef = useRef(false);
+  const canEditQuoteRef = useRef(false);
+  const [openingCalculation, setOpeningCalculation] = useState(false);
 
   const managers = useQuoteManagers(isManager);
   const visibleContacts = useClientContacts(meta?.clientId, setMeta);
@@ -366,6 +383,7 @@ export function QuoteEditor({
       signature: string;
     }): Promise<boolean> => {
       if (conflictRef.current) return false;
+      if (savedSignatureRef.current === snapshot.signature) return true;
       if (
         canEditQuote &&
         isStatsLifecycle(snapshot.meta.lifecycle) &&
@@ -377,6 +395,7 @@ export function QuoteEditor({
       }
       return saveQueueRef.current.enqueue(async () => {
         if (conflictRef.current) return false;
+        if (savedSignatureRef.current === snapshot.signature) return true;
         const base = contentRevisionRef.current;
         savesInFlight.current += 1;
         setSaving(true);
@@ -432,6 +451,9 @@ export function QuoteEditor({
           setStockIssues(issues as StockIssue[]);
           setSavedAt(new Date().toLocaleTimeString("ru-RU"));
           return true;
+        } catch {
+          setError("Не удалось сохранить");
+          return false;
         } finally {
           savesInFlight.current -= 1;
           if (savesInFlight.current === 0) setSaving(false);
@@ -466,9 +488,14 @@ export function QuoteEditor({
     if (decision !== "save") return;
     const snapshot = { meta, zones, blocks, signature: nextSignature };
     const timer = setTimeout(() => {
+      if (autosaveTimerRef.current === timer) autosaveTimerRef.current = null;
       void persist(snapshot);
     }, 800);
-    return () => clearTimeout(timer);
+    autosaveTimerRef.current = timer;
+    return () => {
+      clearTimeout(timer);
+      if (autosaveTimerRef.current === timer) autosaveTimerRef.current = null;
+    };
   }, [
     canAutosave,
     canEditQuote,
@@ -483,6 +510,9 @@ export function QuoteEditor({
 
   useLayoutEffect(() => {
     quoteSnapRef.current = meta ? { meta, zones, blocks, activeTab } : null;
+    persistRef.current = persist;
+    canAutosaveRef.current = canAutosave;
+    canEditQuoteRef.current = canEditQuote;
   });
 
   function rememberQuote(gesture?: string) {
@@ -536,6 +566,75 @@ export function QuoteEditor({
       blocks,
       signature: quoteDocumentSignature(meta, zones, blocks, canEditQuote),
     });
+  }
+
+  async function flushQuoteBeforeLeave(): Promise<boolean> {
+    if (autosaveTimerRef.current != null) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await saveQueueRef.current.idle();
+      const snap = quoteSnapRef.current;
+      if (!snap) return false;
+      const signature = quoteDocumentSignature(
+        snap.meta,
+        snap.zones,
+        snap.blocks,
+        canEditQuoteRef.current,
+      );
+      const decision = quoteLeaveSaveDecision({
+        canAutosave: canAutosaveRef.current,
+        conflict: conflictRef.current,
+        savedSignature: savedSignatureRef.current,
+        nextSignature: signature,
+      });
+      if (decision === "stay") return false;
+      if (decision === "skip") return true;
+      const persistNow = persistRef.current;
+      if (!persistNow) return false;
+      try {
+        const ok = await persistNow({
+          meta: snap.meta,
+          zones: snap.zones,
+          blocks: snap.blocks,
+          signature,
+        });
+        if (!ok) return false;
+      } catch {
+        setError("Не удалось сохранить");
+        return false;
+      }
+    }
+    const snap = quoteSnapRef.current;
+    if (!snap) return false;
+    return (
+      quoteLeaveSaveDecision({
+        canAutosave: canAutosaveRef.current,
+        conflict: conflictRef.current,
+        savedSignature: savedSignatureRef.current,
+        nextSignature: quoteDocumentSignature(
+          snap.meta,
+          snap.zones,
+          snap.blocks,
+          canEditQuoteRef.current,
+        ),
+      }) === "skip"
+    );
+  }
+
+  async function openCalculation() {
+    if (openingCalculation) return;
+    setOpeningCalculation(true);
+    try {
+      const ok = await flushQuoteBeforeLeave();
+      if (!ok) return;
+      const href = meta ? `/calculations/${quoteId}` : null;
+      if (!href) return;
+      router.push(href);
+    } finally {
+      setOpeningCalculation(false);
+    }
   }
 
   function reloadServerVersion() {
@@ -979,6 +1078,8 @@ export function QuoteEditor({
               onFromTemplate={() => setFromTemplateOpen(true)}
               onSave={() => void saveNow()}
               onDelete={() => setDeleteOpen(true)}
+              onOpenCalculation={() => void openCalculation()}
+              openingCalculation={openingCalculation}
             />
           ) : null
         }
@@ -1019,6 +1120,8 @@ export function QuoteEditor({
           editSchedule={editSchedule}
           editBrief={editBrief}
           canManageAttachments={canManageAttachments}
+          canCreateClient={canCreateClient}
+          canCreateVenue={canCreateVenue}
           managers={managers}
           managerCalendarOwners={managerCalendarOwners}
           visibleContacts={visibleContacts}

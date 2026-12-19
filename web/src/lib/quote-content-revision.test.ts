@@ -12,6 +12,7 @@ import {
   createSerialQueue,
   interpretContentRevisionWrite,
   planSaveRevision,
+  quoteLeaveSaveDecision,
   QUOTE_CONTENT_CONFLICT_ERROR,
   readContentRevision,
   withContentRevisionBump,
@@ -256,6 +257,42 @@ test("queued saves run one at a time and the next sees the previous revision", a
     }),
   );
   assert.equal(await queue.enqueue(async () => 7), 7);
+
+  let idleDone = false;
+  const pending = queue.enqueue(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    idleDone = true;
+  });
+  await queue.idle();
+  assert.equal(idleDone, true);
+  await pending;
+});
+
+test("leaving the quote saves only dirty edits and skips an unchanged historical snapshot", () => {
+  const base = {
+    canAutosave: true,
+    conflict: false,
+    savedSignature: "doc" as string | null,
+    nextSignature: "doc",
+  };
+  assert.equal(quoteLeaveSaveDecision(base), "skip");
+  assert.equal(
+    quoteLeaveSaveDecision({ ...base, nextSignature: "confirmed" }),
+    "save",
+  );
+  assert.equal(
+    quoteLeaveSaveDecision({ ...base, savedSignature: null }),
+    "stay",
+  );
+  assert.equal(quoteLeaveSaveDecision({ ...base, conflict: true }), "stay");
+  assert.equal(
+    quoteLeaveSaveDecision({
+      ...base,
+      nextSignature: "confirmed",
+      canAutosave: false,
+    }),
+    "stay",
+  );
 });
 
 test("full and partial patch bodies carry baseContentRevision and the signature ignores it", () => {
