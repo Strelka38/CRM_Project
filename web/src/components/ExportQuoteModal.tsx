@@ -1279,7 +1279,7 @@ export function ExportQuoteModal({
               onClick={() => void revokeLink()}
               className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm disabled:opacity-40"
             >
-              Удалить
+              Удалить ссылку
             </button>
           </div>
         </div>
