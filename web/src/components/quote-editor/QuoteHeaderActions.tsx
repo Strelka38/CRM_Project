@@ -15,6 +15,7 @@ import {
   IconTrash,
   ICON_SIZE,
 } from "@/components/ui/icons";
+import { isCalculationLifecycle } from "@/lib/lifecycle";
 import type { SheetImportChoice } from "./api";
 import { exportContact } from "./quote-data";
 import type {
@@ -24,14 +25,16 @@ import type {
   QuoteMeta,
 } from "./types";
 
-function calculationLink(quoteId: string, lifecycle: QuoteMeta["lifecycle"]) {
-  const href =
-    lifecycle === "CONFIRMED" && quoteId ? `/calculations/${quoteId}` : null;
+export function calculationLink(quoteId: string, lifecycle: QuoteMeta["lifecycle"]) {
+  const allowed = isCalculationLifecycle(lifecycle);
+  const href = allowed && quoteId ? `/calculations/${quoteId}` : null;
   const title = href
     ? "Открыть калькуляцию"
-    : lifecycle === "CONFIRMED"
+    : allowed
       ? "Калькуляция ещё не создана"
-      : "Доступно после подтверждения сметы";
+      : lifecycle === "CANCELLED"
+        ? "Калькуляция недоступна для отменённой сметы"
+        : "Доступно после подтверждения сметы";
   return { href, title };
 }
 

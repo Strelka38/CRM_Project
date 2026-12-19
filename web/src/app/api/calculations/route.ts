@@ -1,11 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import {
-  isRosterLifecycle,
-  ROSTER_LIFECYCLES,
-  STATS_LIFECYCLES,
-  type RosterLifecycle,
-} from "@/lib/lifecycle";
+import { calculationListLifecycleWhere } from "@/lib/lifecycle";
 import {
   formatPeriodLabel,
   formatYearMonthLabel,
@@ -36,14 +31,7 @@ export async function GET(req: NextRequest) {
     const period = parseListPeriod(req.nextUrl.searchParams.get("period"));
     const ymParam = req.nextUrl.searchParams.get("ym");
 
-    const lifecycleWhere =
-      lifecycle === "settlement"
-        ? { lifecycle: { in: [...STATS_LIFECYCLES] } }
-        : lifecycle === "all"
-          ? { lifecycle: { in: [...ROSTER_LIFECYCLES] } }
-          : isRosterLifecycle(lifecycle)
-            ? { lifecycle: lifecycle as RosterLifecycle }
-            : { lifecycle: { in: [...STATS_LIFECYCLES] } };
+    const lifecycleWhere = calculationListLifecycleWhere(lifecycle);
 
     const periodRange = resolveListPeriodRange(period, ymParam);
     const periodLabel =

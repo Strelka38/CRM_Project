@@ -4,6 +4,7 @@ import {
 } from "@/lib/catalog-owner";
 import { prisma } from "@/lib/db";
 import { ensureQuoteSchemaColumns } from "@/lib/ensure-schema";
+import { isCalculationLifecycle } from "@/lib/lifecycle";
 import type { StaffMonthBreakdown } from "@/lib/payouts";
 
 /** Что суперадмин выдал человеку в «Оплатах» и «Калькуляциях». */
@@ -158,20 +159,31 @@ export async function assertPayeeInViewerScope(viewerId: string, payeeId: string
   }
 }
 
+function calculationDenied(status: 403 | 404, error: string): never {
+  throw new Response(JSON.stringify({ error }), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 export async function assertCalculationInScope(
   quoteId: string,
   firmScope: CatalogOwnerValue[] | null,
 ) {
-  if (!firmScope || firmScope.length === 0) return;
+  const scoped = Boolean(firmScope && firmScope.length);
   const quote = await prisma.quote.findUnique({
     where: { id: quoteId },
-    select: { owner: { select: { owners: true } } },
+    select: { lifecycle: true, owner: { select: { owners: true } } },
   });
-  const owners = (quote?.owner.owners ?? []) as CatalogOwnerValue[];
-  if (!quote || !ownersInScope(owners, firmScope)) {
-    throw new Response(JSON.stringify({ error: "Forbidden" }), {
-      status: 403,
-      headers: { "Content-Type": "application/json" },
-    });
+  if (!quote) {
+    if (scoped) calculationDenied(403, "Forbidden");
+    return;
+  }
+  const owners = (quote.owner.owners ?? []) as CatalogOwnerValue[];
+  if (firmScope && firmScope.length && !ownersInScope(owners, firmScope)) {
+    calculationDenied(403, "Forbidden");
+  }
+  if (!isCalculationLifecycle(quote.lifecycle)) {
+    calculationDenied(404, "Not found");
   }
 }

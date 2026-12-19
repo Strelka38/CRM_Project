@@ -47,3 +47,8 @@ assert.match(html, /Загрузка…/);
 assert.match(html, /animate-pulse/);
 assert.equal(html.includes("0 ₽"), false);
 assert.equal(html.includes(">Нетто<"), false);
+assert.match(html, /Подтверждено \+ завершено/);
+assert.match(html, />Подтверждено</);
+assert.match(html, />Завершено</);
+assert.equal(html.includes(">Посчитано<"), false);
+assert.equal(html.includes("Все (кроме отменённых)"), false);

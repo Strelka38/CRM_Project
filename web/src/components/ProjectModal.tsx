@@ -27,6 +27,7 @@ import {
   useNotify,
 } from "@/components/ui";
 import { cn } from "@/lib/cn";
+import { isCalculationLifecycle } from "@/lib/lifecycle";
 import { unscheduleQuotePatch } from "@/lib/calendar-event-actions";
 import {
   endDateFromDuration,
@@ -1061,12 +1062,14 @@ export function ProjectModal({
                       >
                         Смета
                       </Link>
-                      <Link
-                        href={`/calculations/${project.id}`}
-                        className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
-                      >
-                        Калькуляция
-                      </Link>
+                      {isCalculationLifecycle(project.lifecycle) ? (
+                        <Link
+                          href={`/calculations/${project.id}`}
+                          className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--ink)]"
+                        >
+                          Калькуляция
+                        </Link>
+                      ) : null}
                     </>
                   )}
                   {project.canEditSpec ? (

@@ -59,6 +59,34 @@ export function isStatsLifecycle(lifecycle: string): boolean {
   return (STATS_LIFECYCLES as readonly string[]).includes(lifecycle);
 }
 
+/** Калькуляция: подтверждённые и завершённые. Посчитанные и отменённые закрыты. */
+export function isCalculationLifecycle(lifecycle: string): boolean {
+  return isStatsLifecycle(lifecycle);
+}
+
+export const CALCULATION_LIST_FILTERS = [
+  "settlement",
+  "CONFIRMED",
+  "COMPLETED",
+] as const;
+export type CalculationListFilter = (typeof CALCULATION_LIST_FILTERS)[number];
+
+export function calculationListFilterValue(raw: string): CalculationListFilter {
+  return (CALCULATION_LIST_FILTERS as readonly string[]).includes(raw)
+    ? (raw as CalculationListFilter)
+    : "settlement";
+}
+
+/** Выборка списка калькуляций: CALCULATED/CANCELLED дают пустой набор. */
+export function calculationListLifecycleWhere(raw: string):
+  | { lifecycle: StatsLifecycle }
+  | { lifecycle: { in: StatsLifecycle[] } }
+  | { lifecycle: { in: [] } } {
+  if (raw === "CONFIRMED" || raw === "COMPLETED") return { lifecycle: raw };
+  if (raw === "CALCULATED" || raw === "CANCELLED") return { lifecycle: { in: [] } };
+  return { lifecycle: { in: [...STATS_LIFECYCLES] } };
+}
+
 export function isRosterLifecycle(lifecycle: string): boolean {
   return (ROSTER_LIFECYCLES as readonly string[]).includes(lifecycle);
 }

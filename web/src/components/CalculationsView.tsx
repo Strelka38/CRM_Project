@@ -13,6 +13,7 @@ import {
   type YearMonth,
 } from "@/lib/period";
 import type { CatalogOwnerValue } from "@/lib/catalog-owner";
+import { calculationListFilterValue } from "@/lib/lifecycle";
 import { dateSortValue } from "@/lib/table-sort";
 import {
   summaryEventFromCalcRow,
@@ -148,10 +149,11 @@ export function CalculationsView({
     initialManagerId,
   );
   const [managers, setManagers] = useState<{ id: string; name: string }[]>([]);
-  const [lifecycle, setLifecycle] = useRememberedState(
+  const [lifecycleStored, setLifecycle] = useRememberedState(
     "calc.lifecycle",
     "settlement",
   );
+  const lifecycle = calculationListFilterValue(lifecycleStored);
   const [period, setPeriod] = useRememberedState<ListPeriod>("calc.period", "month");
   const [ym, setYm] = useRememberedState<YearMonth>("calc.ym", () =>
     parseYearMonth(null),
@@ -355,8 +357,6 @@ export function CalculationsView({
             <option value="settlement">Подтверждено + завершено</option>
             <option value="CONFIRMED">Подтверждено</option>
             <option value="COMPLETED">Завершено</option>
-            <option value="CALCULATED">Посчитано</option>
-            <option value="all">Все (кроме отменённых)</option>
           </select>
         </label>
         <DirectoryCsvMenu
