@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CatalogOwnerValue } from "@/lib/catalog-owner";
 import { exportCalculationExcel } from "@/lib/export/calc-excel";
@@ -107,7 +107,9 @@ export function CalculationEditor({
   );
   const back = useReturnTo({ href: "/calculations", label: "К списку" });
   const flushRef = useRef(flush);
-  flushRef.current = flush;
+  useLayoutEffect(() => {
+    flushRef.current = flush;
+  }, [flush]);
   const leaveLock = useRef(false);
   const [focusExpenseKey, setFocusExpenseKey] = useState<string | null>(null);
 

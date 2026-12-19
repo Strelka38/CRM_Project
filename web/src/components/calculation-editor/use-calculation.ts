@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -366,7 +367,7 @@ export function useCalculation(quoteId: string) {
     });
   }
 
-  async function flush(opts?: { keepalive?: boolean }) {
+  const flush = useCallback(async (opts?: { keepalive?: boolean }) => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -393,7 +394,7 @@ export function useCalculation(quoteId: string) {
       return false;
     }
     return !calcAnyDirty(dirtyRef.current);
-  }
+  }, [saveDirty]);
 
   async function retry() {
     setError("");
@@ -401,7 +402,9 @@ export function useCalculation(quoteId: string) {
   }
 
   const flushRef = useRef(flush);
-  flushRef.current = flush;
+  useLayoutEffect(() => {
+    flushRef.current = flush;
+  }, [flush]);
   useEffect(() => {
     function onHide() {
       void flushRef.current({ keepalive: true });
